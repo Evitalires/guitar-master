@@ -17,6 +17,16 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 
 ## Historial de Incidencias
 
+### [2026-12-04] Reemplazos de marcado y finales de línea en Svelte
+- **Síntoma:** `bunx biome check` señaló diferencias de formato en `src/App.svelte` después de insertar marcado del medidor del micrófono.
+- **Causa raíz:** El reemplazo dirigido reescribió el archivo con finales de línea distintos a los del resto del documento.
+- **Regla preventiva:** Preservar la codificación y los finales de línea al modificar marcado dentro de líneas largas, y ejecutar Biome después de esos cambios.
+
+### [2026-12-04] Estilo sin uso al compactar el panel del micrófono
+- **Síntoma:** `svelte-check` advirtió que `.mic-panel small` ya no coincidía con ningún elemento tras quitar el texto visible del panel.
+- **Causa raíz:** Se reemplazó el marcado del estado y el nivel, pero quedó su regla CSS anterior.
+- **Regla preventiva:** Al reemplazar un bloque de marcado, buscar y eliminar los selectores exclusivos del contenido retirado; mantener `svelte-check` sin advertencias.
+
 ### [2026-12-03] Las pruebas de cola no cubrían el estado compartido de la UI
 - **Síntoma:** Las pruebas de append/preview pasaban, aunque Routine, Now y Up Next podían no actualizarse juntos desde los controles.
 - **Causa raíz:** Se probaban funciones de cola aisladas, mientras la pantalla mantenía la cola y el índice actual en estados separados; no había una prueba del objeto de sesión usado por las vistas.

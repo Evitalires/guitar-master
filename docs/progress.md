@@ -44,6 +44,8 @@ Seguimiento vivo de fases, verificaciones en verde y bloqueos en el pipeline de 
   - Integración con `src/engine/`, `src/audio/`, `src/renderer/` y `src/storage/`; accesibilidad de teclado y preferencias de tema incluidas.
   - Verificado tras esta edición: `bunx tsc --noEmit`, `bunx svelte-check` (0 errores/advertencias), `bunx biome check src/App.svelte` y `bun run build` aprobados.
   - Verificación de la cola: `bun test` (33/33), `bunx tsc --noEmit`, `bunx svelte-check` (0 errores/advertencias), `bunx biome check` sobre los archivos modificados y `bun run build` aprobados. La prueba interactiva en navegador sigue pendiente.
+  - Se mejoró el feedback al tocar notas: el canvas muestra ON TIME, EARLY o LATE con el desfase firmado en milisegundos; la posición del hit también conserva el color del resultado. El panel de micrófono ahora muestra nivel de entrada de 0 a 10, claridad de pitch cuando se detecta una nota y un pulso animado al recibir sonido. El nivel se actualiza hasta 20 veces por segundo desde los análisis del worker, incluso debajo del umbral que filtra notas para puntuación; la animación respeta `prefers-reduced-motion`. Verificado con TypeScript, Svelte, Biome, build y navegador; no se habilitó la captura real del micrófono.
+  - El control del micrófono se compactó en un botón de icono único junto a un termómetro vertical. El tubo muestra la claridad del pitch cuando hay una nota y el nivel de entrada mientras espera detección; el botón conserva el pulso de entrada y el nivel exacto queda disponible para accesibilidad y tooltip.
 
 ---
 

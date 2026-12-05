@@ -8,11 +8,17 @@ import { createAudioRingBuffer } from "./ring-buffer";
 
 export interface MicAnalysisSnapshot {
   readonly rms: number;
+  readonly clarity: number;
   readonly pitchClass: number | null;
   readonly cents: number | null;
   readonly frequency: number | null;
   readonly chroma: readonly number[] | null;
   readonly timestamp: number;
+}
+
+export interface MicSignalSnapshot {
+  readonly level: number;
+  readonly pitchClarity: number | null;
 }
 
 export interface MicControllerCallbacks {
@@ -21,6 +27,7 @@ export interface MicControllerCallbacks {
     message: string,
   ) => void;
   onAnalysis: (snapshot: MicAnalysisSnapshot) => void;
+  onSignal: (snapshot: MicSignalSnapshot) => void;
   onCalibrated: (threshold: number) => void;
 }
 
@@ -34,6 +41,7 @@ export class MicController {
   private calibrating = false;
   private calibrationMaxRms = 0;
   private calibrationTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastSignalUpdateMs = Number.NEGATIVE_INFINITY;
   private active = false;
 
   isActive(): boolean {
@@ -110,6 +118,7 @@ export class MicController {
 
       this.calibrating = true;
       this.calibrationMaxRms = 0;
+      this.lastSignalUpdateMs = Number.NEGATIVE_INFINITY;
       this.active = true;
       callbacks.onStatus(
         "calibrating",
@@ -118,6 +127,16 @@ export class MicController {
 
       this.worker.onmessage = (event: MessageEvent<DspAnalysisMessage>) => {
         const data = event.data;
+        if (data.timestamp - this.lastSignalUpdateMs >= 50) {
+          callbacks.onSignal({
+            level: Math.min(10, Math.max(0, Math.round(data.rms * 250))),
+            pitchClarity:
+              data.reading === null
+                ? null
+                : Math.min(10, Math.max(0, Math.round(data.clarity * 10))),
+          });
+          this.lastSignalUpdateMs = data.timestamp;
+        }
         if (this.calibrating) {
           this.calibrationMaxRms = Math.max(this.calibrationMaxRms, data.rms);
           return;
@@ -128,6 +147,7 @@ export class MicController {
         const reading: PitchReading | null = data.reading;
         callbacks.onAnalysis({
           rms: data.rms,
+          clarity: data.clarity,
           pitchClass: reading ? reading.pitchClass : null,
           cents: reading ? reading.cents : null,
           frequency: data.frequency,

@@ -25,6 +25,8 @@ export interface HighwayRenderState {
   readonly colorMode: ColorMode;
   readonly feedback: {
     readonly text: string;
+    readonly offsetLabel: string;
+    readonly tone: "perfect" | "early" | "late" | "miss";
     readonly createdAtMs: number;
   } | null;
   readonly theme: "dark" | "light";
@@ -231,14 +233,32 @@ export function renderHighwayFrame(
   // 6. Floating timing feedback
   if (state.feedback) {
     const age = nowMs - state.feedback.createdAtMs;
-    if (age >= 0 && age < 900) {
+    if (age >= 0 && age < 1400) {
       ctx.save();
-      ctx.globalAlpha = 1 - age / 900;
-      ctx.fillStyle = inkColor;
-      ctx.font = '700 20px "Segoe UI", system-ui, sans-serif';
+      ctx.globalAlpha = 1 - age / 1400;
+      const tone = {
+        perfect: { background: "#10281d", border: "#4caf75", text: "#8be0a9" },
+        early: { background: "#302511", border: "#d99b32", text: "#ffd27c" },
+        late: { background: "#2c2118", border: "#d8793c", text: "#ffb27c" },
+        miss: { background: "#35191d", border: "#cf5361", text: "#ff9ca5" },
+      }[state.feedback.tone];
+      const label = `${state.feedback.text} · ${state.feedback.offsetLabel}`;
+      ctx.font = '700 15px "Segoe UI", system-ui, sans-serif';
+      const badgeWidth = ctx.measureText(label).width + 20;
+      const badgeHeight = 24;
+      const badgeX = HIT_X - badgeWidth / 2;
+      const badgeY = Math.max(6, 10 - age / 70);
+      drawRoundedRect(ctx, badgeX, badgeY, badgeWidth, badgeHeight, 8);
+      ctx.fillStyle = tone.background;
+      ctx.fill();
+      ctx.strokeStyle = tone.border;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = tone.text;
+      ctx.font = '700 15px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = "center";
-      ctx.textBaseline = "alphabetic";
-      ctx.fillText(state.feedback.text, HIT_X, 22 - age / 40);
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, HIT_X, badgeY + badgeHeight / 2);
       ctx.restore();
     }
   }

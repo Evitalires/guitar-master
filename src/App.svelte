@@ -3,6 +3,7 @@ import { onMount } from "svelte";
 import {
   type MicAnalysisSnapshot,
   MicController,
+  type MicSignalSnapshot,
 } from "./audio/mic-controller";
 import { ReferenceSynth } from "./audio/synth";
 import { ELECTIVE_CATALOG, instantiateElective } from "./engine/electives";
@@ -72,6 +73,7 @@ import {
 } from "./storage/db";
 
 type MicStatus = "off" | "calibrating" | "listening" | "error";
+type FeedbackTone = "neutral" | "perfect" | "early" | "late" | "miss";
 type SessionTab = "queue" | "electives";
 
 const synth = new ReferenceSynth();
@@ -117,8 +119,11 @@ let accuracy = $state<number | null>(null);
 let bestScore = $state(0);
 let passCount = $state(0);
 let lastFeedback = $state("Ready when you are");
+let lastFeedbackTone = $state<FeedbackTone>("neutral");
 let micStatus = $state<MicStatus>("off");
 let micMessage = $state("Tap a note to practice, or connect your guitar");
+let micLevel = $state(0);
+let micPitchClarity = $state<number | null>(null);
 let showElectives = $state(false);
 let showRoutine = $state(false);
 let showSettings = $state(false);
@@ -158,6 +163,7 @@ let passCompleted = false;
 let timingOffsetsMs: number[] = [];
 let animationFrame = 0;
 let feedback: HighwayRenderState["feedback"] = null;
+let lastWrongPitchFeedbackMs = Number.NEGATIVE_INFINITY;
 let results = $state<EventHitStatus[]>([]);
 let history = $state<PassHistoryEntry[]>([]);
 let events: TimelineEvent[] = [];
@@ -283,7 +289,7 @@ function drawFrame(now: number): void {
         );
         timingOffsetsMs = Array.from({ length: events.length }, () => 0);
         passCompleted = false;
-        lastFeedback = "Looping · new pass";
+        setFeedbackMessage("Looping · new pass");
       } else {
         playheadBeat = totalBeats;
         isPlaying = false;
@@ -351,6 +357,14 @@ function markMissedNotes(): void {
   if (changed) results = [...results];
 }
 
+function setFeedbackMessage(
+  message: string,
+  tone: FeedbackTone = "neutral",
+): void {
+  lastFeedback = message;
+  lastFeedbackTone = tone;
+}
+
 function scoreEvent(
   index: number,
   source: "tap" | "mic",
@@ -366,7 +380,17 @@ function scoreEvent(
       : source === "tap" ||
         Boolean(chroma && isChordChromaMatch(chroma, event.pitchClasses));
   if (!matches) {
-    lastFeedback = "Try that note again";
+    const now = performance.now();
+    if (now - lastWrongPitchFeedbackMs >= 500) {
+      setFeedbackMessage("Try that note again", "miss");
+      feedback = {
+        text: "CHECK PITCH",
+        offsetLabel: "try again",
+        tone: "miss",
+        createdAtMs: now,
+      };
+      lastWrongPitchFeedbackMs = now;
+    }
     return;
   }
   const offset = playheadBeat - event.beat;
@@ -374,9 +398,20 @@ function scoreEvent(
   results[index] = 1;
   timingOffsetsMs[index] = Math.abs(offsetMs);
   results = [...results];
-  lastFeedback = `${evaluateTimingFeedback(offsetMs)} · ${Math.abs(Math.round(offsetMs))} ms`;
+  const timing = evaluateTimingFeedback(offsetMs);
+  const tone =
+    timing === "Perfect!" ? "perfect" : offsetMs < 0 ? "early" : "late";
+  const label = tone === "perfect" ? "ON TIME" : tone.toUpperCase();
+  const roundedOffsetMs = Math.round(offsetMs);
+  const offsetLabel =
+    roundedOffsetMs === 0
+      ? "±0 ms"
+      : `${roundedOffsetMs < 0 ? "−" : "+"}${Math.abs(roundedOffsetMs)} ms`;
+  setFeedbackMessage(`${label} · ${offsetLabel}`, tone);
   feedback = {
-    text: evaluateTimingFeedback(offsetMs),
+    text: label,
+    offsetLabel,
+    tone,
     createdAtMs: performance.now(),
   };
   if (waitMode) {
@@ -429,6 +464,20 @@ function handleMicAnalysis(snapshot: MicAnalysisSnapshot): void {
     scoreEvent(candidate.index, "mic", snapshot.pitchClass, snapshot.chroma);
 }
 
+function handleMicSignal(snapshot: MicSignalSnapshot): void {
+  micLevel = snapshot.level;
+  micPitchClarity = snapshot.pitchClarity;
+}
+
+function handleMicStatus(status: MicStatus, message: string): void {
+  micStatus = status;
+  micMessage = message;
+  if (status === "off" || status === "error") {
+    micLevel = 0;
+    micPitchClarity = null;
+  }
+}
+
 function completePass(): void {
   if (events.length === 0 || passCompleted) return;
   passCompleted = true;
@@ -473,7 +522,9 @@ function completePass(): void {
     ...history.slice(-5),
     { events, results: [...results], gapSlots: 4 },
   ];
-  lastFeedback = `${Math.round(score * 100)}% · ${starOptions[computeStars(score)]} · pass ${passCount}`;
+  setFeedbackMessage(
+    `${Math.round(score * 100)}% · ${starOptions[computeStars(score)]} · pass ${passCount}`,
+  );
   persist();
   if (!loopEnabled && queue.length > 1 && selectedIndex < queue.length - 1) {
     practiceSession = selectPracticeExercise(
@@ -487,16 +538,16 @@ function completePass(): void {
 async function togglePlayback(): Promise<void> {
   if (isPlaying) {
     isPlaying = false;
-    lastFeedback = "Paused";
+    setFeedbackMessage("Paused");
     return;
   }
   await synth.resume();
   if (playheadBeat >= totalBeats) rebuildPass();
   isPlaying = true;
   lastFrameMs = 0;
-  lastFeedback = waitMode
-    ? "Play the note when you’re ready"
-    : "Listen for the green line";
+  setFeedbackMessage(
+    waitMode ? "Play the note when you’re ready" : "Listen for the green line",
+  );
 }
 
 function resetPass(): void {
@@ -507,7 +558,8 @@ function resetPass(): void {
   timingOffsetsMs = Array.from({ length: events.length }, () => 0);
   passCompleted = false;
   feedback = null;
-  lastFeedback = "Pass reset";
+  lastWrongPitchFeedbackMs = Number.NEGATIVE_INFINITY;
+  setFeedbackMessage("Pass reset");
 }
 
 function syncExerciseBuilder(
@@ -578,7 +630,7 @@ function addElective(id: string): void {
   sessionTab = "queue";
   persist();
   if (wasEmpty) rebuildPass();
-  lastFeedback = `${template.title} added to your queue`;
+  setFeedbackMessage(`${template.title} added to your queue`);
 }
 
 function chooseQueueItem(index: number): void {
@@ -634,20 +686,17 @@ function setLoopEnd(): void {
 async function toggleMic(): Promise<void> {
   if (mic.isActive()) {
     mic.stop({
-      onStatus: (status, message) => {
-        micStatus = status;
-        micMessage = message;
-      },
+      onStatus: handleMicStatus,
     });
     return;
   }
   await synth.resume();
   await mic.start(synth.getContext(), currentItem?.type === "chord", {
     onStatus: (status, message) => {
-      micStatus = status;
-      micMessage = message;
+      handleMicStatus(status, message);
     },
     onAnalysis: handleMicAnalysis,
+    onSignal: handleMicSignal,
     onCalibrated: (threshold) => {
       saved = { ...saved, micThreshold: threshold };
       persist();
@@ -674,7 +723,7 @@ function hearExercise(): void {
           );
       }, at * 1000);
     }
-    lastFeedback = "Reference notes playing";
+    setFeedbackMessage("Reference notes playing");
   });
 }
 
@@ -730,7 +779,7 @@ function scrubTimeline(event: PointerEvent): void {
     playheadBeat = seek;
     currentBeatUi = seek;
     isPlaying = false;
-    lastFeedback = `Moved to beat ${Math.ceil(seek + 1)}`;
+    setFeedbackMessage(`Moved to beat ${Math.ceil(seek + 1)}`);
   }
 }
 
@@ -824,13 +873,19 @@ $effect(() => {
 <dialog bind:this={settingsDialog} class="settings-modal" aria-labelledby="settings-title" onclose={() => showSettings = false}><section class="settings-panel"><div class="settings-heading"><strong id="settings-title">Settings</strong><button type="button" class="settings-close" onclick={closeSettings} title="Close settings" aria-label="Close settings">×</button></div><button type="button" title="Switch between dark and light appearance" onclick={() => {theme = theme === "dark" ? "light" : "dark"; persist();}}>{theme === "dark" ? "☼ Light theme" : "☾ Dark theme"}</button></section></dialog>
 <section role="group" aria-label="Exercise picker and upcoming queue" class="session-bar"><div class="picker-tools"><div class="segmented"><button type="button" title="Build a scale exercise" class:segment-active={scaleType} onclick={selectScaleMode}>Scale</button><button type="button" title="Build a chord exercise" class:segment-active={!scaleType} onclick={selectChordMode}>Chord</button></div><select bind:value={selectedRoot} aria-label="Root" title="Choose the exercise root note">{#each ROOT_NAMES as root, index}<option value={index}>{root}</option>{/each}</select>{#if scaleType}<select bind:value={selectedScale} aria-label="Scale" title="Choose the scale type">{#each scales as scale}<option value={scale}>{scale}</option>{/each}</select>{:else}<select bind:value={selectedQuality} aria-label="Chord" title="Choose the chord quality">{#each qualities as quality}<option value={quality}>{CHORD_TYPES[quality].name}</option>{/each}</select>{/if}<button type="button" title="Add this exercise to the queue" onclick={addSelected}>{@render uiIcon("add")}</button><button type="button" title="Add four random scales and chords" onclick={addRandomExercises}>{@render uiIcon("random")}<span>Random</span></button><button type="button" title="Download this routine as JSON" onclick={exportSession} aria-label="Export">{@render uiIcon("export")}</button><button type="button" title="Load a routine from a JSON file" onclick={() => importInput?.click()} aria-label="Import">{@render uiIcon("import")}</button><input bind:this={importInput} class="sr-only" type="file" accept="application/json,.json" onchange={importSession}/></div><div class="queue-overview"><button class="routine-toggle" type="button" title="Open the exercise queue and browse electives" onclick={openRoutine} aria-haspopup="dialog" aria-expanded={showRoutine}><span>Routine</span></button><div class="current-exercise" aria-label="Currently selected exercise"><span class="queue-section-label">NOW</span><span class="current-queue-number">{currentItem?.type === "scale" ? "Scale" : currentItem?.type === "chord" ? "Chord" : "—"}</span><strong>{currentItem ? itemTitle(currentItem) : "No exercise selected"}</strong></div><div class="upcoming-queue" role="group" aria-label="Next five exercises"><span class="queue-section-label">UP NEXT</span>{#each upcomingItems as item, offset (item.id)}<button type="button" title={`Load ${itemTitle(item)}`} onclick={() => chooseQueueItem(selectedIndex + offset + 1)}>{itemTitle(item)}</button>{:else}<span class="queue-empty">{queue.length === 0 ? "Queue is empty. Add an exercise with + or Browse an elective." : "No exercises after the current one."}</span>{/each}</div></div></section>
 <dialog id="routine-dialog" bind:this={routineDialog} class="routine-modal" aria-labelledby="routine-title" onclose={() => showRoutine = false}><section class="routine-panel"><div class="routine-heading"><strong id="routine-title">Your routine</strong><button type="button" title="Edit and reorder your exercise queue" onclick={() => {sessionTab="queue";showElectives=false;}}>Queue</button><button type="button" title="Find and add an elective exercise" onclick={() => {sessionTab="electives";showElectives=true;}}>Browse</button><button type="button" title="Close the routine panel" onclick={closeRoutine} aria-label="Close routine" class="routine-close">×</button></div>{#if showElectives || sessionTab === "electives"}<input title="Filter the exercise library by name" bind:value={searchText} placeholder="Search electives"/><div class="filter-row">{#each ["All","Genres","Techniques","Ear Training"] as filter}<button type="button" title="Filter electives by category" class:filter-active={activeFilter===filter} onclick={() => activeFilter=filter}>{filter}</button>{/each}</div><div class="elective-grid">{#each filteredElectives as elective}<button type="button" title="Add this elective to your queue" onclick={() => addElective(elective.id)}><strong>{elective.title}</strong><small>{elective.description}</small></button>{/each}</div>{:else}{#if queue.length === 0}<p class="routine-empty">Your queue is empty. Add a scale, chord, or elective.</p>{:else}{#each queue as item,index}<div class="routine-item"><button type="button" title="Load this exercise into the practice lane" onclick={() => chooseQueueItem(index)}>{index+1}. {itemTitle(item)}</button><button type="button" title="Move this exercise earlier" onclick={() => moveQueueItem(index,-1)} disabled={index===0}>↑</button><button type="button" title="Move this exercise later" onclick={() => moveQueueItem(index,1)} disabled={index===queue.length-1}>↓</button><button type="button" title="Remove this exercise from the queue" onclick={() => removeQueueItem(index)}>×</button></div>{/each}{/if}{/if}<div class="routine-actions"><button type="button" title="Restart the current practice pass" onclick={resetPass}>↺ Restart</button><button type="button" title="Move to the next exercise" onclick={skipItem}>↠ Skip</button><button type="button" title="Play a synthesized reference for this exercise" onclick={hearExercise}>♫ Hear it</button><button type="button" title="Pause between notes until you play each one" class:option-active={waitMode} onclick={() => waitMode=!waitMode}>Ⅱ Wait mode</button></div></section></dialog>
-<section role="group" aria-label="Practice lane" class="lane-panel"><div class="lane-heading"><h1>{currentItem ? itemTitle(currentItem) : "Practice lane"}</h1><span class="ready-indicator"><i></i>{isPlaying ? "PLAYING" : "READY"}</span></div><div class="lane-options"><label>Range <select title="Choose how many notes the practice lane reveals" bind:value={stage} onchange={rebuildPass}><option value={1}>Root anchors</option><option value={2}>First positions</option><option value={3}>Full scale</option></select></label><label>Labels <select title="Choose note labels shown on the lane" bind:value={labelMode}>{#each labelOptions as option}<option value={option.value}>{option.label}</option>{/each}</select></label><label>View <select title="Color notes by scale degree or fret position" bind:value={colorMode}><option value="deg">Scale degrees</option><option value="pos">Fret position</option></select></label><span class="lane-legend"><i class="legend-root"></i>Root <i class="legend-tone"></i>Scale degrees</span></div><div class="highway-wrap"><canvas title="Tap a note as it reaches the line to score it" bind:this={highwayCanvas} class="highway-canvas" role="button" tabindex="0" aria-label="Practice timeline on the six guitar strings; tap notes to score" onclick={handleTap} onkeydown={(event) => {if(event.key==="Enter"||event.key===" "){const i=results.findIndex((r)=>r===0);if(i>=0)scoreEvent(i,"tap");}}}></canvas></div><div class="lane-position"><span>{lastFeedback}</span><span>{Math.floor(currentBeatUi)+1} / {Math.max(1,totalBeats)}</span></div><canvas title="Drag along the timeline to seek" bind:this={rollCanvas} class="roll-canvas" role="slider" tabindex="0" aria-label="Seek timeline" aria-valuemin="0" aria-valuemax={totalBeats} aria-valuenow={Math.round(currentBeatUi)} onpointerdown={scrubTimeline}></canvas></section>
-<div class="bottom-controls"><section role="group" aria-label="Playback controls" class="player-panel"><button class="play-button" title={isPlaying ? "Pause practice playback" : "Start practice playback"} onclick={togglePlayback} aria-label={isPlaying?"Pause":"Play"}>{#if isPlaying}{@render uiIcon("pause")}{:else}{@render uiIcon("play")}{/if}</button><button type="button" class="transport-icon" title="Previous exercise" onclick={previousItem}>{@render uiIcon("previous")}</button><button type="button" class="transport-icon" title="Next exercise" onclick={skipItem}>{@render uiIcon("next")}</button><button type="button" class="transport-icon" title="Stop and reset this pass" onclick={resetPass}>{@render uiIcon("stop")}</button><div class="speed-presets">{#each [{label:"0.5×",value:50},{label:"0.75×",value:75},{label:"1.5×",value:150},{label:"2×",value:200}] as preset}<button type="button" title="Set playback speed to {preset.label}" class:speed-active={speed === preset.value} onclick={() => {speed=preset.value;persist();}}>{preset.label}</button>{/each}</div><label class="speed-slider"><input title="Adjust playback speed" type="range" min="25" max="200" step="5" bind:value={speed} oninput={persist} aria-label="Speed"/><output>{speed}%</output></label><div class="audio-bars" aria-hidden="true">{#each Array(18) as _}<i></i>{/each}</div><button title={loopEnabled ? "Turn looping off" : "Repeat the current exercise"} class:option-active={loopEnabled} onclick={()=>loopEnabled=!loopEnabled}>{@render uiIcon("loop")}<span>Loop</span></button><button title={clickEnabled ? "Turn the metronome off" : "Turn the metronome on"} class:option-active={clickEnabled} onclick={()=>clickEnabled=!clickEnabled} aria-label="Toggle metronome">{@render uiIcon("metronome")}</button><div class="loop-markers"><button type="button" title="Set the loop start at the current beat" onclick={setLoopStart}>A {loopStartBeat === null ? "—" : Math.floor(loopStartBeat)}</button><button type="button" title="Set the loop end at the current beat" onclick={setLoopEnd}>B {loopEndBeat === null ? "—" : Math.floor(loopEndBeat)}</button></div></section><section role="group" aria-label="Microphone controls" class="mic-panel"><button title="Connect or disconnect the guitar microphone" class:mic-on={micStatus==="listening"} onclick={toggleMic}><span class="mic-symbol">{@render uiIcon("mic")}</span>{micStatus==="listening"?"Listening":"Play with your guitar"}</button><small>{micMessage}</small></section></div>
+<section role="group" aria-label="Practice lane" class="lane-panel"><div class="lane-heading"><h1>{currentItem ? itemTitle(currentItem) : "Practice lane"}</h1><span class="ready-indicator"><i></i>{isPlaying ? "PLAYING" : "READY"}</span></div><div class="lane-options"><label>Range <select title="Choose how many notes the practice lane reveals" bind:value={stage} onchange={rebuildPass}><option value={1}>Root anchors</option><option value={2}>First positions</option><option value={3}>Full scale</option></select></label><label>Labels <select title="Choose note labels shown on the lane" bind:value={labelMode}>{#each labelOptions as option}<option value={option.value}>{option.label}</option>{/each}</select></label><label>View <select title="Color notes by scale degree or fret position" bind:value={colorMode}><option value="deg">Scale degrees</option><option value="pos">Fret position</option></select></label><span class="lane-legend"><i class="legend-root"></i>Root <i class="legend-tone"></i>Scale degrees</span></div><div class="highway-wrap"><canvas title="Tap a note as it reaches the line to score it" bind:this={highwayCanvas} class="highway-canvas" role="button" tabindex="0" aria-label="Practice timeline on the six guitar strings; tap notes to score" onclick={handleTap} onkeydown={(event) => {if(event.key==="Enter"||event.key===" "){const i=results.findIndex((r)=>r===0);if(i>=0)scoreEvent(i,"tap");}}}></canvas></div><div class="lane-position"><span class="timing-readout" class:timing-perfect={lastFeedbackTone==="perfect"} class:timing-early={lastFeedbackTone==="early"} class:timing-late={lastFeedbackTone==="late"} class:timing-miss={lastFeedbackTone==="miss"} aria-live="polite">{lastFeedback}</span><span>{Math.floor(currentBeatUi)+1} / {Math.max(1,totalBeats)}</span></div><canvas title="Drag along the timeline to seek" bind:this={rollCanvas} class="roll-canvas" role="slider" tabindex="0" aria-label="Seek timeline" aria-valuemin="0" aria-valuemax={totalBeats} aria-valuenow={Math.round(currentBeatUi)} onpointerdown={scrubTimeline}></canvas></section>
+<div class="bottom-controls"><section role="group" aria-label="Playback controls" class="player-panel"><button class="play-button" title={isPlaying ? "Pause practice playback" : "Start practice playback"} onclick={togglePlayback} aria-label={isPlaying?"Pause":"Play"}>{#if isPlaying}{@render uiIcon("pause")}{:else}{@render uiIcon("play")}{/if}</button><button type="button" class="transport-icon" title="Previous exercise" onclick={previousItem}>{@render uiIcon("previous")}</button><button type="button" class="transport-icon" title="Next exercise" onclick={skipItem}>{@render uiIcon("next")}</button><button type="button" class="transport-icon" title="Stop and reset this pass" onclick={resetPass}>{@render uiIcon("stop")}</button><div class="speed-presets">{#each [{label:"0.5×",value:50},{label:"0.75×",value:75},{label:"1.5×",value:150},{label:"2×",value:200}] as preset}<button type="button" title="Set playback speed to {preset.label}" class:speed-active={speed === preset.value} onclick={() => {speed=preset.value;persist();}}>{preset.label}</button>{/each}</div><label class="speed-slider"><input title="Adjust playback speed" type="range" min="25" max="200" step="5" bind:value={speed} oninput={persist} aria-label="Speed"/><output>{speed}%</output></label><div class="audio-bars" aria-hidden="true">{#each Array(18) as _}<i></i>{/each}</div><button title={loopEnabled ? "Turn looping off" : "Repeat the current exercise"} class:option-active={loopEnabled} onclick={()=>loopEnabled=!loopEnabled}>{@render uiIcon("loop")}<span>Loop</span></button><button title={clickEnabled ? "Turn the metronome off" : "Turn the metronome on"} class:option-active={clickEnabled} onclick={()=>clickEnabled=!clickEnabled} aria-label="Toggle metronome">{@render uiIcon("metronome")}</button><div class="loop-markers"><button type="button" title="Set the loop start at the current beat" onclick={setLoopStart}>A {loopStartBeat === null ? "—" : Math.floor(loopStartBeat)}</button><button type="button" title="Set the loop end at the current beat" onclick={setLoopEnd}>B {loopEndBeat === null ? "—" : Math.floor(loopEndBeat)}</button></div></section><section role="group" aria-label="Microphone controls" class="mic-panel">
+  <button type="button" class="mic-icon-button" class:mic-on={micStatus==="listening"} class:mic-hearing={(micStatus==="listening" || micStatus==="calibrating") && micLevel > 0} onclick={toggleMic} aria-label={micStatus==="off" || micStatus==="error" ? "Start microphone" : "Stop microphone"} title={micPitchClarity===null ? `Input ${micLevel}/10 · no pitch detected · ${micMessage}` : `Input ${micLevel}/10 · pitch clarity ${micPitchClarity}/10 · ${micMessage}`}><span class="mic-symbol">{@render uiIcon("mic")}</span></button>
+  <div class="mic-thermometer" role="meter" aria-valuemin="0" aria-valuemax="10" aria-valuenow={micPitchClarity ?? micLevel} aria-valuetext={micPitchClarity===null ? `Input level ${micLevel} of 10` : `Pitch clarity ${micPitchClarity} of 10`} aria-label="Microphone input and pitch clarity">
+    <span class="mic-thermometer-stem"><span class="mic-thermometer-fill" style={`height:${(micPitchClarity ?? micLevel) * 10}%`}></span><span class="mic-thermometer-ticks" aria-hidden="true"></span></span>
+    <span class="mic-thermometer-bulb" aria-hidden="true"></span>
+  </div>
+</section></div>
 
 </main>{#if notice}<div class="toast" role="status">{notice}</div>{/if}</div>
 <style>
 :global(*){box-sizing:border-box}:global(:root){font-family:Inter,"Segoe UI",system-ui,sans-serif;background:#171820;color:#eee}:global(body){margin:0;min-width:320px;min-height:100vh;background:#171820}:global(button),:global(input),:global(select){font:inherit}:global(button){color:inherit}:global(button:focus-visible),:global(select:focus-visible),:global(input:focus-visible),:global(canvas:focus-visible){outline:2px solid #86b4f4;outline-offset:2px}
-.practice-app{--surface:#20212a;--border:#363742;--muted:#9b9ca7;min-height:100vh;padding:8px 12px;background:linear-gradient(140deg,#1c1d26,#15161d);color:#eee}.practice-app.light{background:#f2f3f7;color:#222}.app-header{display:grid;grid-template-columns:auto minmax(100px,1fr) auto auto;align-items:center;gap:12px;min-height:50px;padding-bottom:7px}.app-mark{display:grid;place-items:center;width:42px;height:42px;border:1px solid #41424d;border-radius:12px;background:#292a34;text-decoration:none;font-size:24px}.header-stats{display:flex;gap:6px}.header-stats span{display:flex;align-items:center;gap:6px;padding:0 9px;height:36px;border:1px solid #33343f;border-radius:11px;background:#24252e;font-size:11px;white-space:nowrap}.header-actions{display:flex}.routine-toggle,.settings-toggle{height:37px;border:1px solid #474853;border-radius:10px;background:#292a34}.settings-toggle{width:36px;border:0;background:none;font-size:19px}.practice-layout{display:grid;gap:8px;max-width:1800px;margin:auto}.settings-panel,.routine-panel{padding:9px;border:1px solid var(--border);border-radius:10px;background:var(--surface)}.settings-panel button,.routine-panel button{margin:2px;padding:6px 9px;border:1px solid var(--border);border-radius:7px;background:#292a34;cursor:pointer}.session-bar{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(220px,1fr);align-items:center;gap:8px;padding:6px 8px;border:1px solid #2d2e37;border-radius:10px;background:#20212a}.picker-tools{display:flex;align-items:center;gap:6px;min-width:0}.picker-tools select,.lane-options select{max-width:130px;height:31px;padding:0 7px;border:0;border-radius:8px;background:#2b2c36;color:inherit;font-size:10px}.segmented{display:flex;gap:2px;padding:3px;background:#181920;border-radius:12px}.segmented button{border:0;border-radius:10px;background:none;padding:6px 10px;color:var(--muted);transition:background-color 140ms ease,color 140ms ease}.segmented .segment-active{border-radius:10px;background:#383944;color:white}.picker-tools>button{padding:7px 9px;border:1px solid #383944;border-radius:8px;background:#292a34;white-space:nowrap}.routine-panel>div:first-child{display:flex;align-items:center;justify-content:space-between}.routine-item{display:flex;align-items:center;gap:5px;padding:5px;border-bottom:1px solid var(--border)}.routine-item button:first-child{margin-right:auto}.elective-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px}.elective-grid button{display:grid;text-align:left}.elective-grid small{color:var(--muted)}.filter-row{display:flex;overflow:auto}.lane-panel{padding:8px 10px 6px;border:1px solid #2d2e37;border-radius:12px;background:#20212a;min-width:0}.lane-heading{display:flex;align-items:center;gap:10px;min-height:26px}.lane-heading h1{margin:0;font-size:14px;font-weight:550}.ready-indicator{font-size:9px;color:#77bc92}.lane-options{display:flex;align-items:center;gap:12px;min-height:33px;overflow:auto}.lane-options label{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:10px;white-space:nowrap}.lane-legend{margin-left:auto;color:var(--muted);font-size:9px;white-space:nowrap}.highway-wrap{position:relative;overflow:hidden;border:1px solid #383944;border-radius:10px;background:#1c1d25}.highway-canvas{display:block;width:100%;height:clamp(165px,35vh,380px);cursor:pointer;touch-action:manipulation}.lane-position{display:flex;justify-content:space-between;padding-top:4px;color:var(--muted);font-size:9px}.roll-canvas{width:100%;height:12px;display:block;margin-top:3px;border:0;border-radius:8px;background:#292a34;touch-action:none}.bottom-controls{display:contents}.session-bar,.lane-panel{grid-column:1/-1}.player-panel{grid-column:span 9}.mic-panel{grid-column:span 3}.player-panel,.mic-panel{position:relative;min-height:65px;display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid #3a3b46;border-radius:14px;background:#20212a}.play-button{width:47px;height:47px;border:1px solid #45414f;border-radius:13px;background:#342e3d;font-size:18px}.speed-slider{position:relative;flex:1}.speed-slider input{width:100%;accent-color:#62ae89}.speed-slider output{position:absolute;right:0;top:-25px;padding:4px 8px;border:1px solid #3a3b46;border-radius:15px;background:#2a2b35;font-size:10px}.audio-bars{height:43px;flex:1;display:flex;align-items:end;gap:3px;border-left:1px solid #ddd;padding-left:5px}.audio-bars i{height:calc(20% + (var(--i,1)*1%));width:5%;background:#518dac}.audio-bars i:nth-child(3n){height:55%;background:#c99559}.audio-bars i:nth-child(4n){height:82%;background:#885fc0}.audio-bars i:nth-child(5n){height:95%;background:#c85562}.player-panel>button:not(.play-button){height:42px;padding:0 10px;border:1px solid #393a45;border-radius:9px;background:#282933}.option-active{color:#98dbb2!important}.mic-panel{flex-direction:column;justify-content:center;gap:4px}.mic-panel>button{min-height:43px;display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid #48434f;border-radius:11px;background:#302a39}.mic-panel>button span{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:#40384b}.mic-panel small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:8px}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.toast{position:fixed;z-index:20;bottom:12px;left:50%;transform:translateX(-50%);padding:8px 12px;border:1px solid #555;border-radius:8px;background:#292a34}
+.practice-app{--surface:#20212a;--border:#363742;--muted:#9b9ca7;min-height:100vh;padding:8px 12px;background:linear-gradient(140deg,#1c1d26,#15161d);color:#eee}.practice-app.light{background:#f2f3f7;color:#222}.app-header{display:grid;grid-template-columns:auto minmax(100px,1fr) auto auto;align-items:center;gap:12px;min-height:50px;padding-bottom:7px}.app-mark{display:grid;place-items:center;width:42px;height:42px;border:1px solid #41424d;border-radius:12px;background:#292a34;text-decoration:none;font-size:24px}.header-stats{display:flex;gap:6px}.header-stats span{display:flex;align-items:center;gap:6px;padding:0 9px;height:36px;border:1px solid #33343f;border-radius:11px;background:#24252e;font-size:11px;white-space:nowrap}.header-actions{display:flex}.routine-toggle,.settings-toggle{height:37px;border:1px solid #474853;border-radius:10px;background:#292a34}.settings-toggle{width:36px;border:0;background:none;font-size:19px}.practice-layout{display:grid;gap:8px;max-width:1800px;margin:auto}.settings-panel,.routine-panel{padding:9px;border:1px solid var(--border);border-radius:10px;background:var(--surface)}.settings-panel button,.routine-panel button{margin:2px;padding:6px 9px;border:1px solid var(--border);border-radius:7px;background:#292a34;cursor:pointer}.session-bar{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(220px,1fr);align-items:center;gap:8px;padding:6px 8px;border:1px solid #2d2e37;border-radius:10px;background:#20212a}.picker-tools{display:flex;align-items:center;gap:6px;min-width:0}.picker-tools select,.lane-options select{max-width:130px;height:31px;padding:0 7px;border:0;border-radius:8px;background:#2b2c36;color:inherit;font-size:10px}.segmented{display:flex;gap:2px;padding:3px;background:#181920;border-radius:12px}.segmented button{border:0;border-radius:10px;background:none;padding:6px 10px;color:var(--muted);transition:background-color 140ms ease,color 140ms ease}.segmented .segment-active{border-radius:10px;background:#383944;color:white}.picker-tools>button{padding:7px 9px;border:1px solid #383944;border-radius:8px;background:#292a34;white-space:nowrap}.routine-panel>div:first-child{display:flex;align-items:center;justify-content:space-between}.routine-item{display:flex;align-items:center;gap:5px;padding:5px;border-bottom:1px solid var(--border)}.routine-item button:first-child{margin-right:auto}.elective-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px}.elective-grid button{display:grid;text-align:left}.elective-grid small{color:var(--muted)}.filter-row{display:flex;overflow:auto}.lane-panel{padding:8px 10px 6px;border:1px solid #2d2e37;border-radius:12px;background:#20212a;min-width:0}.lane-heading{display:flex;align-items:center;gap:10px;min-height:26px}.lane-heading h1{margin:0;font-size:14px;font-weight:550}.ready-indicator{font-size:9px;color:#77bc92}.lane-options{display:flex;align-items:center;gap:12px;min-height:33px;overflow:auto}.lane-options label{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:10px;white-space:nowrap}.lane-legend{margin-left:auto;color:var(--muted);font-size:9px;white-space:nowrap}.highway-wrap{position:relative;overflow:hidden;border:1px solid #383944;border-radius:10px;background:#1c1d25}.highway-canvas{display:block;width:100%;height:clamp(165px,35vh,380px);cursor:pointer;touch-action:manipulation}.lane-position{display:flex;justify-content:space-between;padding-top:4px;color:var(--muted);font-size:9px}.roll-canvas{width:100%;height:12px;display:block;margin-top:3px;border:0;border-radius:8px;background:#292a34;touch-action:none}.bottom-controls{display:contents}.session-bar,.lane-panel{grid-column:1/-1}.player-panel{grid-column:span 9}.mic-panel{grid-column:span 3}.player-panel,.mic-panel{position:relative;min-height:65px;display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid #3a3b46;border-radius:14px;background:#20212a}.play-button{width:47px;height:47px;border:1px solid #45414f;border-radius:13px;background:#342e3d;font-size:18px}.speed-slider{position:relative;flex:1}.speed-slider input{width:100%;accent-color:#62ae89}.speed-slider output{position:absolute;right:0;top:-25px;padding:4px 8px;border:1px solid #3a3b46;border-radius:15px;background:#2a2b35;font-size:10px}.audio-bars{height:43px;flex:1;display:flex;align-items:end;gap:3px;border-left:1px solid #ddd;padding-left:5px}.audio-bars i{height:calc(20% + (var(--i,1)*1%));width:5%;background:#518dac}.audio-bars i:nth-child(3n){height:55%;background:#c99559}.audio-bars i:nth-child(4n){height:82%;background:#885fc0}.audio-bars i:nth-child(5n){height:95%;background:#c85562}.player-panel>button:not(.play-button){height:42px;padding:0 10px;border:1px solid #393a45;border-radius:9px;background:#282933}.option-active{color:#98dbb2!important}.mic-panel{flex-direction:column;justify-content:center;gap:4px}.mic-panel>button{min-height:43px;display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid #48434f;border-radius:11px;background:#302a39}.mic-panel>button span{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:#40384b}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.toast{position:fixed;z-index:20;bottom:12px;left:50%;transform:translateX(-50%);padding:8px 12px;border:1px solid #555;border-radius:8px;background:#292a34}
 @media(orientation:landscape) and (max-height:600px){.practice-app{padding:4px 8px}.app-header{min-height:37px;padding-bottom:3px}.app-mark{width:34px;height:34px}.header-stats span{height:29px}.routine-toggle,.settings-toggle{height:33px}.practice-layout{gap:6px}.lane-panel{padding:5px 7px}.lane-options{min-height:27px}.highway-canvas{height:clamp(120px,38vh,220px)}.player-panel{grid-column:span 8}.mic-panel{grid-column:span 4}.player-panel,.mic-panel{min-height:49px;padding:4px 7px}.play-button{width:37px;height:37px}.audio-bars{height:34px}.player-panel>button:not(.play-button){height:35px}.mic-panel>button{min-height:32px}}
 @media(max-width:820px){.practice-app{padding:5px 7px}.app-header{grid-template-columns:auto minmax(60px,1fr) auto;gap:6px}.header-stats{grid-column:1/-1;grid-row:2;overflow:auto}.header-actions{grid-column:3;grid-row:1}.header-stats span{height:27px;font-size:9px}.session-bar{grid-template-columns:1fr}.picker-tools{overflow:auto}.player-panel{grid-column:span 8}.mic-panel{grid-column:span 4}.audio-bars{display:none}}
 @media(max-width:820px) and (orientation:landscape){.app-header{grid-template-columns:minmax(70px,1fr) auto auto;grid-template-rows:1fr;min-height:35px}.app-mark{display:none}.header-stats{grid-column:2;grid-row:1;overflow:visible}.header-actions{grid-column:3;grid-row:1}.session-bar{grid-template-columns:minmax(0,1.1fr) minmax(140px,.9fr)}.picker-tools{overflow:visible}.highway-canvas{height:clamp(115px,36vh,205px)}.player-panel{grid-column:span 8}.mic-panel{grid-column:span 4}}
@@ -869,4 +924,21 @@ $effect(() => {
   .roll-canvas{height:20px!important}
   .player-panel,.mic-panel{min-height:48px}
 }
-</style>
+.timing-readout{min-width:0;padding:3px 8px;border:1px solid transparent;border-radius:999px;font-size:11px;font-weight:750;font-variant-numeric:tabular-nums;transition:background-color 160ms ease,border-color 160ms ease,color 160ms ease}
+.timing-perfect{border-color:#4caf7566;background:#12301f;color:#a1e9b5}
+.timing-early{border-color:#d99b3266;background:#302511;color:#ffd27c}
+.timing-late{border-color:#d8793c66;background:#2c2118;color:#ffb27c}
+.timing-miss{border-color:#cf536166;background:#35191d;color:#ff9ca5}
+.mic-panel{flex-direction:row;align-items:center;justify-content:center;gap:12px;min-height:96px}
+.mic-panel>button.mic-icon-button{display:grid;place-items:center;width:88px;min-width:88px;height:88px;min-height:88px;padding:0}
+.mic-panel>button.mic-icon-button .mic-symbol .ui-icon{width:28px;height:28px}
+.mic-thermometer{position:relative;display:block;width:34px;height:88px;flex:none}
+.mic-thermometer-stem{position:absolute;top:0;left:50%;width:16px;height:68px;overflow:hidden;transform:translateX(-50%);border-radius:9px 9px 4px 4px;background:#30323b}
+.mic-thermometer-fill{position:absolute;right:0;bottom:0;left:0;height:0;background:linear-gradient(to top,#e34f5e 0%,#f08230 32%,#f2cd39 60%,#74c850 82%,#39a766 100%);background-repeat:no-repeat;background-position:bottom;background-size:100% 68px;transition:height 100ms ease-out}
+.mic-thermometer-ticks{position:absolute;inset:0;background:repeating-linear-gradient(to top,transparent 0 calc(10% - 1px),#181920aa calc(10% - 1px) 10%);pointer-events:none}
+.mic-thermometer-bulb{position:absolute;bottom:0;left:50%;width:28px;height:28px;transform:translateX(-50%);border:2px solid #181920;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff8373,#d92e42 70%);box-shadow:0 2px 5px #0006}
+.mic-panel>button.mic-hearing .mic-symbol{animation:mic-sound-pulse 520ms ease-in-out infinite alternate;background:#28563c;color:#b9f4cb}
+@media(min-width:1101px){.player-panel{grid-column:span 10}.mic-panel{grid-column:span 2}}
+@media(max-width:520px) and (orientation:portrait){.mic-panel{min-height:76px}}
+@keyframes mic-sound-pulse{from{transform:scale(.93);box-shadow:0 0 0 0 #4caf7544}to{transform:scale(1.06);box-shadow:0 0 0 5px #4caf7500}}
+@media(prefers-reduced-motion:reduce){.timing-readout,.mic-thermometer-fill{transition:none}.mic-panel>button.mic-hearing .mic-symbol{animation:none}}</style>
