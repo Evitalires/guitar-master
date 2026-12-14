@@ -5,6 +5,7 @@ import type {
   LabelMode,
   TimelineEvent,
 } from "../engine/types";
+import { PALETTE } from "./palette";
 
 export const HIGHWAY_WIDTH = 960;
 export const HIGHWAY_HEIGHT = 250;
@@ -94,10 +95,10 @@ export function renderHighwayFrame(
   nowMs: number,
 ): void {
   const isDark = state.theme === "dark";
-  const panelBg = isDark ? "#1a1d26" : "#ffffff";
+  const panelBg = isDark ? PALETTE.bgSurface : "#ffffff";
   const stringColor = isDark ? "#7d8494" : "#8a8f9c";
-  const muteColor = isDark ? "#98a0b0" : "#6b7280";
-  const inkColor = isDark ? "#eef0f5" : "#1b1e27";
+  const muteColor = isDark ? PALETTE.textMuted : "#6b7280";
+  const inkColor = isDark ? PALETTE.textPrimary : "#1b1e27";
 
   ctx.clearRect(0, 0, HIGHWAY_WIDTH, HIGHWAY_HEIGHT);
   ctx.fillStyle = panelBg;
@@ -117,7 +118,7 @@ export function renderHighwayFrame(
   // 2. Measure bar lines
   const startMeasure = Math.floor(state.currentBeat / 4) - 1;
   ctx.save();
-  ctx.strokeStyle = "#46a758";
+  ctx.strokeStyle = PALETTE.colorSecondary;
   ctx.globalAlpha = 0.45;
   ctx.lineWidth = 2;
   for (let i = 0; i < 9; i++) {
@@ -158,7 +159,7 @@ export function renderHighwayFrame(
         ctx.lineTo(br, 242);
         ctx.lineTo(bl, 242);
         ctx.closePath();
-        ctx.fillStyle = status === 2 ? "#6b7280" : ev.colorHex;
+        ctx.fillStyle = status === 2 ? PALETTE.colorDanger : ev.colorHex;
         ctx.fill();
 
         if (status === 1) {
@@ -197,7 +198,7 @@ export function renderHighwayFrame(
               : 1;
 
         drawRoundedRect(ctx, px, py, pw, ph, 15 * ps);
-        ctx.fillStyle = status === 2 ? "#6b7280" : baseColor;
+        ctx.fillStyle = status === 2 ? PALETTE.colorDanger : baseColor;
         ctx.fill();
 
         if (status === 1) {
@@ -223,7 +224,7 @@ export function renderHighwayFrame(
   renderTrailAndBall(ctx, state, inkColor, muteColor);
 
   // 5. Green Hit-Line
-  ctx.strokeStyle = "#46a758";
+  ctx.strokeStyle = PALETTE.colorSecondary;
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(projectX(HIT_X, 6), 6);

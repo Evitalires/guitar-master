@@ -1,0 +1,35 @@
+{
+  "guitar-master-guards": {
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|Edit|Write|apply_patch|run_command|exec_command|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun ./.agents/hooks/guard.ts pre",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun ./.agents/hooks/guard.ts post",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "bun ./.agents/hooks/guard.ts stop",
+        "timeout": 120
+      }
+    ]
+  }
+}

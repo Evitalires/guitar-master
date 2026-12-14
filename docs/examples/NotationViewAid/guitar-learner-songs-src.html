@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Guitar learner: scrolling score with songs</title>
+<meta name="claude:search" content="Guitar learning prototype with a scrolling score and a song picker. Standard notation on a treble staff moves right to left past a fixed playhead, with chord symbols, counts, lyrics, dynamics, and optional fret fingering. Songs include Ode to Joy, Amazing Grace, Row Row Row Your Boat, Jingle Bells and Greensleeves, in 4/4, 3/4 and 6/8.">
+<style>
+  :root { --bg: #fbfaf7; --fg: #1d1b18; --muted: #6b665e; --line: #d9d4c9; --accent: #b4541e; color-scheme: light; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1a1916; --fg: #f1ede4; --muted: #9a948a; --line: #3a3831; --accent: #f08a4b; color-scheme: dark; }
+  }
+  :root { box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--fg); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .app { max-width: 1000px; margin: 0 auto; display: grid; gap: 12px; }
+  h1 { font-size: 16px; margin: 0; }
+  h1 small { color: var(--muted); font-weight: 400; margin-left: 8px; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  button, select { font: inherit; font-size: 13px; cursor: pointer; }
+  button { padding: 6px 14px; border: 0; background: transparent; color: var(--muted); }
+  select { padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--fg); }
+  .btn { border: 1px solid var(--line); border-radius: 999px; color: var(--fg); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; min-width: 76px; }
+  .chip { border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: 12px; }
+  .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--fg); }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  label { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+  .status { margin-left: auto; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .stage { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; }
+  canvas { display: block; }
+  details { font-size: 13px; color: var(--muted); }
+  summary { cursor: pointer; color: var(--fg); }
+  ol { line-height: 1.5; padding-left: 20px; }
+</style>
+</head>
+<body>
+<main class="app">
+  <h1 id="title">Ode to Joy <small id="sub"></small></h1>
+
+  <div class="bar">
+    <label>Song <select id="song"></select></label>
+    <button type="button" class="btn primary" id="play">Play</button>
+    <button type="button" class="btn" id="restart">Restart</button>
+    <label>Tempo <input type="range" id="tempo" min="40" max="140" value="70"> <output id="tempo-out">70 BPM</output></label>
+    <label><input type="checkbox" id="loop" checked> Loop</label>
+    <span class="status" id="status">Bar 1</span>
+  </div>
+
+  <div class="bar" id="layers" role="group" aria-label="Score layers"></div>
+  <div class="stage" id="stage"><canvas id="cv" aria-hidden="true"></canvas></div>
+
+  <details>
+    <summary>Text transcript</summary>
+    <ol id="transcript"></ol>
+  </details>
+</main>
+
+<script>
+const engine = (() => {
+/*ENGINE*/
+return { parse, drawNotes, drawRow };
+})();
+// Songs are written as sounding pitches. Each token is pitch/duration/lyric, with duration in
+// quarter-note units. The score is written an octave above the sounding pitch (guitar convention).
+// Melodies are from memory and should be checked against a printed score.
+const SONGS = [
+  { title: "Ode to Joy", sub: "Beethoven · 4/4 · C major", ts: [4, 4], pickup: 0, chords: ["C", "G", "Am", "G"],
+    notes: "E4/1/Freu- E4/1/de F4/1/schö- G4/1/ner G4/1/Göt- F4/1/ter E4/1/fun- D4/1/ken C4/1/Toch- C4/1/ter D4/1/aus E4/1/E- E4/1.5/ly- D4/.5/si- D4/2/um" },
+  { title: "Amazing Grace", sub: "Traditional · 3/4 with pickup · C major", ts: [3, 4], pickup: 1, chords: ["C", "C", "Am", "G"],
+    notes: "G3/1/A- C4/2/maz- E4/.5/ing C4/.5/grace E4/2/how D4/1/sweet C4/2/the A3/1/sound G3/3" },
+  { title: "Row, Row, Row Your Boat", sub: "Traditional · 6/8 · C major", ts: [6, 8], pickup: 0, chords: ["C", "C", "C", "G"],
+    notes: "C4/1.5/Row, C4/1.5/row, C4/1/row D4/.5/your E4/1.5/boat E4/1/gent- D4/.5/ly E4/1/down F4/.5/the G4/3/stream" },
+  { title: "Jingle Bells", sub: "Pierpont · 4/4 · C major · chorus", ts: [4, 4], pickup: 0, chords: ["C", "C", "C", "C"],
+    notes: "E4/1/Jin- E4/1/gle E4/2/bells E4/1/jin- E4/1/gle E4/2/bells E4/1/jin- G4/1/gle C4/1.5/all D4/.5/the E4/4/way" },
+  { title: "Greensleeves", sub: "Traditional · 6/8 with pickup · A minor", ts: [6, 8], pickup: 0.5, chords: ["Am", "G", "G", "E"],
+    notes: "A3/.5/A- C4/1/las D4/.5/my E4/1.5/love F4/1/you E4/.5/do D4/1/me B3/.5/wrong G3/1/to A3/.5/cast B3/1/me C4/.5/off A3/1/dis- G#3/.5/cour- A3/1.5/teous-ly" },
+  { title: "Study piece", sub: "All rhythms, scales, arpeggios, chords · 4/4 · C major", ts: [4, 4], pickup: 0, ppb: 96,
+    dyn: [{ beat: 0, text: "mf" }, { beat: 76, text: "p" }, { beat: 80, text: "f" }],
+    chords: ["C", "C", "C", "G", "C", "C", "C", "C", "C", "F", "C", "G", "C\u2013F", "G7\u2013C", "Cmaj7\u2013Am", "Am", "C", "G", "G", "C", "C", "C"],
+    systems: [
+      { label: "Scale", n: "C4:1 D4:1 E4:1 F4:1 G4:1 A4:1 B4:1 C5:1" },
+      { label: "Eighths", n: "C5:.5 B4:.5 A4:.5 G4:.5 F4:.5 E4:.5 D4:.5 C4:.5 E4:2 C4:2" },
+      { label: "16ths", n: "C4:.25 D4:.25 E4:.25 F4:.25 G4:.25 A4:.25 B4:.25 C5:.25 G4:2 E4:2 C4:2" },
+      { label: "Triplets", n: "C4:1/3:t E4:1/3:t G4:1/3:t C5:1 G4:1 E4:1 C4:1/3:t E4:1/3:t G4:1/3:t C5:1 C4:2" },
+      { label: "Dotted, tie", n: "C4:1.5 D4:.5 E4:2 F4:2:~ F4:1 G4:1" },
+      { label: "Rests", n: "R:1 G4:.5 A4:.5 B4:1 R:.5 C5:.5 R:1 G4:1 R:2" },
+      { label: "Chords", n: "C4+E4+G4:2:> F4+A4+C5:2 G3+B3+D4+F4:2 C4+E4+G4:2" },
+      { label: "7th arp.", n: "C4:.25 E4:.25 G4:.25 B4:.25 C5:.25 B4:.25 G4:.25 E4:.25 A3:.25 C4:.25 E4:.25 A4:.25 C5:.25 A4:.25 E4:.25 C4:.25" },
+      { label: "Register", n: "A3:1 C4:1 E4:1 A4:1 C5:1 A5:1 G5:1 E5:1" },
+      { label: "G major", n: "G4:1 A4:1 B4:1 C5:1 D5:1 E5:1 F#5:1 G5:1" },
+      { label: "Slur, fermata", n: "C4:1:( D4:1 E4:1 F4:1:) G4:2:_ C4:2" },
+      { label: "End", n: "C4+E4+G4:4" },
+    ] },
+];
+
+const STRING_NAMES = ["e", "B", "G", "D", "A", "E"], OPEN = [64, 59, 55, 50, 45, 40];
+const LETTER = { C: 0, D: 1, E: 2, F: 3, G: 4, A: 5, B: 6 }, SEMI = [0, 2, 4, 5, 7, 9, 11];
+
+
+const durWord = (d) => ({ 0.25: "sixteenth", 0.5: "eighth", 1: "quarter", 1.5: "dotted quarter", 2: "half", 3: "dotted half", 4: "whole" }[d] ||
+  (Math.abs(d - 1 / 3) < 1e-6 ? "triplet eighth" : Math.abs(d - 2 / 3) < 1e-6 ? "triplet quarter" : d + " beats"));
+const fretName = (p) => p.name.replace(/\d/, "") + " " + STRING_NAMES[p.string - 1] + (p.fret === 0 ? " open" : " fret " + p.fret);
+const describe = (e) => e.rest ? `rest, ${durWord(e.dur)}`
+  : e.all ? `${e.all.map(fretName).join(" + ")}, ${durWord(e.dur)}${e.lyric ? ", " + e.lyric : ""}`
+  : `${e.pitch.replace(/\d/, "")}, ${STRING_NAMES[e.string - 1]} string ${e.fret === 0 ? "open" : "fret " + e.fret}, ${durWord(e.dur)}${e.lyric ? `, "${e.lyric}"` : ""}`;
+
+// Songs defined as engine tokens (written pitches, chords, rests, triplets, ties) are built here.
+function buildEngine(s) {
+  const bpb = (s.ts[0] * 4) / s.ts[1], opts = { ts: s.ts, key: "C", clef: "treble" };
+  const n = s.systems.map((x) => x.n).join(" ");
+  const P = engine.parse({ ...opts, n });
+  const starts = []; let off = 0;
+  s.systems.forEach((x) => { starts.push([Math.round(off * 1e6) / 1e6, x.label]); off += engine.parse({ ...opts, n: x.n }).total; });
+  const used = new Set();
+  const evs = P.toks.map((t) => {
+    const beat = Math.round(t.beat * 1e6) / 1e6, st = starts.find((q) => Math.abs(q[0] - beat) < 1e-6);
+    const lyric = st && !used.has(st[0]) ? (used.add(st[0]), st[1]) : "";
+    const all = t.notes.map((q) => {
+      const L = (((q.step + 2) % 7) + 7) % 7, oct = 4 + Math.floor((q.step + 2) / 7) - 1;   // sounding octave
+      const midi = SEMI[L] + (q.acc === "#" ? 1 : q.acc === "b" ? -1 : 0) + 12 * (oct + 1);
+      let best = null;
+      OPEN.forEach((o, i) => { const f = midi - o; if (f >= 0 && f <= 12 && (!best || f < best.fret)) best = { string: i + 1, fret: f }; });
+      return { name: "CDEFGAB"[L] + (q.acc || "") + oct, ...best };
+    });
+    return { beat, dur: t.dur, rest: t.rest, step: t.step, lyric, all: all.length ? all : null, pitch: all.map((p) => p.name).join("+"), string: all[0] && all[0].string, fret: all[0] && all[0].fret };
+  });
+  const end = Math.round(P.total * 1e6) / 1e6;
+  return { ...s, evs, engineNotes: n, bpb, origin: (b) => Math.floor(b / bpb + 1e-9) * bpb, end, bars: Math.round(end / bpb) };
+}
+
+function build(s) {
+  if (s.systems) return buildEngine(s);
+  let beat = 0;
+  const bpb = (s.ts[0] * 4) / s.ts[1];
+  const origin = (b) => s.pickup + Math.floor((b - s.pickup) / bpb + 1e-9) * bpb;
+  const evs = s.notes.split(" ").map((t) => {
+    const [p, d, l = ""] = t.split("/"), m = /^([A-G])(#?)(\d)$/.exec(p), dur = parseFloat(d);
+    const midi = SEMI[LETTER[m[1]]] + (m[2] ? 1 : 0) + 12 * (+m[3] + 1);
+    const step = (+m[3] + 1) * 7 + LETTER[m[1]] - 30;       // 0 = E4 on the written staff (bottom line)
+    let best = null;
+    OPEN.forEach((o, i) => { const f = midi - o; if (f >= 0 && f <= 8 && (!best || f < best.fret)) best = { string: i + 1, fret: f }; });
+    const e = { pitch: p, beat, dur, lyric: l, step, sharp: !!m[2], ...best };
+    beat += dur;
+    return e;
+  });
+  const engineNotes = s.notes.split(" ").map((t) => {
+    const [p, d] = t.split("/"), m = /^([A-G])(#?)(\d)$/.exec(p);
+    return `${m[1]}${m[2]}${+m[3] + 1}:${d}`;   // written pitch: one octave above sounding
+  }).join(" ");
+  return { ...s, evs, engineNotes, bpb, origin, end: beat, bars: Math.round((beat - s.pickup) / bpb) };
+}
+
+function countLabel(S, e) {
+  const rel = e.beat - S.origin(e.beat);
+  if (S.ts[1] === 8) return String(Math.round(rel * 2) + 1);
+  const w = Math.floor(rel + 1e-9), f = rel - w, near = (v) => Math.abs(f - v) < 1e-6;
+  return near(0) ? String(w + 1) : near(0.5) || near(1 / 3) ? "&" : near(0.25) ? "e" : near(0.75) || near(2 / 3) ? "a" : "";
+}
+
+// ---- State -----------------------------------------------------------------
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), stage = document.getElementById("stage");
+const H = 330, X0 = 16, CLIP = 84, STAFF_BOTTOM = 160, MONO = "ui-monospace, Menlo, monospace";
+const LAYERS = [["chords", "Chords"], ["counts", "Counts"], ["lyrics", "Lyrics"], ["fingering", "Fingering"], ["dynamics", "Dynamics"]];
+const layer = { chords: true, counts: true, lyrics: true, fingering: false, dynamics: true };
+let S = build(SONGS[0]), W = 0, playing = false, pos = -2, bpm = 70, loop = true, last = 0, C = {}, HIT = 130, PPB = 80;
+
+const stepY = (s) => STAFF_BOTTOM - s * 5;
+const scoreX = (b) => HIT + (b - pos) * PPB;
+const line = (x1, y1, x2, y2) => { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
+
+function readColors() {
+  const s = getComputedStyle(document.documentElement), g = (n) => s.getPropertyValue(n).trim();
+  C = { fg: g("--fg"), mu: g("--muted"), bg: g("--bg"), ac: g("--accent") };
+}
+function resize() {
+  W = stage.clientWidth;
+  const d = window.devicePixelRatio || 1;
+  cv.width = W * d; cv.height = H * d; cv.style.width = W + "px"; cv.style.height = H + "px";
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  draw();
+}
+
+// ---- Drawing ---------------------------------------------------------------
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineCap = "round";
+  HIT = Math.max(CLIP + 40, Math.min(160, W * 0.28)); PPB = S.ppb || Math.max(56, Math.min(86, (W - HIT) / 6));
+  const barX = (k) => scoreX(S.pickup + k * S.bpb), endX = barX(S.bars);
+
+  ctx.strokeStyle = C.mu; ctx.lineWidth = 1; ctx.globalAlpha = 0.8;
+  for (let k = 0; k < 5; k++) line(X0, 120 + k * 10, Math.min(W, endX), 120 + k * 10);
+  ctx.globalAlpha = 1;
+
+  // Pinned clef (octave-down treble) and time signature
+  ctx.fillStyle = C.fg; ctx.font = "58px 'Noto Music','Segoe UI Symbol','Apple Symbols',serif"; ctx.fillText("\u{1D11E}", X0 + 18, 140);
+  ctx.font = "bold 12px system-ui, sans-serif"; ctx.fillText("8", X0 + 18, 176);
+  ctx.font = "bold 22px Georgia, serif"; ctx.fillText(S.ts[0], X0 + 48, 130); ctx.fillText(S.ts[1], X0 + 48, 150);
+
+  // Everything below scrolls and is clipped at the clef
+  ctx.save(); ctx.beginPath(); ctx.rect(CLIP, 0, W - CLIP, H); ctx.clip();
+  ctx.strokeStyle = C.fg; ctx.lineWidth = 1.4;
+  for (let k = 0; k < S.bars; k++) line(barX(k), 120, barX(k), 160);
+  line(endX - 6, 120, endX - 6, 160); ctx.lineWidth = 3.5; line(endX - 1, 120, endX - 1, 160);
+
+  for (let k = 0; k < S.bars; k++) {
+    ctx.fillStyle = C.mu; ctx.font = "10px " + MONO; if (barX(k) + 4 >= CLIP) ctx.fillText(String(k + 1), barX(k) + 8, 84);
+    if (layer.chords) { ctx.fillStyle = C.fg; ctx.font = "bold 15px Georgia, serif"; const w = ctx.measureText(S.chords[k]).width, a = barX(k), b = barX(k + 1); const cx = Math.min(Math.max((a + b) / 2, CLIP + w / 2 + 6), b - w / 2 - 6); if (b - a > w + 12 && b > CLIP + w + 12) ctx.fillText(S.chords[k], cx, 66); }
+  }
+  if (layer.dynamics) { ctx.fillStyle = C.fg; ctx.font = "italic 600 14px Georgia, serif"; (S.dyn || [{ beat: 0, text: "mf" }]).forEach((d) => { const x = scoreX(d.beat); if (x - ctx.measureText(d.text).width / 2 >= CLIP + 2) ctx.fillText(d.text, x, 194); }); }
+
+  const TK = engine.parse({ ts: S.ts, key: "C", clef: "treble", n: S.engineNotes });
+  engine.drawNotes(ctx, TK, 80, (b) => scoreX(b), C, { active: (t) => pos >= t.beat && pos < t.beat + t.dur });
+  // Held notes scroll under the clef long before they end, so a tail shows how long each one lasts
+  ctx.lineCap = "butt"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+  TK.toks.forEach((t) => {
+    if (t.rest || t.dur < 1.5) return;
+    const x1 = scoreX(t.beat) + 10, x2 = scoreX(t.beat + t.dur) - 8, act = pos >= t.beat && pos < t.beat + t.dur;
+    ctx.strokeStyle = act ? C.ac : C.mu; ctx.globalAlpha = act ? 0.9 : 0.5;
+    t.notes.forEach((n) => { const y = stepY(n.step); ctx.setLineDash([6, 4]); line(x1, y, x2, y); ctx.setLineDash([]); line(x2, y - 4, x2, y + 4); });
+  });
+  ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.lineCap = "round";
+  // Labels are skipped when they would be cut off by the clef
+  const put = (t, x, y) => { if (t && x - ctx.measureText(t).width / 2 >= CLIP + 2) ctx.fillText(t, x, y); };
+  for (const e of S.evs) {
+    const x = scoreX(e.beat);
+    if (x < CLIP - 30 || x > W + 30) continue;
+    ctx.fillStyle = C.mu;
+    if (layer.fingering && !e.rest) { ctx.font = "10px " + MONO; put(e.all ? e.all.map((p) => STRING_NAMES[p.string - 1] + p.fret).join(" ") : STRING_NAMES[e.string - 1] + e.fret, x, 100); }
+    if (layer.counts) { ctx.font = "10px " + MONO; put(countLabel(S, e), x, 212); }
+    if (layer.lyrics) { ctx.font = "italic 12px system-ui, sans-serif"; put(e.lyric, x, 234); }
+  }
+  ctx.strokeStyle = C.ac; ctx.lineWidth = 2.5; line(HIT, 92, HIT, 172);
+  ctx.restore();
+}
+
+// ---- Transport -------------------------------------------------------------
+const statusEl = document.getElementById("status");
+function updateStatus() {
+  statusEl.textContent = pos < 0 ? "Count-in" : pos < S.pickup ? "Pickup" : "Bar " + Math.min(S.bars, Math.floor((pos - S.pickup) / S.bpb) + 1);
+}
+function tick(t) {
+  if (!playing) return;
+  // A long gap (a background tab, a stalled frame) must freeze the song, not skip through it
+  pos += Math.min((t - last) / 1000, 0.1) * (bpm / 60); last = t;
+  if (pos >= S.end) { if (loop) pos = -1; else { pos = S.end; setPlaying(false); } }
+  draw(); updateStatus();
+  requestAnimationFrame(tick);
+}
+function setPlaying(p) {
+  playing = p; document.getElementById("play").textContent = p ? "Pause" : "Play";
+  if (p) { if (pos >= S.end) pos = -2; last = performance.now(); requestAnimationFrame(tick); }
+}
+document.getElementById("play").addEventListener("click", () => setPlaying(!playing));
+document.getElementById("restart").addEventListener("click", () => { pos = -2; draw(); updateStatus(); });
+document.getElementById("loop").addEventListener("change", (e) => (loop = e.target.checked));
+document.getElementById("tempo").addEventListener("input", (e) => { bpm = +e.target.value; document.getElementById("tempo-out").textContent = bpm + " BPM"; });
+
+// ---- Song picker, layers, transcript ------------------------------------------
+const songEl = document.getElementById("song");
+songEl.innerHTML = SONGS.map((s, i) => `<option value="${i}">${s.title}</option>`).join("");
+function loadSong(i) {
+  S = build(SONGS[i]); pos = -2;
+  document.getElementById("title").firstChild.textContent = S.title + " ";
+  document.getElementById("sub").textContent = S.sub;
+  const rows = [];
+  for (let k = -(S.pickup > 0 ? 1 : 0); k < S.bars; k++) {
+    const lo = k < 0 ? 0 : S.pickup + k * S.bpb, hi = k < 0 ? S.pickup : lo + S.bpb;
+    const items = S.evs.filter((e) => e.beat >= lo - 1e-9 && e.beat < hi - 1e-9).map(
+      describe);
+    rows.push(`<li>${k < 0 ? "Pickup" : "Bar " + (k + 1) + " (" + S.chords[k] + ")"}: ${items.join("; ")}.</li>`);
+  }
+  document.getElementById("transcript").innerHTML = rows.join("");
+  draw(); updateStatus();
+}
+songEl.addEventListener("change", () => loadSong(+songEl.value));
+
+const layersEl = document.getElementById("layers");
+layersEl.innerHTML = LAYERS.map(([id, label]) => `<button type="button" class="chip" data-layer="${id}" aria-pressed="${layer[id]}">${label}</button>`).join("");
+layersEl.addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-layer]"); if (!b) return;
+  layer[b.dataset.layer] = !layer[b.dataset.layer]; b.setAttribute("aria-pressed", String(layer[b.dataset.layer])); draw();
+});
+
+readColors(); loadSong(0); resize();
+window.addEventListener("resize", resize);
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { readColors(); draw(); });
+</script>
+</body>
+</html>

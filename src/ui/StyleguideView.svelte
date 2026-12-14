@@ -1,0 +1,2980 @@
+<script lang="ts">
+import { pitchClassName } from "../engine/notation";
+import type { LabelMode, ScaleName } from "../engine/types";
+import {
+  type NotePillInterval,
+  type NotePillState,
+  TIMING_FEEDBACK_COPY,
+  type TimingFeedbackTone,
+} from "../renderer/highway-primitives";
+import {
+  HIGHWAY_SONGS,
+  type HighwayLabelMode,
+  type HighwaySong,
+  getHighwaySong,
+  songHighwayScene,
+  withDegreeRoot,
+} from "../renderer/highway-songs";
+import { PlaybackClock } from "../renderer/playback-clock";
+import { songRhythmChart } from "../renderer/rhythm-chart";
+import ABLoopBrackets from "./components/ABLoopBrackets.svelte";
+import ArticulationBadge from "./components/ArticulationBadge.svelte";
+import Button from "./components/Button.svelte";
+import ChromaticWheel from "./components/ChromaticWheel.svelte";
+import ConcertStageCard from "./components/ConcertStageCard.svelte";
+import CurriculumCard from "./components/CurriculumCard.svelte";
+import DegreeColorReference from "./components/DegreeColorReference.svelte";
+import DegreeFormulaStrip from "./components/DegreeFormulaStrip.svelte";
+import DiatonicHarmonyMatrix from "./components/DiatonicHarmonyMatrix.svelte";
+import DrumGrooveSelector from "./components/DrumGrooveSelector.svelte";
+import EarTrainingPromptCard from "./components/EarTrainingPromptCard.svelte";
+import FilterPillGroup from "./components/FilterPillGroup.svelte";
+import FloatingDock from "./components/FloatingDock.svelte";
+import FourDimensionBadge from "./components/FourDimensionBadge.svelte";
+import FretboardDiagram from "./components/FretboardDiagram.svelte";
+import HighwayCanvas from "./components/HighwayCanvas.svelte";
+import HighwayTechniqueSpecimen from "./components/HighwayTechniqueSpecimen.svelte";
+import IconBadge from "./components/IconBadge.svelte";
+import InputGainMeter from "./components/InputGainMeter.svelte";
+import IntervalLegend from "./components/IntervalLegend.svelte";
+import LibraryItemCard from "./components/LibraryItemCard.svelte";
+import LiveTunerMeter from "./components/LiveTunerMeter.svelte";
+import MetricBar from "./components/MetricBar.svelte";
+import MusicalNumberTranslator from "./components/MusicalNumberTranslator.svelte";
+import PageHeader from "./components/PageHeader.svelte";
+import PairSwitchDrillWidget from "./components/PairSwitchDrillWidget.svelte";
+import PickingBadge from "./components/PickingBadge.svelte";
+import RhythmNotationView from "./components/RhythmNotationView.svelte";
+import SearchInput from "./components/SearchInput.svelte";
+import SelfRecordingEvaluator from "./components/SelfRecordingEvaluator.svelte";
+import SingleStringIntervalRuler from "./components/SingleStringIntervalRuler.svelte";
+import SongFretboard from "./components/SongFretboard.svelte";
+import SongSectionChips from "./components/SongSectionChips.svelte";
+import StaffNotationView from "./components/StaffNotationView.svelte";
+import StatusBadge from "./components/StatusBadge.svelte";
+import StrumPatternGrid from "./components/StrumPatternGrid.svelte";
+import SubdivisionTokens from "./components/SubdivisionTokens.svelte";
+import TabNotationView from "./components/TabNotationView.svelte";
+import TopNav from "./components/TopNav.svelte";
+import TransportBar from "./components/TransportBar.svelte";
+import MusicSymbolsLexicon from "./components/notation/MusicSymbolsLexicon.svelte";
+import type {
+  FilterGroupData,
+  FilterOption,
+  TransportToggle,
+} from "./components/types";
+import {
+  ARPEGGIO_SAMPLES,
+  CAGED_SAMPLES,
+  CARD_ACTIONS,
+  CHORD_SAMPLES,
+  CONCERT_LOCALES,
+  CURRICULUM_SAMPLES,
+  C_FINGER_SAMPLE,
+  DEGREE_SCALE_SAMPLE,
+  FILTER_GROUPS,
+  FLOATING_DOCK_ITEMS,
+  F_BARRE_SAMPLE,
+  HIGHWAY_TECHNIQUES,
+  LEVELS,
+  MUTE_GHOST_RHYTHMS,
+  NAV_ITEMS,
+  NOTE_LEGEND,
+  PROGRESSION_LEGEND,
+  PROGRESSION_SAMPLE,
+  PROGRESS_HEADER,
+  PROGRESS_KPIS,
+  RHYTHM_SAMPLES,
+  SCALE_SAMPLES,
+  SHELL_COPY,
+  STATUS_SAMPLES,
+  STRING_NAMES,
+  STRUM_LEGEND,
+  TRACKED_PITCH_LEGEND,
+  TRACKED_PITCH_SAMPLE,
+  TRANSPORT_COPY,
+  TRIAD_SAMPLES,
+  filterConcertStages,
+} from "./styleguide-data";
+import {
+  ARTICULATIONS,
+  DRUM_GROOVES,
+  EAR_OPTIONS,
+  PICK_DIRECTIONS,
+  PRACTICE_DIMS_FULL,
+  PRACTICE_DIMS_PARTIAL,
+  RECORDING_CHECKLIST,
+  SONG_SECTIONS,
+  SONG_TOTAL_BEATS,
+  THEORY_KEYS,
+  THEORY_SCALES,
+  staffPhrase,
+} from "./styleguide-practice";
+import { FIGURES, PHRASE } from "./styleguide-writing";
+
+type PreviewColorMode = "degree" | "layers";
+type PreviewLabelMode = "degree" | "name" | "finger";
+
+const SECTION_LINKS: readonly {
+  readonly id: string;
+  readonly num: string;
+  readonly label: string;
+}[] = [
+  { id: "tokens", num: "01", label: "Tokens & Color" },
+  { id: "primitives", num: "02", label: "Base UI" },
+  { id: "shell", num: "03", label: "Shell & Song" },
+  { id: "fretboard", num: "04", label: "Fretboard" },
+  { id: "technique", num: "05", label: "Technique" },
+  { id: "rhythm", num: "06", label: "Rhythm & Groove" },
+  { id: "notation", num: "07", label: "Staff & Harmony" },
+  { id: "cards", num: "08", label: "Curriculum" },
+  { id: "practice", num: "09", label: "Drills & Audio" },
+  { id: "highway", num: "10", label: "3D Highway" },
+];
+
+const PREVIEW_ROOTS: readonly {
+  readonly name: string;
+  readonly pc: number;
+}[] = [
+  { name: "C", pc: 0 },
+  { name: "G", pc: 7 },
+  { name: "D", pc: 2 },
+  { name: "A", pc: 9 },
+  { name: "E", pc: 4 },
+  { name: "F", pc: 5 },
+];
+
+const HIGHWAY_VIEW_MODES = [
+  "tab",
+  "notes",
+  "tab-notes",
+  "standard-tab",
+  "standard-fret",
+  "standard",
+] as const;
+
+type HighwayViewMode = (typeof HIGHWAY_VIEW_MODES)[number];
+
+const HIGHWAY_VIEW_OPTIONS: readonly FilterOption[] = [
+  { id: "tab", label: "TAB" },
+  { id: "notes", label: "Notes" },
+  { id: "tab-notes", label: "TAB + Notes" },
+  { id: "standard-tab", label: "Staff + TAB" },
+  { id: "standard-fret", label: "Staff + Fret" },
+  { id: "standard", label: "Staff" },
+];
+
+const INITIAL_HIGHWAY_SONG: HighwaySong = HIGHWAY_SONGS[0];
+
+function isHighwayViewMode(value: string): value is HighwayViewMode {
+  return (HIGHWAY_VIEW_MODES as readonly string[]).includes(value);
+}
+
+function highwayLabelModeFor(mode: HighwayViewMode): HighwayLabelMode {
+  switch (mode) {
+    case "notes":
+      return "note";
+    case "tab-notes":
+      return "fret-note";
+    default:
+      return "fret";
+  }
+}
+
+let activeSection = $state("tokens");
+let previewColorMode = $state<PreviewColorMode>("degree");
+let previewLabelMode = $state<PreviewLabelMode>("degree");
+let previewRoot = $state(0);
+
+let activeNav = $state("lessons");
+let activeDock = $state("practice");
+let query = $state("");
+let concertQuery = $state("");
+let concertTab = $state("all");
+let concertLocale = $state<"en" | "es">("en");
+let playing = $state(false);
+let tempo = $state(72);
+let loop = $state(false);
+let metronome = $state(true);
+let mic = $state(false);
+let lastAction = $state("");
+
+let highwayPitch = $state(0.18);
+let highwayVanishingY = $state(0.18);
+let combinedHorizon = $state(0.25);
+let combinedStaffPercent = $state(30);
+let highwayExtrusion = $state(7);
+let highwayPlaying = $state(false);
+let restartCount = $state(0);
+let fixedRoot = $state(false);
+let notationLayers = $state({
+  chords: true,
+  fretboards: false,
+  fingering: false,
+  counts: true,
+  strums: false,
+  lyrics: false,
+  nav: false,
+});
+let viewportHeight = $state(720);
+let figureLayers = $state({
+  chords: false,
+  fretboards: false,
+  fingering: true,
+  counts: false,
+  strums: false,
+  lyrics: false,
+  nav: false,
+});
+let phraseLayers = $state({
+  chords: true,
+  fretboards: false,
+  fingering: true,
+  counts: true,
+  strums: true,
+  lyrics: true,
+  nav: false,
+});
+let highwayViewMode = $state<HighwayViewMode>("tab");
+let highwaySongId = $state(INITIAL_HIGHWAY_SONG.id);
+let highwayTempo = $state(INITIAL_HIGHWAY_SONG.bpm);
+let highwayShowHitLine = $state(true);
+let highwayShowJumpArc = $state(false);
+let highwayShowTimingBadge = $state(false);
+let highwayShowInlays = $state(true);
+let highwayFeedbackTone = $state<TimingFeedbackTone>("perfect");
+
+/** One transport for the staff, the TAB highway and the static fretboard. */
+const mockClock = new PlaybackClock(
+  {
+    loopBeats: INITIAL_HIGHWAY_SONG.loopBeats,
+    bpm: INITIAL_HIGHWAY_SONG.bpm,
+    playing: false,
+  },
+  performance.now(),
+);
+const sourceSong = $derived(getHighwaySong(highwaySongId));
+const highwaySong: HighwaySong = $derived(
+  fixedRoot ? withDegreeRoot(sourceSong, previewRoot) : sourceSong,
+);
+const combinedTab = $derived(highwayViewMode === "standard-tab");
+const hasHighway = $derived(
+  highwayViewMode !== "standard" && highwayViewMode !== "standard-fret",
+);
+const effectiveHorizon = $derived(
+  combinedTab ? combinedHorizon : highwayVanishingY,
+);
+const compactLoop = $derived(viewportHeight <= 540);
+// Leave the transport, folded layer controls and a complete staff visible.
+const instrumentHeight = $derived(
+  compactLoop
+    ? Math.max(
+        112,
+        Math.min(
+          200,
+          viewportHeight -
+            (notationLayers.lyrics ? 258 : notationLayers.strums ? 246 : 232),
+        ),
+      )
+    : 240,
+);
+const highwayScene = $derived(
+  songHighwayScene(
+    highwaySong,
+    highwayLabelModeFor(highwayViewMode),
+    previewColorMode,
+  ),
+);
+const highwayRhythmChart = $derived(songRhythmChart(sourceSong));
+const highwayTimeSignature = $derived(
+  `${highwaySong.timeSignature[0]}/${highwaySong.timeSignature[1]}`,
+);
+const highwayFilterGroups: readonly FilterGroupData[] = $derived([
+  {
+    id: "view",
+    label: "View",
+    value: highwayViewMode,
+    options: HIGHWAY_VIEW_OPTIONS,
+  },
+  {
+    id: "song",
+    label: "Song",
+    value: highwaySong.id,
+    options: HIGHWAY_SONGS.map((song) => ({
+      id: song.id,
+      label: song.title,
+    })),
+  },
+]);
+
+$effect(() => {
+  mockClock.configure(sourceSong.loopBeats, highwayTempo, performance.now());
+});
+
+function toggleMockLoop(): void {
+  highwayPlaying = !highwayPlaying;
+  mockClock.setPlaying(highwayPlaying, performance.now());
+}
+
+function restartMockLoop(): void {
+  mockClock.restart(performance.now());
+  restartCount++;
+}
+
+function selectHighwayFilter(groupId: string, optionId: string): void {
+  if (groupId === "view" && isHighwayViewMode(optionId)) {
+    highwayViewMode = optionId;
+    return;
+  }
+  if (groupId === "song") {
+    selectHighwaySong(optionId);
+  }
+}
+
+function selectHighwaySong(id: string): void {
+  const song = getHighwaySong(id);
+  if (song.id === highwaySongId) {
+    return;
+  }
+  highwaySongId = song.id;
+  highwayTempo = song.bpm;
+  // Reset before Svelte re-renders the new chart, so the staff, the highway
+  // and the neck all restart together at beat zero.
+  const now = performance.now();
+  mockClock.configure(song.loopBeats, song.bpm, now);
+  mockClock.restart(now);
+}
+
+let theoryLabelMode = $state<LabelMode>("int");
+let theoryScale = $state<ScaleName>("Major (Ionian)");
+let theoryKey = $state(0);
+let theoryWheel = $state(7);
+let theoryDegree = $state(5);
+
+let rulerScale = $state<ScaleName>("Major (Ionian)");
+
+let earResult = $state("—");
+let grooveId = $state("rock");
+let showPickingMarks = $state(true);
+let tunerCents = $state(-12);
+let songIndex = $state(3);
+
+const songActive = $derived(SONG_SECTIONS[songIndex]?.id ?? "chorus");
+const songLoopStart = $derived(
+  SONG_SECTIONS.slice(0, songIndex).reduce(
+    (sum, section) => sum + section.beats,
+    0,
+  ),
+);
+const songLoopEnd = $derived(
+  songLoopStart + (SONG_SECTIONS[songIndex]?.beats ?? 0),
+);
+
+$effect(() => {
+  const update = () => {
+    let current = SECTION_LINKS[0]?.id ?? "tokens";
+    for (const link of SECTION_LINKS) {
+      const element = document.getElementById(`sg-${link.id}`);
+      if (element && element.getBoundingClientRect().top <= 190) {
+        current = link.id;
+      }
+    }
+    activeSection = current;
+  };
+
+  update();
+  window.addEventListener("scroll", update, { passive: true });
+  window.addEventListener("resize", update);
+  return () => {
+    window.removeEventListener("scroll", update);
+    window.removeEventListener("resize", update);
+  };
+});
+
+function pairPreview(id: string) {
+  const sample = CHORD_SAMPLES.find((entry) => entry.id === id);
+  if (!sample) {
+    return null;
+  }
+  return {
+    strings: STRING_NAMES,
+    notes: sample.notes,
+    markers: sample.markers,
+    frets: sample.frets,
+    startFret: sample.startFret,
+  };
+}
+
+const pairLeft = pairPreview("c-major");
+const pairRight = pairPreview("g-major");
+
+const highwayPills: readonly {
+  readonly label: string;
+  readonly interval: NotePillInterval;
+  readonly stringIndex: number;
+  readonly stringName: string;
+}[] = [
+  { label: "R", interval: "root", stringIndex: 1, stringName: "A string" },
+  { label: "3", interval: "third", stringIndex: 2, stringName: "D string" },
+  { label: "5", interval: "fifth", stringIndex: 3, stringName: "G string" },
+  { label: "7", interval: "seventh", stringIndex: 4, stringName: "B string" },
+];
+
+const highwayPillStates: readonly {
+  readonly name: string;
+  readonly label: string;
+  readonly interval: NotePillInterval;
+  readonly state: NotePillState;
+  readonly stringIndex: number;
+}[] = [
+  {
+    name: "Neutral",
+    label: "2",
+    interval: "neutral",
+    state: "default",
+    stringIndex: 2,
+  },
+  {
+    name: "Hit / Active",
+    label: "R",
+    interval: "root",
+    state: "hit",
+    stringIndex: 1,
+  },
+  {
+    name: "Missed",
+    label: "5",
+    interval: "fifth",
+    state: "missed",
+    stringIndex: 3,
+  },
+  {
+    name: "Ghost",
+    label: "3",
+    interval: "neutral",
+    state: "ghost",
+    stringIndex: 4,
+  },
+];
+
+const highwayFeedbackTones: readonly {
+  readonly id: TimingFeedbackTone;
+  readonly label: string;
+}[] = [
+  { id: "perfect", label: "ON TIME" },
+  { id: "early", label: "EARLY" },
+  { id: "late", label: "LATE" },
+  { id: "miss", label: "MISS" },
+];
+
+let filterValues = $state<Record<string, string>>({
+  root: "all",
+  type: "all",
+  quality: "all",
+  "string-set": "all",
+});
+
+const filterGroups: FilterGroupData[] = $derived(
+  FILTER_GROUPS.map((group) => ({
+    ...group,
+    value: filterValues[group.id] ?? group.value,
+  })),
+);
+
+const concert = $derived(CONCERT_LOCALES[concertLocale]);
+
+const concertFilterGroups: FilterGroupData[] = $derived([
+  {
+    id: "show",
+    label: concert.filterLabel,
+    value: concertTab,
+    options: concert.tabs,
+  },
+]);
+
+const visibleConcertStages = $derived(
+  filterConcertStages(concert.stages, concertTab),
+);
+
+const playLabel = $derived(
+  playing ? TRANSPORT_COPY.pause : TRANSPORT_COPY.play,
+);
+
+const transportToggles: TransportToggle[] = $derived([
+  {
+    id: "loop",
+    label: TRANSPORT_COPY.loop,
+    icon: "loop",
+    tone: "tertiary",
+    active: loop,
+    onToggle: () => {
+      loop = !loop;
+    },
+  },
+  {
+    id: "metronome",
+    label: TRANSPORT_COPY.metronome,
+    icon: "metronome",
+    tone: "secondary",
+    active: metronome,
+    onToggle: () => {
+      metronome = !metronome;
+    },
+  },
+  {
+    id: "mic",
+    label: TRANSPORT_COPY.microphone,
+    icon: "mic",
+    tone: "primary",
+    active: mic,
+    onToggle: () => {
+      mic = !mic;
+    },
+  },
+]);
+
+function selectFilter(groupId: string, optionId: string): void {
+  filterValues = { ...filterValues, [groupId]: optionId };
+}
+
+function selectConcertFilter(_groupId: string, optionId: string): void {
+  concertTab = optionId;
+}
+
+function report(action: string, title: string): void {
+  lastAction = `${action}: ${title}`;
+}
+</script>
+
+<svelte:head>
+  <title>UI Styleguide · Guitar Master</title>
+</svelte:head>
+
+<svelte:window bind:innerHeight={viewportHeight} />
+
+<main class="styleguide" aria-labelledby="sg-title">
+  <div class="sg-shell">
+    <header class="sg-header">
+      <div>
+        <span class="sg-kicker">Design system</span>
+        <h1 id="sg-title">UI Styleguide</h1>
+        <p class="sg-lead">
+          Interactive mock data for every shared component. Open this page at
+          <code>/uistyleguide</code> or append <code>?ui=preview</code> to any route.
+        </p>
+      </div>
+      <a class="sg-back" href="/">← Back to practice</a>
+    </header>
+
+    <div class="sg-layout">
+      <aside class="sg-sidebar">
+        <nav class="sg-toc" aria-label="Styleguide sections">
+          <span class="sg-kicker">Contents</span>
+          {#each SECTION_LINKS as link (link.id)}
+            <a
+              class="sg-toc-link"
+              class:active={activeSection === link.id}
+              href={`#sg-${link.id}`}
+              aria-current={activeSection === link.id ? "location" : undefined}
+            >
+              <span class="sg-toc-num">{link.num}</span>
+              <span class="sg-toc-label">{link.label}</span>
+            </a>
+          {/each}
+        </nav>
+      </aside>
+
+      <div class="sg-main">
+        <div class="sg-toolbar" role="region" aria-label="Global preview controls">
+          <div class="sg-toolbar-group">
+            <span class="sg-toolbar-label">Color mode</span>
+            <div class="sg-seg" role="group" aria-label="Color mode">
+              <button
+                type="button"
+                class="sg-seg-btn"
+                class:active={previewColorMode === "degree"}
+                aria-pressed={previewColorMode === "degree"}
+                onclick={() => (previewColorMode = "degree")}
+              >
+                1–7 Degree Rainbow
+              </button>
+              <button
+                type="button"
+                class="sg-seg-btn"
+                class:active={previewColorMode === "layers"}
+                aria-pressed={previewColorMode === "layers"}
+                onclick={() => (previewColorMode = "layers")}
+              >
+                SPJ Pedagogical Layers
+              </button>
+            </div>
+          </div>
+
+          <div class="sg-toolbar-group">
+            <span class="sg-toolbar-label">Labels</span>
+            <div class="sg-seg" role="group" aria-label="Note labels">
+              <button
+                type="button"
+                class="sg-seg-btn"
+                class:active={previewLabelMode === "degree"}
+                aria-pressed={previewLabelMode === "degree"}
+                onclick={() => (previewLabelMode = "degree")}
+              >
+                Degrees
+              </button>
+              <button
+                type="button"
+                class="sg-seg-btn"
+                class:active={previewLabelMode === "name"}
+                aria-pressed={previewLabelMode === "name"}
+                onclick={() => (previewLabelMode = "name")}
+              >
+                Note names
+              </button>
+              <button
+                type="button"
+                class="sg-seg-btn"
+                class:active={previewLabelMode === "finger"}
+                aria-pressed={previewLabelMode === "finger"}
+                onclick={() => (previewLabelMode = "finger")}
+              >
+                Fingers
+              </button>
+            </div>
+          </div>
+
+          <div class="sg-toolbar-group">
+            <span class="sg-toolbar-label">Root key</span>
+            <div class="sg-seg" role="group" aria-label="Root key">
+              {#each PREVIEW_ROOTS as root (root.pc)}
+                <button
+                  type="button"
+                  class="sg-seg-btn sg-seg-key"
+                  class:active={previewRoot === root.pc}
+                  aria-pressed={previewRoot === root.pc}
+                  onclick={() => (previewRoot = root.pc)}
+                >
+                  {root.name}
+                </button>
+              {/each}
+            </div>
+          </div>
+        </div>
+
+        <!-- 01 · TOKENS & COLOR SEMANTICS -->
+        <section id="sg-tokens" class="sg-card" aria-labelledby="sg-tokens-title">
+          <div class="sg-section-head">
+            <div>
+              <span class="sg-kicker">01 · tokens &amp; color semantics</span>
+              <h2 id="sg-tokens-title">Tokens &amp; Color Semantics</h2>
+            </div>
+            <p class="sg-note">
+              One token per scale degree · triad primaries · SPJ layers · progression roles · shared tones · telemetry
+            </p>
+          </div>
+
+          <h3 class="sg-subhead">1–7 degree palette</h3>
+          <IntervalLegend items={NOTE_LEGEND} ariaLabel="Scale degree legend" />
+          <div class="sg-top-gap">
+            <DegreeColorReference />
+          </div>
+
+          <h3 class="sg-subhead">Triad primaries &amp; SPJ overlays</h3>
+          <div class="sg-swatch-row">
+            <span class="sg-swatch-card">
+              <i class="sg-swatch triad" aria-hidden="true"></i>
+              <span>Triad · 1 / 3 / 5</span>
+            </span>
+            <span class="sg-swatch-card">
+              <i class="sg-swatch pentatonic" aria-hidden="true"></i>
+              <span>Pentatonic · 2 / 6</span>
+            </span>
+            <span class="sg-swatch-card">
+              <i class="sg-swatch scale" aria-hidden="true"></i>
+              <span>Full scale · 4 / 7</span>
+            </span>
+            <span class="sg-swatch-card">
+              <i class="sg-swatch dual" aria-hidden="true"></i>
+              <span>Shared chord tone · dual ring</span>
+            </span>
+          </div>
+
+          <h3 class="sg-subhead">Progression roles &amp; shared tones</h3>
+          <IntervalLegend
+            items={PROGRESSION_LEGEND}
+            ariaLabel="Progression role legend"
+          />
+          <div class="sg-preview-grid sg-top-gap">
+            <div class="sg-sample">
+              <div class="sg-sample-head">
+                <h4>{DEGREE_SCALE_SAMPLE.title}</h4>
+                <span class="sg-mono">{DEGREE_SCALE_SAMPLE.formula}</span>
+              </div>
+              <FretboardDiagram
+                strings={STRING_NAMES}
+                ariaLabel="C major scale colored by scale degree"
+                frets={DEGREE_SCALE_SAMPLE.frets}
+                startFret={DEGREE_SCALE_SAMPLE.startFret}
+                notes={DEGREE_SCALE_SAMPLE.notes}
+                fretLabel={DEGREE_SCALE_SAMPLE.fretLabel}
+                colorMode={previewColorMode}
+                labelMode={previewLabelMode}
+                rootPitchClass={previewRoot}
+              />
+            </div>
+            <div class="sg-sample">
+              <div class="sg-sample-head">
+                <h4>{PROGRESSION_SAMPLE.title}</h4>
+                <span class="sg-mono">{PROGRESSION_SAMPLE.formula}</span>
+              </div>
+              <FretboardDiagram
+                strings={STRING_NAMES}
+                ariaLabel="G major progression with tonic, secondary and parent-scale colors"
+                frets={PROGRESSION_SAMPLE.frets}
+                startFret={PROGRESSION_SAMPLE.startFret}
+                notes={PROGRESSION_SAMPLE.notes}
+                fretLabel={PROGRESSION_SAMPLE.fretLabel}
+                colorMode={previewColorMode}
+                labelMode={previewLabelMode}
+                rootPitchClass={previewRoot}
+              />
+            </div>
+          </div>
+
+          <h3 class="sg-subhead">Telemetry &amp; status badges</h3>
+          <div class="sg-stack">
+            <div class="sg-legend-block">
+              <span class="sg-label">Strum marks</span>
+              <IntervalLegend items={STRUM_LEGEND} ariaLabel="Strumming legend" />
+            </div>
+            <div class="sg-legend-block">
+              <span class="sg-label">Statuses</span>
+              <div class="sg-row">
+                {#each STATUS_SAMPLES as sample (sample.label)}
+                  <StatusBadge status={sample.status} label={sample.label} />
+                {/each}
+              </div>
+            </div>
+          </div>
+
+          <h3 class="sg-subhead">FourDimensionBadge</h3>
+          <div class="sg-row">
+            <FourDimensionBadge active={PRACTICE_DIMS_FULL} />
+            <FourDimensionBadge active={PRACTICE_DIMS_PARTIAL} />
+          </div>
+        </section>
+
+        <!-- 02 · BASE UI PRIMITIVES -->
+        <section
+          id="sg-primitives"
+          class="sg-card"
+          aria-labelledby="sg-primitives-title"
+        >
+          <div class="sg-section-head">
+            <div>
+              <span class="sg-kicker">02 · base ui primitives</span>
+              <h2 id="sg-primitives-title">Base UI Primitives</h2>
+            </div>
+            <p class="sg-note">
+              Button · SearchInput · FilterPillGroup · MetricBar · IconBadge · FloatingDock
+            </p>
+          </div>
+
+          <h3 class="sg-subhead">Button</h3>
+          <div class="sg-row">
+            <Button>Primary</Button>
+            <Button variant="secondary">Secondary</Button>
+            <Button variant="inverted">Inverted</Button>
+            <Button variant="outlined">Outlined</Button>
+            <Button disabled>Disabled</Button>
+          </div>
+
+          <h3 class="sg-subhead">SearchInput</h3>
+          <div class="sg-foundation-narrow">
+            <SearchInput
+              bind:value={query}
+              placeholder="Search scales, chords, electives…"
+              label="Styleguide search"
+            />
+            <p class="sg-readout">Value: {query || "—"}</p>
+          </div>
+
+          <h3 class="sg-subhead">FilterPillGroup</h3>
+          <FilterPillGroup
+            groups={filterGroups}
+            ariaLabel="Chord library filters"
+            onSelect={selectFilter}
+          >
+            {#snippet legend()}
+              <IntervalLegend items={NOTE_LEGEND} ariaLabel="Note interval legend" />
+            {/snippet}
+          </FilterPillGroup>
+
+          <h3 class="sg-subhead">MetricBar</h3>
+          <div class="sg-foundation-narrow">
+            <MetricBar
+              value={32}
+              tone="primary"
+              label="Picking accuracy"
+              showValue
+            />
+            <MetricBar
+              value={68}
+              tone="secondary"
+              label="Pitch accuracy"
+              showValue
+            />
+            <MetricBar
+              value={91}
+              tone="tertiary"
+              label="Review progress"
+              showValue
+            />
+          </div>
+
+          <h3 class="sg-subhead">IconBadge</h3>
+          <div class="sg-row">
+            <IconBadge tone="primary" label="Play">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m8 5 11 7-11 7z" fill="currentColor" stroke="none" />
+              </svg>
+            </IconBadge>
+            <IconBadge tone="secondary" label="In tune">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m5 12 5 5 9-10" />
+              </svg>
+            </IconBadge>
+            <IconBadge tone="tertiary" label="Review">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z" />
+              </svg>
+            </IconBadge>
+            <IconBadge tone="danger" label="Missed note">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 8v5m0 3h.01" />
+                <path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
+              </svg>
+            </IconBadge>
+            <IconBadge tone="primary" label="Active example" active>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m8 5 11 7-11 7z" fill="currentColor" stroke="none" />
+              </svg>
+            </IconBadge>
+          </div>
+
+          <h3 class="sg-subhead">FloatingDock</h3>
+          <div class="sg-dock-stage">
+            <FloatingDock
+              items={[...FLOATING_DOCK_ITEMS]}
+              activeId={activeDock}
+              onSelect={(id) => (activeDock = id)}
+            />
+          </div>
+        </section>
+
+        <!-- 03 · APP SHELL & SONG NAVIGATION -->
+        <section id="sg-shell" class="sg-card" aria-labelledby="sg-shell-title">
+          <div class="sg-section-head">
+            <div>
+              <span class="sg-kicker">03 · app shell &amp; song navigation</span>
+              <h2 id="sg-shell-title">App Shell &amp; Song Navigation</h2>
+            </div>
+            <p class="sg-note">
+              Fixed nav · page headers · song section chips weighted by beats · A–B loop brackets · auto-tempo ramp
+            </p>
+          </div>
+
+          <h3 class="sg-subhead">TopNav</h3>
+          <div class="sg-stage">
+            <TopNav
+              brandName={SHELL_COPY.brandName}
+              items={NAV_ITEMS}
+              activeId={activeNav}
+              streak={SHELL_COPY.streak}
+              streakLabel={SHELL_COPY.streakLabel}
+              tunerLabel={SHELL_COPY.tunerLabel}
+              profileLabel={SHELL_COPY.profileLabel}
+              navLabel={SHELL_COPY.navLabel}
+              pinned={false}
+              onNavigate={(id) => (activeNav = id)}
+            />
+          </div>
+
+          <h3 class="sg-subhead">PageHeader variants</h3>
+          <div class="sg-variant">
+            <span class="sg-label">Header with search</span>
+            <PageHeader
+              title="Chord Library"
+              subtitle="Master open, barre, and movable voicings across the fretboard."
+              showSearch
+              bind:searchValue={query}
+              searchPlaceholder="Search chords, e.g. Cmaj7, Am…"
+              searchLabel="Search chords"
+            />
+          </div>
+
+          <div class="sg-divider"></div>
+
+          <div class="sg-variant">
+            <span class="sg-label">Header with KPIs and action</span>
+            <PageHeader
+              kicker={PROGRESS_HEADER.kicker}
+              kickerMeta={PROGRESS_HEADER.kickerMeta}
+              title={PROGRESS_HEADER.title}
+              subtitle={PROGRESS_HEADER.subtitle}
+              kpis={PROGRESS_KPIS}
+            >
+              {#snippet actions()}
+                <Button>{PROGRESS_HEADER.continueLabel}</Button>
+              {/snippet}
+            </PageHeader>
+          </div>
+
+          <h3 class="sg-subhead">SongSectionChips &amp; ABLoopBrackets</h3>
+          <SongSectionChips
+            sections={SONG_SECTIONS}
+            activeId={songActive}
+            onSelect={(id) => {
+              const index = SONG_SECTIONS.findIndex((section) => section.id === id);
+              if (index >= 0) {
+                songIndex = index;
+                report("Song section", id);
+              }
+            }}
+          />
+          <div class="sg-top-gap">
+            <ABLoopBrackets
+              loopStartBeat={songLoopStart}
+              loopEndBeat={songLoopEnd}
+              totalBeats={SONG_TOTAL_BEATS}
+              tempoRamp={{ from: 70, to: 100 }}
+            />
+          </div>
+          <p class="sg-readout">
+            Active: {songActive} · loop beats {songLoopStart} → {songLoopEnd} of
+            {SONG_TOTAL_BEATS} · auto-tempo 70% → 100% BPM
+          </p>
+        </section>
+
+        <!-- 04 · FRETBOARD DIAGRAMS -->
+        <section id="sg-fretboard" class="sg-card" aria-labelledby="sg-fretboard-title">
+          <div class="sg-section-head">
+            <div>
+              <span class="sg-kicker">04 · fretboard diagrams (2d svg)</span>
+              <h2 id="sg-fretboard-title">Fretboard Diagrams (2D SVG)</h2>
+            </div>
+            <p class="sg-note">
+              Pure SVG · degree / note-name / finger labels · barre filtering · hover gold border · CAGED, triads, and every octave
+            </p>
+          </div>
+
+          <div class="sg-display-switch">
+            <div class="sg-toolbar-group">
+              <span class="sg-toolbar-label">Display labels</span>
+              <div class="sg-seg" role="group" aria-label="Fretboard display labels">
+                <button
+                  type="button"
+                  class="sg-seg-btn"
+                  class:active={previewLabelMode === "degree"}
+                  aria-pressed={previewLabelMode === "degree"}
+                  onclick={() => (previewLabelMode = "degree")}
+                >
+                  Scale degrees
+                </button>
+                <button
+                  type="button"
+                  class="sg-seg-btn"
+                  class:active={previewLabelMode === "name"}
+                  aria-pressed={previewLabelMode === "name"}
+                  onclick={() => (previewLabelMode = "name")}
+                >
+                  Note names
+                </button>
+                <button
+                  type="button"
+                  class="sg-seg-btn"
+                  class:active={previewLabelMode === "finger"}
+                  aria-pressed={previewLabelMode === "finger"}
+                  onclick={() => (previewLabelMode = "finger")}
+                >
+                  Fingers
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <h3 class="sg-subhead">Open chords</h3>
+          <div class="sg-preview-grid">
+            {#each CHORD_SAMPLES.slice(0, 2) as sample (sample.id)}
+              <div class="sg-sample">
+                <div class="sg-sample-head">
+                  <h4>{sample.title}</h4>
+                  <span class="sg-mono">{sample.formula}</span>
+                </div>
+                <FretboardDiagram
+                  strings={STRING_NAMES}
+                  ariaLabel={`${sample.title} chord diagram`}
+                  notes={sample.notes}
+                  markers={sample.markers}
+                  frets={sample.frets}
+                  startFret={sample.startFret}
+                  fretLabel={sample.fretLabel}
+                  positionLabel={sample.positionLabel}
+                  showFretNumbers={sample.showFretNumbers}
+                  colorMode={previewColorMode}
+                  labelMode={previewLabelMode}
+                  rootPitchClass={previewRoot}
+                />
+              </div>
+            {/each}
+          </div>
+
+          <h3 class="sg-subhead">Scale positions</h3>
+          <IntervalLegend items={NOTE_LEGEND} ariaLabel="Scale layer legend" />
+          <div class="sg-preview-grid sg-top-gap">
+            {#each SCALE_SAMPLES.slice(0, 2) as sample (sample.id)}
+              <div class="sg-sample">
+                <div class="sg-sample-head">
+                  <h4>{sample.title}</h4>
+                  <span class="sg-mono">{sample.formula}</span>
+                </div>
+                <FretboardDiagram
+                  strings={STRING_NAMES}
+                  ariaLabel={`${sample.title} scale diagram`}
+                  notes={sample.notes}
+                  markers={sample.markers}
+                  frets={sample.frets}
+                  startFret={sample.startFret}
+                  fretLabel={sample.fretLabel}
+                  positionLabel={sample.positionLabel}
+                  showFretNumbers={sample.showFretNumbers}
+                  colorMode={previewColorMode}
+                  labelMode={previewLabelMode}
+                  rootPitchClass={previewRoot}
+                />
+              </div>
+            {/each}
+          </div>
+
+          <h3 class="sg-subhead">CAGED shapes</h3>
+          <p class="sg-readout">
+            Five movable C major shapes · the barre hides the notes it already
+            covers, so only the independent fingers keep their dots.
+          </p>
+          <div class="sg-caged-grid">
+            {#each CAGED_SAMPLES as shape (shape.id)}
+              <div class="sg-sample">
+                <div class="sg-sample-head">
+                  <h4>{shape.title}</h4>
+                  <span class="sg-mono">{shape.formula}</span>
+                </div>
+                <FretboardDiagram
+                  strings={STRING_NAMES}
+                  ariaLabel={`${shape.title} C major CAGED diagram`}
+                  notes={shape.notes}
+                  markers={shape.markers}
+                  barre={shape.barre}
+                  frets={shape.frets}
+                  startFret={shape.startFret}
+                  fretLabel={shape.fretLabel}
+                  positionLabel={shape.positionLabel}
+                  showFretNumbers={shape.showFretNumbers}
+                  colorMode={previewColorMode}
+                  labelMode={previewLabelMode}
+                  rootPitchClass={previewRoot}
+                />
+              </div>
+            {/each}
+          </div>
+
+          <h3 class="sg-subhead">Triads &amp; arpeggios</h3>
+          <div class="sg-preview-grid sg-triad-grid">
+            {#each [...TRIAD_SAMPLES.slice(0, 2), ...ARPEGGIO_SAMPLES.slice(0, 2)] as sample (sample.id)}
+              <div class="sg-sample">
+                <div class="sg-sample-head">
+                  <h4>{sample.title}</h4>
+                  <span class="sg-mono">{sample.formula}</span>
+                </div>
+                <FretboardDiagram
+                  strings={STRING_NAMES}
+                  ariaLabel={`${sample.title} fretboard diagram`}
+                  notes={sample.notes}
+                  markers={sample.markers}
+                  frets={sample.frets}
+                  startFret={sample.startFret}
+                  fretLabel={sample.fretLabel}
+                  positionLabel={sample.positionLabel}
+                  showFretNumbers={sample.showFretNumbers}
+                  colorMode={previewColorMode}
+                  labelMode={previewLabelMode}
+                  rootPitchClass={previewRoot}
+                />
+              </div>
+            {/each}
+          </div>
+
+          <h3 class="sg-subhead">All Octaves</h3>
+          <div class="sg-row">
+            <IntervalLegend
+              items={TRACKED_PITCH_LEGEND}
+              ariaLabel="Tracked pitch legend"
+            />
+          </div>
+          <div class="sg-sample sg-top-gap">
+            <div class="sg-sample-head">
+              <h4>{TRACKED_PITCH_SAMPLE.title}</h4>
+              <span class="sg-mono">{TRACKED_PITCH_SAMPLE.formula}</span>
+            </div>
+            <FretboardDiagram
+              strings={STRING_NAMES}
+              ariaLabel="Every C pitch class across frets one to twelve"
+              frets={TRACKED_PITCH_SAMPLE.frets}
+              startFret={TRACKED_PITCH_SAMPLE.startFret}
+              notes={TRACKED_PITCH_SAMPLE.notes}
+              fretLabel={TRACKED_PITCH_SAMPLE.fretLabel}
+              positionLabel={TRACKED_PITCH_SAMPLE.positionLabel}
+              showFretNumbers={TRACKED_PITCH_SAMPLE.showFretNumbers}
+              colorMode={previewColorMode}
+              labelMode={previewLabelMode}
+              rootPitchClass={previewRoot}
+            />
+          </div>
+
+          <h3 class="sg-subhead">SingleStringIntervalRuler</h3>
+          <div class="sg-row">
+            {#each THEORY_SCALES as scale (scale)}
+              <Button
+                variant={rulerScale === scale ? "secondary" : "outlined"}
+                onclick={() => (rulerScale = scale)}
+              >
+                {scale}
+              </Button>
+            {/each}
+          </div>
+          <div class="sg-top-gap">
+            <SingleStringIntervalRuler
+              openMidi={40}
+              rootPitchClass={previewRoot}
+              scaleName={rulerScale}
+              stringName="E"
+              maxFret={12}
+              colorMode={previewColorMode}
+              labelMode={previewLabelMode}
+            />
+          </div>
+          <p class="sg-readout">
+            Low E string · {pitchClassName(previewRoot)} root · {rulerScale}
+          </p>
+
+          <h3 class="sg-subhead">Hover lift</h3>
+          <div class="sg-preview-grid">
+            {#each CHORD_SAMPLES.slice(0, 1) as sample (sample.id)}
+              <div class="sg-sample">
+                <div class="sg-sample-head">
+                  <h4>Default</h4>
+                  <span class="sg-mono">rest</span>
+                </div>
+                <FretboardDiagram
+                  strings={STRING_NAMES}
+                  ariaLabel={`${sample.title} chord diagram`}
+                  notes={sample.notes}
+                  markers={sample.markers}
+                  frets={sample.frets}
+                  startFret={sample.startFret}
+                  colorMode={previewColorMode}
+                  labelMode={previewLabelMode}
+                  rootPitchClass={previewRoot}
+                />
+              </div>
+              <div class="sg-sample">
+                <div class="sg-sample-head">
+                  <h4>Hover (forced)</h4>
+                  <span class="sg-mono">lift · gold border · nut glow</span>
+                </div>
+                <FretboardDiagram
+                  strings={STRING_NAMES}
+                  ariaLabel={`${sample.title} chord diagram, hovered`}
+                  notes={sample.notes}
+                  markers={sample.markers}
+                  frets={sample.frets}
+                  startFret={sample.startFret}
+                  hovered
+                  colorMode={previewColorMode}
+                  labelMode={previewLabelMode}
+                  rootPitchClass={previewRoot}
+                />
+              </div>
+            {/each}
+          </div>
+        </section>
+
+        <!-- 05 · TECHNIQUE & ARTICULATION -->
+        <section
+          id="sg-technique"
+          class="sg-card"
+          aria-labelledby="sg-technique-title"
+        >
+          <div class="sg-section-head">
+            <div>
+              <span class="sg-kicker">05 · technique &amp; articulation</span>
+              <h2 id="sg-technique-title">Technique &amp; Articulation</h2>
+            </div>
+            <p class="sg-note">
+              Finger numbers 1–4 · movable barre bar · down/up picking · legato, bend, tap, harmonic, palm-mute and trill pills
+            </p>
+          </div>
+
+          <h3 class="sg-subhead">Finger numbers &amp; barre</h3>
+          <div class="sg-preview-grid">
+            <div class="sg-sample">
+              <div class="sg-sample-head">
+                <h4>{C_FINGER_SAMPLE.title}</h4>
+                <span class="sg-mono">fingers 1 · 2 · 3</span>
+              </div>
+              <FretboardDiagram
+                strings={STRING_NAMES}
+                ariaLabel={`${C_FINGER_SAMPLE.title} with finger numbers`}
+                notes={C_FINGER_SAMPLE.notes}
+                markers={C_FINGER_SAMPLE.markers}
+                colorMode={previewColorMode}
+                labelMode={previewLabelMode}
+                rootPitchClass={previewRoot}
+              />
+            </div>
+            <div class="sg-sample">
+              <div class="sg-sample-head">
+                <h4>{F_BARRE_SAMPLE.title}</h4>
+                <span class="sg-mono">barre at fret 1</span>
+              </div>
+              <FretboardDiagram
+                strings={STRING_NAMES}
+                ariaLabel={`${F_BARRE_SAMPLE.title} with barre and fingers`}
+                notes={F_BARRE_SAMPLE.notes}
+                markers={F_BARRE_SAMPLE.markers}
+                barre={F_BARRE_SAMPLE.barre}
+                colorMode={previewColorMode}
+                labelMode={previewLabelMode}
+                rootPitchClass={previewRoot}
+              />
+            </div>
+          </div>
+
+          <h3 class="sg-subhead">Picking &amp; articulation badges</h3>
+          <div class="sg-row">
+            {#each PICK_DIRECTIONS as direction (direction)}
+              <PickingBadge {direction} />
+            {/each}
+            {#each ARTICULATIONS as articulation (articulation)}
+              <ArticulationBadge {articulation} />
+            {/each}
+          </div>
+
+          <h3 class="sg-subhead">Articulation &amp; technique visuals</h3>
+          <p class="sg-readout">
+            Note-to-note transitions in standard TAB notation: / slide, H hammer-on, P pull-off, b bend, ~ vibrato, T tap, ◇ harmonic, P.M. mute and tr trill — one dual-tone pill per technique.
+          </p>
+          <div class="sg-highway-techniques">
+            {#each HIGHWAY_TECHNIQUES as technique (technique.articulation)}
+              <HighwayTechniqueSpecimen
+                articulation={technique.articulation}
+                description={technique.description}
+                from={technique.from}
+                to={technique.to}
+              />
+            {/each}
+          </div>
+        </section>
+
+        <!-- 06 · RHYTHM & GROOVE -->
+        <section id="sg-rhythm" class="sg-card" aria-labelledby="sg-rhythm-title">
+          <div class="sg-section-head">
+            <div>
+              <span class="sg-kicker">06 · rhythm &amp; groove</span>
+              <h2 id="sg-rhythm-title">Rhythm &amp; Groove</h2>
+            </div>
+            <p class="sg-note">
+              Strum patterns with 6-beat and 8-beat rows · accents, arrows and mutes · subdivision and tie tokens · drum grooves
+            </p>
+          </div>
+
+          <h3 class="sg-subhead">StrumPatternGrid</h3>
+          <IntervalLegend items={STRUM_LEGEND} ariaLabel="Strumming legend" />
+          <div class="sg-preview-grid sg-top-gap">
+            {#each RHYTHM_SAMPLES.slice(0, 3) as rhythm (rhythm.id)}
+              <div class="sg-sample">
+                <div class="sg-sample-head">
+                  <h4>{rhythm.title}</h4>
+                  <span class="sg-mono">{rhythm.meta}</span>
+                </div>
+                <span class="sg-feel">{rhythm.feel}</span>
+                <StrumPatternGrid
+                  beats={rhythm.beats}
+                  beatCount={rhythm.beatCount ?? 6}
+                  label={`${rhythm.title} strumming pattern`}
+                />
+              </div>
+            {/each}
+          </div>
+
+          <h3 class="sg-subhead">Mute &amp; ghost rhythms</h3>
+          <div class="sg-preview-grid">
+            {#each MUTE_GHOST_RHYTHMS as rhythm (rhythm.id)}
+              <div class="sg-sample">
+                <div class="sg-sample-head">
+                  <h4>{rhythm.title}</h4>
+                  <span class="sg-mono">{rhythm.meta}</span>
+                </div>
+                <span class="sg-feel">{rhythm.feel}</span>
+                <StrumPatternGrid
+                  beats={rhythm.beats}
+                  beatCount={rhythm.beatCount ?? 8}
+                  label={`${rhythm.title} strumming pattern`}
+                />
+              </div>
+            {/each}
+          </div>
+
+          <h3 class="sg-subhead">SubdivisionTokens &amp; ties</h3>
+          <SubdivisionTokens />
+
+          <h3 class="sg-subhead">DrumGrooveSelector · preview only</h3>
+          <DrumGrooveSelector
+            grooves={DRUM_GROOVES}
+            selectedId={grooveId}
+            onSelect={(id) => (grooveId = id)}
+          />
+
+          <h3 class="sg-subhead">MusicSymbolsLexicon · atomic symbol reference</h3>
+          <MusicSymbolsLexicon />
+
+          <h3 class="sg-subhead">Writing &amp; technique · isolated figures</h3>
+          <p class="sg-note">
+            Fingering shows string and fret above the left-hand finger. Open e and B at fret 5 sound the same E4.
+            A zero below the position means open. A blank leaves the finger unspecified. X means muted and parentheses mark a stroke without contact.
+          </p>
+          <RhythmNotationView chart={FIGURES} playing={false} showFingeringControl bind:visible={figureLayers} />
+
+          <h3 class="sg-subhead">Writing &amp; technique · phrase</h3>
+          <p class="sg-note">
+            Read D♭, D natural and E in one beat. Hold fret 5 on the B string across the bar without picking again.
+            Compare the next E with the tied E, then hide Fingering or Suggested picking independently.
+          </p>
+          <RhythmNotationView chart={PHRASE} playing={false} showFingeringControl bind:visible={phraseLayers} />
+
+          <h3 class="sg-subhead">RhythmNotationView · note values &amp; strum staff</h3>
+          <div class="sg-top-gap">
+            <RhythmNotationView />
+          </div>
+
+          <h3 class="sg-subhead">TabNotationView · 6-string TAB</h3>
+          <div
+            class="sg-seg"
+            role="group"
+            aria-label="TAB notation specimen options"
+          >
+            <button
+              type="button"
+              class="sg-seg-btn"
+              class:active={showPickingMarks}
+              aria-pressed={showPickingMarks}
+              onclick={() => (showPickingMarks = !showPickingMarks)}
+            >
+              Show Picking Marks
+            </button>
+          </div>
+          <div class="sg-top-gap">
+            <TabNotationView
+              colorMode={previewColorMode}
+              labelMode={previewLabelMode}
+              rootPitchClass={previewRoot}
+              showPickingMarks={showPickingMarks}
+            />
+          </div>
+        </section>
+
+        <!-- 07 · STAFF NOTATION & HARMONIC THEORY -->
+        <section id="sg-notation" class="sg-card" aria-labelledby="sg-notation-title">
+          <div class="sg-section-head">
+            <div>
+              <span class="sg-kicker">07 · staff notation &amp; harmonic theory</span>
+              <h2 id="sg-notation-title">Staff Notation &amp; Harmonic Theory</h2>
+            </div>
+            <p class="sg-note">
+              Staff and TAB aligned by beat · eighth-note beams · barlines · translator, formula strip, chromatic wheel and diatonic matrix
+            </p>
+          </div>
+
+          <h3 class="sg-subhead">StaffNotationView</h3>
+          <StaffNotationView
+            events={staffPhrase}
+            ariaLabel="C major phrase with rests, beamed eighths and TAB"
+            showTab
+            rhythmic
+          />
+          <p class="sg-readout">
+            Staff C4 · E4 · G4 · A4 · C5 — TAB 1 · 0 · 3 · 5 · 13 (two 4/4 measures)
+          </p>
+
+          <h3 class="sg-subhead">MusicalNumberTranslator</h3>
+          <div class="sg-stage">
+            <MusicalNumberTranslator
+              pitchClass={7}
+              rootPitchClass={0}
+              fret={3}
+              active={theoryLabelMode}
+              onSelect={(mode) => (theoryLabelMode = mode)}
+            />
+          </div>
+          <p class="sg-readout">Active label mode: {theoryLabelMode}</p>
+
+          <h3 class="sg-subhead">DegreeFormulaStrip</h3>
+          <div class="sg-row">
+            {#each THEORY_SCALES as scale (scale)}
+              <Button
+                variant={theoryScale === scale ? "secondary" : "outlined"}
+                onclick={() => (theoryScale = scale)}
+              >
+                {scale}
+              </Button>
+            {/each}
+          </div>
+          <div class="sg-top-gap">
+            <DegreeFormulaStrip scaleName={theoryScale} />
+          </div>
+
+          <h3 class="sg-subhead">ChromaticWheel</h3>
+          <div class="sg-stage">
+            <ChromaticWheel
+              rootPitchClass={0}
+              selectedPitchClass={theoryWheel}
+              onSelect={(pc) => (theoryWheel = pc)}
+            />
+          </div>
+          <p class="sg-readout">
+            Selected pitch: {pitchClassName(theoryWheel)}
+          </p>
+
+          <h3 class="sg-subhead">DiatonicHarmonyMatrix</h3>
+          <div class="sg-row">
+            {#each THEORY_KEYS as key (key.name)}
+              <Button
+                variant={theoryKey === key.pc ? "secondary" : "outlined"}
+                onclick={() => (theoryKey = key.pc)}
+              >
+                {key.name} major
+              </Button>
+            {/each}
+          </div>
+          <div class="sg-top-gap">
+            <DiatonicHarmonyMatrix
+              keyPitchClass={theoryKey}
+              activeDegree={theoryDegree}
+              onSelect={(degree) => (theoryDegree = degree)}
+            />
+          </div>
+          <p class="sg-readout">
+            Key: {pitchClassName(theoryKey)} · Degree: {theoryDegree}
+          </p>
+        </section>
+
+        <!-- 08 · CURRICULUM & LIBRARY CARDS -->
+        <section id="sg-cards" class="sg-card" aria-labelledby="sg-cards-title">
+          <div class="sg-section-head">
+            <div>
+              <span class="sg-kicker">08 · curriculum &amp; library cards</span>
+              <h2 id="sg-cards-title">Curriculum &amp; Library Cards</h2>
+            </div>
+            <p class="sg-note">
+              Library cards with SVG content · Practice + Listen · curriculum progress · staged concert cards
+            </p>
+          </div>
+
+          <h3 class="sg-subhead">LibraryItemCard</h3>
+          <div class="sg-preview-grid">
+            {#each CHORD_SAMPLES as sample (sample.id)}
+              <LibraryItemCard
+                title={sample.title}
+                formula={sample.formula}
+                badgeLabel={sample.badgeLabel}
+                badgeTone={sample.badgeTone}
+                practiceLabel={CARD_ACTIONS.practice}
+                listenLabel={CARD_ACTIONS.listen}
+                onPractice={() => report(CARD_ACTIONS.practice, sample.title)}
+                onListen={() => report(CARD_ACTIONS.listen, sample.title)}
+              >
+                <FretboardDiagram
+                  strings={STRING_NAMES}
+                  ariaLabel={`${sample.title} chord diagram`}
+                  notes={sample.notes}
+                  markers={sample.markers}
+                  colorMode={previewColorMode}
+                  labelMode={previewLabelMode}
+                  rootPitchClass={previewRoot}
+                />
+              </LibraryItemCard>
+            {/each}
+          </div>
+
+          <h3 class="sg-subhead">Rhythm cards</h3>
+          <div class="sg-preview-grid">
+            {#each RHYTHM_SAMPLES.slice(0, 2) as rhythm (rhythm.id)}
+              <LibraryItemCard
+                title={rhythm.title}
+                formula={rhythm.feel}
+                badgeLabel={rhythm.meta}
+                badgeTone="neutral"
+                practiceLabel={CARD_ACTIONS.practice}
+                listenLabel={CARD_ACTIONS.listen}
+                onPractice={() => report(CARD_ACTIONS.practice, rhythm.title)}
+                onListen={() => report(CARD_ACTIONS.listen, rhythm.title)}
+              >
+                <StrumPatternGrid
+                  beats={rhythm.beats}
+                  beatCount={rhythm.beatCount ?? 6}
+                  label={`${rhythm.title} strumming pattern`}
+                />
+              </LibraryItemCard>
+            {/each}
+          </div>
+
+          <h3 class="sg-subhead">CurriculumCard</h3>
+          <div class="sg-preview-grid">
+            {#each CURRICULUM_SAMPLES as sample (sample.id)}
+              <CurriculumCard
+                status={sample.status}
+                statusLabel={sample.statusLabel}
+                title={sample.title}
+                description={sample.description}
+                durationLabel={sample.durationLabel}
+                progress={sample.progress}
+                actionLabel={sample.actionLabel}
+                actionIcon={sample.actionIcon}
+                tone={sample.tone}
+                locked={sample.locked}
+                onAction={() => report(sample.actionLabel, sample.title)}
+              />
+            {/each}
+          </div>
+
+          <p class="sg-readout">Last action: {lastAction || "—"}</p>
+
+          <div class="sg-subhead-row">
+            <h3 class="sg-subhead">ConcertStageCard</h3>
+            <div class="sg-concert-control">
+              <span class="sg-control-label">Preview locale</span>
+              <div
+                class="sg-locale-switch"
+                role="group"
+                aria-label="Concert language"
+              >
+                <button
+                  type="button"
+                  class="locale-pill"
+                  class:active={concertLocale === "en"}
+                  onclick={() => (concertLocale = "en")}
+                >
+                  {CONCERT_LOCALES.en.localeName}
+                </button>
+                <button
+                  type="button"
+                  class="locale-pill"
+                  class:active={concertLocale === "es"}
+                  onclick={() => (concertLocale = "es")}
+                >
+                  {CONCERT_LOCALES.es.localeName}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <PageHeader
+            kicker={concert.kicker}
+            kickerMeta={concert.kickerMeta}
+            title={concert.title}
+            subtitle={concert.subtitle}
+            showSearch
+            bind:searchValue={concertQuery}
+            searchPlaceholder={concert.searchPlaceholder}
+            searchLabel={concert.searchLabel}
+            kpis={concert.kpis}
+          >
+            {#snippet actions()}
+              <Button>{concert.continueLabel}</Button>
+            {/snippet}
+          </PageHeader>
+
+          <div class="sg-top-gap">
+            <FilterPillGroup
+              groups={concertFilterGroups}
+              ariaLabel={concert.tabsLabel}
+              onSelect={selectConcertFilter}
+            />
+          </div>
+
+          <h3 class="sg-subhead">{concert.stagesTitle}</h3>
+          <div class="sg-preview-grid">
+            {#each visibleConcertStages as stage, index (stage.id)}
+              <ConcertStageCard
+                stage={index + 1}
+                status={stage.status}
+                statusLabel={stage.statusLabel}
+                title={stage.title}
+                description={stage.description}
+                durationLabel={stage.durationLabel}
+                progress={stage.progress}
+                actionLabel={stage.actionLabel}
+                actionIcon={stage.actionIcon}
+                tone={stage.tone}
+                locked={stage.locked}
+                onAction={() => report(stage.actionLabel, stage.title)}
+              />
+            {/each}
+          </div>
+        </section>
+
+        <!-- 09 · PRACTICE DRILLS, AUDIO & SELF-REVIEW -->
+        <section id="sg-practice" class="sg-card" aria-labelledby="sg-practice-title">
+          <div class="sg-section-head">
+            <div>
+              <span class="sg-kicker">09 · practice drills, audio &amp; self-review</span>
+              <h2 id="sg-practice-title">Practice Drills, Audio &amp; Self-Review</h2>
+            </div>
+            <p class="sg-note">
+              Transport · input gain and noise gate · live tuner · C ↔ G pair drill with previews and a 4-beat counter · ear training and recording review
+            </p>
+          </div>
+
+          <h3 class="sg-subhead">TransportBar</h3>
+          <TransportBar
+            bind:tempo
+            playing={playing}
+            playLabel={playLabel}
+            tempoLabel={TRANSPORT_COPY.tempo}
+            levelsLabel={TRANSPORT_COPY.levelsLabel}
+            levels={LEVELS}
+            toggles={transportToggles}
+            onTogglePlay={() => (playing = !playing)}
+          />
+          <p class="sg-readout">
+            Playing: {playing ? "yes" : "no"} · Tempo: {tempo}
+            {TRANSPORT_COPY.tempoUnit} · Loop: {loop ? "on" : "off"} · Metronome:
+            {metronome ? "on" : "off"} · Mic: {mic ? "on" : "off"}
+          </p>
+
+          <h3 class="sg-subhead">InputGainMeter</h3>
+          <div class="sg-live-grid">
+            <InputGainMeter level={0.42} threshold={0.18} gainDb={6} />
+            <InputGainMeter level={0.1} threshold={0.18} gainDb={6} />
+            <InputGainMeter level={0.98} threshold={0.18} gainDb={6} />
+          </div>
+
+          <h3 class="sg-subhead">LiveTunerMeter</h3>
+          <div class="sg-live-grid">
+            <LiveTunerMeter note="E2" cents={-12} targetHz={82.4} detectedHz={81.8} />
+            <LiveTunerMeter note="A2" cents={0} targetHz={110} detectedHz={110} />
+            <LiveTunerMeter note="D3" cents={9} targetHz={146.8} detectedHz={146} />
+          </div>
+          <div class="sg-slider-row sg-top-gap">
+            <label class="sg-slider-label" for="sg-tuner-cents">Cents</label>
+            <input
+              id="sg-tuner-cents"
+              class="sg-slider"
+              type="range"
+              min="-50"
+              max="50"
+              step="1"
+              bind:value={tunerCents}
+            />
+            <span class="sg-mono"
+              >{tunerCents > 0 ? "+" : ""}{tunerCents}¢</span
+            >
+          </div>
+          <div class="sg-tuner-narrow sg-top-gap">
+            <LiveTunerMeter note="G3" cents={tunerCents} />
+          </div>
+
+          <h3 class="sg-subhead">PairSwitchDrillWidget</h3>
+          <PairSwitchDrillWidget
+            leftChord="C"
+            rightChord="G"
+            leftPreview={pairLeft}
+            rightPreview={pairRight}
+            targetReps={8}
+            onSwitch={({ chord }) => report("Pair switch", chord)}
+          />
+          <p class="sg-readout">Last switch: {lastAction || "—"}</p>
+
+          <h3 class="sg-subhead">EarTrainingPromptCard</h3>
+          <EarTrainingPromptCard
+            prompt="Which chord did you hear?"
+            options={EAR_OPTIONS}
+            correctId="G"
+            hint="Listen for the open B string"
+            onPlay={() => report("Play phrase", "ear training")}
+            onAnswer={(id, correct) => (earResult = `${id} · ${correct ? "correct" : "miss"}`)}
+          />
+          <p class="sg-readout">Ear answer: {earResult}</p>
+
+          <h3 class="sg-subhead">SelfRecordingEvaluator · preview only</h3>
+          <SelfRecordingEvaluator checklist={RECORDING_CHECKLIST} />
+        </section>
+
+        <!-- 10 · 3D HIGHWAY CANVAS & SANDBOX -->
+        <section id="sg-highway" class="sg-card" aria-labelledby="sg-highway-title">
+          <div class="sg-section-head">
+            <div>
+              <span class="sg-kicker">10 · 3d highway canvas &amp; sandbox</span>
+              <h2 id="sg-highway-title">3D Highway Canvas &amp; Sandbox</h2>
+            </div>
+            <p class="sg-note">
+              Pure projection · degree palette pills · hit / miss / ghost states · chord slab &amp; fretboard plane · timing badges · endless sandbox
+            </p>
+          </div>
+
+          <h3 class="sg-subhead">NotePill R / 3 / 5 / 7</h3>
+          <div class="sg-highway-quad">
+            {#each highwayPills as pill (pill.label)}
+              <div class="sg-highway-sample">
+                <div class="sg-sample-head">
+                  <h4>{pill.label}</h4>
+                  <span class="sg-mono">{pill.stringName} · {pill.interval}</span>
+                </div>
+                <HighwayCanvas
+                  mode="pill"
+                  interval={pill.interval}
+                  stringIndex={pill.stringIndex}
+                  pillLabel={pill.label}
+                  height={190}
+                  ariaLabel={`${pill.label} interval note pill`}
+                />
+              </div>
+            {/each}
+          </div>
+
+          <h3 class="sg-subhead">NotePill States</h3>
+          <p class="sg-readout">
+            Hit / Active keeps its base planted and sinks most of the extrusion, then springs back — the same press the highway uses when a note crosses the hit line.
+          </p>
+          <div class="sg-highway-quad">
+            {#each highwayPillStates as sample (sample.name)}
+              <div class="sg-highway-sample">
+                <div class="sg-sample-head">
+                  <h4>{sample.name}</h4>
+                  <span class="sg-mono">state · {sample.state}</span>
+                </div>
+                <HighwayCanvas
+                  mode="pill"
+                  interval={sample.interval}
+                  pillState={sample.state}
+                  stringIndex={sample.stringIndex}
+                  pillLabel={sample.label}
+                  height={190}
+                  ariaLabel={`${sample.name} note pill state`}
+                />
+              </div>
+            {/each}
+          </div>
+
+          <h3 class="sg-subhead">ChordSlab &amp; FretboardPlane</h3>
+          <div class="sg-highway-duo">
+            <div class="sg-highway-sample">
+              <div class="sg-sample-head">
+                <h4>ChordSlab</h4>
+                <span class="sg-mono">chevrons · bevel · fitted label</span>
+              </div>
+              <HighwayCanvas
+                mode="chord"
+                chordLabel="Cmaj7"
+                height={230}
+                ariaLabel="Chord slab with chevrons, bevel, and fitted label"
+              />
+            </div>
+            <div class="sg-highway-sample">
+              <div class="sg-sample-head">
+                <h4>FretboardPlane</h4>
+                <span class="sg-mono">wound / plain strings · fret wires · inlays</span>
+              </div>
+              <HighwayCanvas
+                mode="fretboard"
+                height={230}
+                ariaLabel="Perspective fretboard plane with inlay markers"
+              />
+            </div>
+          </div>
+
+          <h3 class="sg-subhead">Playhead, Jump Arc &amp; Timing Feedback</h3>
+          <div class="sg-highway-sample">
+            <div class="sg-sample-head">
+              <h4>Simulated feedback · hit-line · parabolic arc · guide ball</h4>
+              <div class="sg-locale-switch" role="group" aria-label="Timing feedback tone">
+                {#each highwayFeedbackTones as tone (tone.id)}
+                  <button
+                    type="button"
+                    class="locale-pill"
+                    class:active={highwayFeedbackTone === tone.id}
+                    onclick={() => (highwayFeedbackTone = tone.id)}
+                  >
+                    {tone.label}
+                  </button>
+                {/each}
+              </div>
+            </div>
+            <HighwayCanvas
+              mode="tricks"
+              feedbackTone={highwayFeedbackTone}
+              height={240}
+              ariaLabel="3D playhead hit-line, parabolic jump arc, guide ball, and timing feedback"
+            />
+          </div>
+
+          <h3 class="sg-subhead">Assembled sandbox</h3>
+          <div id="sg-mock-loop" class="sg-highway-sandbox">
+            <div class="sg-highway-sample">
+              <div class="sg-mock-header">
+                <h4>Mock loop · simulation</h4>
+                <span class="sg-mock-meter">{highwayTimeSignature}{highwayTimeSignature === "6/8" ? " (3+3)" : ""} · ♩ = {highwayTempo}</span>
+                {#if highwayViewMode !== "standard"}
+                  <span class="sg-mock-meter">{previewColorMode === "degree" ? "Degrees" : "SPJ"} · {fixedRoot ? pitchClassName(previewRoot) + " root" : "chord root"}</span>
+                {/if}
+                {#if highwayViewMode === "standard-fret" && previewLabelMode === "finger"}
+                  <span class="sg-mock-meter">No fingering · names</span>
+                {/if}
+              </div>
+              <div class="sg-mock-toolbar">
+                {#each highwayFilterGroups as group (group.id)}
+                  <label>
+                    <span>{group.label}</span>
+                    <select
+                      aria-label={group.label}
+                      value={group.value}
+                      onchange={(event) => selectHighwayFilter(group.id, event.currentTarget.value)}
+                    >
+                      {#each group.options as option (option.id)}
+                        <option value={option.id}>{option.label}</option>
+                      {/each}
+                    </select>
+                  </label>
+                {/each}
+                <Button
+                  variant={highwayPlaying ? "secondary" : "primary"}
+                  ariaLabel={highwayPlaying ? "Pause mock loop" : "Play mock loop"}
+                  onclick={toggleMockLoop}
+                >
+                  {highwayPlaying ? "Pause" : "Play"}
+                </Button>
+                <Button variant="outlined" onclick={restartMockLoop}>Restart</Button>
+              </div>
+              {#key restartCount}
+              <div class="sg-highway-stage" style:--neck-limit={`${instrumentHeight}px`}>
+                {#if highwayViewMode === "standard"}
+                  <div class="sg-song-board">
+                    <RhythmNotationView
+                      compact
+                      showFingeringControl
+                      bind:visible={notationLayers}
+                      chart={highwayRhythmChart}
+                      clock={mockClock}
+                      tempo={highwayTempo}
+                      playing={highwayPlaying}
+                      ariaLabel={`${highwaySong.title} standard notation only`}
+                    />
+                  </div>
+                {:else if highwayViewMode === "standard-tab"}
+                  <div class="sg-song-board">
+                    <RhythmNotationView
+                      compact
+                      bind:visible={notationLayers}
+                      chartMaxHeight={viewportHeight * combinedStaffPercent / 100}
+                      chart={highwayRhythmChart}
+                      clock={mockClock}
+                      tempo={highwayTempo}
+                      playing={highwayPlaying}
+                      ariaLabel={`${highwaySong.title} standard notation above the tab highway`}
+                    />
+                    <HighwayCanvas
+                      mode="scene"
+                      height={instrumentHeight}
+                      pitch={highwayPitch}
+                      vanishingY={combinedHorizon}
+                      extrusion={highwayExtrusion}
+                      playing={highwayPlaying}
+                      clock={mockClock}
+                      showHitLine={highwayShowHitLine}
+                      showJumpArc={highwayShowJumpArc}
+                      showTimingBadge={false}
+                      showInlays={highwayShowInlays}
+                      scene={highwayScene}
+                      ariaLabel={`${highwaySong.title} scrolling tab highway below the staff`}
+                    />
+                  </div>
+                {:else if highwayViewMode === "standard-fret"}
+                  <div class="sg-song-board">
+                    <RhythmNotationView
+                      compact
+                      bind:visible={notationLayers}
+                      chart={highwayRhythmChart}
+                      clock={mockClock}
+                      tempo={highwayTempo}
+                      playing={highwayPlaying}
+                      ariaLabel={`${highwaySong.title} standard notation above the fretboard`}
+                    />
+                    <SongFretboard
+                      song={highwaySong}
+                      clock={mockClock}
+                      playing={highwayPlaying}
+                      colorMode={previewColorMode}
+                      labelMode={previewLabelMode === "finger" ? "name" : previewLabelMode}
+                      ariaLabel={`${highwaySong.title} static fretboard with notes revealed on the beat`}
+                    />
+                  </div>
+                {:else}
+                  <HighwayCanvas
+                    mode="scene"
+                    height={compactLoop ? 220 : 300}
+                    pitch={highwayPitch}
+                    vanishingY={highwayVanishingY}
+                    extrusion={highwayExtrusion}
+                    playing={highwayPlaying}
+                    clock={mockClock}
+                    showHitLine={highwayShowHitLine}
+                    showJumpArc={highwayShowJumpArc}
+                    showTimingBadge={false}
+                    showInlays={highwayShowInlays}
+                    scene={highwayScene}
+                    ariaLabel={`${highwaySong.title} ${highwayViewMode} highway loop`}
+                  />
+                {/if}
+              </div>
+              {/key}
+              {#if hasHighway && highwayShowTimingBadge}
+                <p class="sg-readout">Simulated preset · {TIMING_FEEDBACK_COPY[highwayFeedbackTone].label}</p>
+              {/if}
+            </div>
+
+            <details class="sg-highway-settings">
+              <summary>Tuning sandbox</summary>
+              <p class="sg-readout">
+                {highwaySong.title} · {highwaySong.loopBeats} quarter notes per loop
+                {#if hasHighway}
+                  · Tilt {highwayPitch.toFixed(2)} · Horizon {Math.round(effectiveHorizon * 100)}%
+                {/if}
+              </p>
+              <div class="sg-highway-controls">
+                {#if highwayViewMode !== "standard"}
+                  <label class="sg-control">
+                    <span>Degree reference</span>
+                    <select bind:value={fixedRoot}>
+                      <option value={false}>Chord root</option>
+                      <option value={true}>Fixed root · {pitchClassName(previewRoot)}</option>
+                    </select>
+                  </label>
+                  {#if fixedRoot}
+                    <label class="sg-control">
+                      <span>Root key</span>
+                      <select bind:value={previewRoot}>
+                        {#each PREVIEW_ROOTS as root (root.pc)}
+                          <option value={root.pc}>{root.name}</option>
+                        {/each}
+                      </select>
+                    </label>
+                  {/if}
+                  <label class="sg-control">
+                    <span>Color mode</span>
+                    <select bind:value={previewColorMode}>
+                      <option value="degree">1–7 Degree Rainbow</option>
+                      <option value="layers">SPJ Pedagogical Layers</option>
+                    </select>
+                  </label>
+                  {#if highwayViewMode === "standard-fret"}
+                    <label class="sg-control">
+                      <span>Neck labels</span>
+                      <select bind:value={previewLabelMode}>
+                        <option value="degree">Degrees</option>
+                        <option value="name">Note names</option>
+                        <option disabled value="finger">Fingering unavailable</option>
+                      </select>
+                    </label>
+                  {/if}
+                {/if}
+                {#if hasHighway}
+  
+                <label class="sg-control">
+                  <span class="sg-control-head">
+                    <span class="sg-label">Camera Pitch</span>
+                    <span class="sg-mono">{highwayPitch.toFixed(2)}</span>
+                  </span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.01"
+                    bind:value={highwayPitch}
+                    aria-label="Camera pitch"
+                  />
+                </label>
+  
+                {#if !combinedTab}
+                <label class="sg-control">
+                  <span class="sg-control-head">
+                    <span class="sg-label">Vanishing Point Y</span>
+                    <span class="sg-mono">{Math.round(highwayVanishingY * 100)}%</span>
+                  </span>
+                  <input
+                    type="range"
+                    min="0.12"
+                    max="0.5"
+                    step="0.01"
+                    bind:value={highwayVanishingY}
+                    aria-label="Vanishing point vertical position"
+                  />
+                </label>
+  
+                {/if}
+                <label class="sg-control">
+                  <span class="sg-control-head">
+                    <span class="sg-label">Pill Extrusion</span>
+                    <span class="sg-mono">{highwayExtrusion}px</span>
+                  </span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="28"
+                    step="1"
+                    bind:value={highwayExtrusion}
+                    aria-label="Pill extrusion height"
+                  />
+                </label>
+  
+                {/if}
+                <label class="sg-control">
+                  <span class="sg-control-head">
+                    <span class="sg-label">Loop Tempo</span>
+                    <span class="sg-mono">♩ = {highwayTempo}</span>
+                  </span>
+                  <input
+                    type="range"
+                    min="40"
+                    max="160"
+                    step="1"
+                    bind:value={highwayTempo}
+                    aria-label="Mock loop tempo"
+                  />
+                </label>
+  
+                {#if combinedTab}
+                <label class="sg-control">
+                  <span class="sg-control-head">
+                    <span class="sg-label">Staff + TAB horizon</span>
+                    <span class="sg-mono">{Math.round(combinedHorizon * 100)}%</span>
+                  </span>
+                  <input type="range" min="0.18" max="0.35" step="0.01" bind:value={combinedHorizon} />
+                </label>
+                <label class="sg-control">
+                  <span class="sg-control-head">
+                    <span class="sg-label">Staff + TAB score height limit</span>
+                    <span class="sg-mono">{combinedStaffPercent}%</span>
+                  </span>
+                  <input type="range" min="24" max="42" step="1" bind:value={combinedStaffPercent} />
+                </label>
+                {/if}
+                {#if hasHighway}
+                <div class="sg-highway-toggles">
+                  <Button
+                    variant={highwayShowHitLine ? "secondary" : "outlined"}
+                    onclick={() => (highwayShowHitLine = !highwayShowHitLine)}
+                  >
+                    Hit-line: {highwayShowHitLine ? "On" : "Off"}
+                  </Button>
+                  <Button
+                    variant={highwayShowJumpArc ? "secondary" : "outlined"}
+                    onclick={() => (highwayShowJumpArc = !highwayShowJumpArc)}
+                  >
+                    Jump arc: {highwayShowJumpArc ? "On" : "Off"}
+                  </Button>
+                  <Button
+                    variant={highwayShowInlays ? "secondary" : "outlined"}
+                    onclick={() => (highwayShowInlays = !highwayShowInlays)}
+                  >
+                    Inlays: {highwayShowInlays ? "On" : "Off"}
+                  </Button>
+                  <Button
+                    variant={highwayShowTimingBadge ? "secondary" : "outlined"}
+                    onclick={() => (highwayShowTimingBadge = !highwayShowTimingBadge)}
+                  >
+                    Simulated feedback: {highwayShowTimingBadge ? "On" : "Off"}
+                  </Button>
+                </div>
+                {/if}
+              </div>
+            </details>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</main>
+
+<style>
+  .styleguide {
+    min-height: 100vh;
+    padding: clamp(16px, 4vw, 40px);
+    padding-bottom: 64px;
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-body);
+  }
+
+  .sg-shell {
+    display: grid;
+    gap: 18px;
+    width: min(100%, 1320px);
+    margin: 0 auto;
+  }
+
+  .sg-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 4px;
+  }
+
+  .sg-kicker {
+    display: block;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+
+  .sg-header h1 {
+    margin: 4px 0 0;
+    font-family: var(--font-display);
+    font-size: clamp(26px, 4vw, 38px);
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+
+  .sg-lead {
+    margin: 10px 0 0;
+    max-width: 70ch;
+    color: var(--text-muted);
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
+  .sg-lead code {
+    padding: 1px 5px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 5px;
+    background: var(--bg-surface);
+    color: var(--color-primary);
+    font-size: 11px;
+  }
+
+  .sg-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+    transition:
+      border-color 140ms ease,
+      background-color 140ms ease;
+  }
+
+  .sg-back:hover {
+    border-color: var(--color-primary);
+    background: var(--bg-elevated);
+  }
+
+  .sg-back:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  /* Layout: sticky TOC + scrollable specimen column */
+  .sg-layout {
+    display: grid;
+    grid-template-columns: 210px minmax(0, 1fr);
+    align-items: start;
+    gap: 22px;
+  }
+
+  .sg-sidebar {
+    position: sticky;
+    top: 16px;
+    align-self: start;
+  }
+
+  .sg-toc {
+    display: grid;
+    gap: 2px;
+    padding: 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    background: var(--bg-surface);
+  }
+
+  .sg-toc .sg-kicker {
+    margin: 2px 6px 8px;
+    font-size: 9px;
+  }
+
+  .sg-toc-link {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 7px 8px;
+    border-radius: 8px;
+    color: var(--text-muted);
+    text-decoration: none;
+    transition:
+      color 140ms ease,
+      background-color 140ms ease;
+  }
+
+  .sg-toc-link:hover {
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+  }
+
+  .sg-toc-link:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 1px;
+  }
+
+  .sg-toc-link.active {
+    background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+    color: var(--text-primary);
+  }
+
+  .sg-toc-num {
+    color: var(--color-primary);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+  }
+
+  .sg-toc-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.02em;
+  }
+
+  .sg-main {
+    display: grid;
+    gap: 18px;
+    min-width: 0;
+  }
+
+  /* Sticky global preview toolbar */
+  .sg-toolbar {
+    position: sticky;
+    top: 12px;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px 22px;
+    padding: 10px 14px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+    box-shadow: 0 10px 26px
+      color-mix(in srgb, var(--bg-canvas) 70%, transparent);
+    backdrop-filter: blur(10px);
+  }
+
+  .sg-toolbar-group {
+    display: grid;
+    gap: 5px;
+  }
+
+  .sg-toolbar-label {
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 8px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .sg-seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    padding: 3px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 9px;
+    background: var(--bg-canvas);
+  }
+
+  .sg-seg-btn {
+    padding: 5px 9px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    transition:
+      color 140ms ease,
+      background-color 140ms ease;
+  }
+
+  .sg-seg-btn:hover {
+    color: var(--text-primary);
+  }
+
+  .sg-seg-btn:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 1px;
+  }
+
+  .sg-seg-btn.active {
+    background: var(--color-primary);
+    color: var(--bg-canvas);
+  }
+
+  .sg-seg-key {
+    min-width: 26px;
+    text-align: center;
+  }
+
+  .sg-display-switch {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px dashed var(--border-subtle);
+    border-radius: 12px;
+    background: var(--bg-canvas);
+  }
+
+  .sg-swatch-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .sg-swatch-card {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    background: var(--bg-canvas);
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 0.04em;
+  }
+
+  .sg-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    background: var(--color-neutral);
+  }
+
+  .sg-swatch.triad {
+    background: var(--fret-layer-triad);
+  }
+
+  .sg-swatch.pentatonic {
+    background: var(--fret-layer-pentatonic);
+  }
+
+  .sg-swatch.scale {
+    background: var(--fret-layer-scale);
+  }
+
+  .sg-swatch.dual {
+    border-radius: 50%;
+    background: var(--fret-progression-tonic);
+    box-shadow:
+      0 0 0 2px var(--fret-progression-tonic),
+      0 0 0 4px var(--fret-progression-secondary);
+  }
+
+  .sg-subhead-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 22px 0 10px;
+  }
+
+  .sg-subhead-row .sg-subhead {
+    margin: 0;
+  }
+
+  .sg-concert-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .sg-control-label {
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .sg-card {
+    min-width: 0;
+    padding: 18px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 16px;
+    background: var(--bg-surface);
+    scroll-margin-top: 96px;
+  }
+
+  .sg-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px 18px;
+    margin-bottom: 16px;
+  }
+
+  .sg-section-head h2 {
+    margin: 3px 0 0;
+    font-family: var(--font-display);
+    font-size: 17px;
+    letter-spacing: -0.01em;
+  }
+
+  .sg-note {
+    margin: 0;
+    max-width: 58ch;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 1.6;
+    text-align: right;
+  }
+
+  .sg-stage {
+    padding: 12px;
+    border: 1px dashed var(--border-subtle);
+    border-radius: 14px;
+    background: var(--bg-canvas);
+  }
+
+  .sg-variant {
+    display: grid;
+    gap: 8px;
+  }
+
+  .sg-label,
+  .sg-mono,
+  .sg-feel {
+    font-family: var(--font-mono);
+  }
+
+  .sg-label {
+    color: var(--text-muted);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .sg-mono {
+    color: var(--text-muted);
+    font-size: 10px;
+  }
+
+  .sg-feel {
+    color: var(--color-secondary);
+    font-size: 9px;
+    letter-spacing: 0.08em;
+  }
+
+  .sg-divider {
+    height: 1px;
+    margin: 18px 0;
+    background: var(--border-subtle);
+  }
+
+  .sg-stack {
+    display: grid;
+    gap: 14px;
+  }
+
+  .sg-legend-block {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 20px;
+    padding: 10px 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    background: var(--bg-canvas);
+  }
+
+  .sg-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .sg-live-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(214px, 1fr));
+    gap: 14px;
+  }
+
+  .sg-tuner-narrow {
+    width: min(100%, 340px);
+  }
+
+  .sg-slider-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    background: var(--bg-surface);
+  }
+
+  .sg-slider-label {
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .sg-slider {
+    flex: 1;
+    min-width: 0;
+    accent-color: var(--color-primary);
+  }
+
+  .sg-preview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 14px;
+  }
+
+  .sg-caged-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr));
+    gap: 12px;
+  }
+
+  .sg-triad-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sg-sample {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    background: var(--bg-canvas);
+  }
+
+  .sg-sample-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .sg-sample-head h4 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .sg-subhead {
+    margin: 22px 0 10px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .sg-subhead:first-of-type {
+    margin-top: 0;
+  }
+
+  .sg-top-gap {
+    margin-top: 14px;
+  }
+
+  .sg-readout {
+    margin: 12px 0 0;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+
+  .sg-foundation-narrow {
+    display: grid;
+    gap: 12px;
+    max-width: 560px;
+  }
+
+  .sg-dock-stage {
+    display: grid;
+    place-items: center;
+    padding: 32px 16px;
+    border: 1px dashed var(--border-subtle);
+    border-radius: 14px;
+    background: var(--bg-canvas);
+  }
+
+  .sg-locale-switch {
+    display: inline-flex;
+    gap: 4px;
+    padding: 3px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 9px;
+    background: var(--bg-canvas);
+  }
+
+  .locale-pill {
+    padding: 6px 11px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .locale-pill:hover {
+    color: var(--text-primary);
+  }
+
+  .locale-pill:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  .locale-pill.active {
+    background: var(--color-primary);
+    color: var(--bg-canvas);
+  }
+
+  .sg-highway-quad {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+    gap: 14px;
+  }
+
+  .sg-highway-techniques {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+    gap: 16px;
+  }
+
+  .sg-highway-duo {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    gap: 14px;
+  }
+
+  .sg-highway-toggles {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .sg-highway-sandbox {
+    --mock-space: 10px;
+    --mock-control-height: 38px;
+    /* Keep the last example anchored even when switching from a shorter view. */
+    scroll-margin-top: 112px;
+    min-height: min(100dvh, 720px);
+    align-content: start;
+    min-width: 0;
+    display: grid;
+    gap: 14px;
+  }
+
+  .sg-highway-sample {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    background: var(--bg-canvas);
+  }
+
+  .sg-highway-sandbox .sg-highway-sample,
+  .sg-highway-sandbox .sg-song-board {
+    gap: var(--mock-space);
+  }
+
+  .sg-mock-header,
+  .sg-mock-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mock-space);
+  }
+
+  .sg-mock-header h4 {
+    margin: 0;
+    font: 600 16px/1.25 var(--font-display);
+  }
+
+  .sg-mock-meter {
+    color: var(--text-muted);
+    font: 12px/1.25 var(--font-mono);
+  }
+
+  .sg-mock-toolbar label {
+    display: flex;
+    align-items: center;
+    gap: var(--mock-space);
+    min-width: 0;
+    color: var(--text-muted);
+    font: 500 13px/1.25 var(--font-body);
+  }
+
+  .sg-highway-settings select,
+  .sg-mock-toolbar select {
+    min-width: 0;
+    min-height: var(--mock-control-height);
+    padding-inline: 8px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    font: inherit;
+  }
+
+  .sg-highway-settings select:focus-visible,
+  .sg-mock-toolbar select:focus-visible,
+  .sg-highway-controls input:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  .sg-highway-sandbox .sg-highway-stage {
+    background: var(--bg-canvas);
+    width: min(100%, 840px);
+    margin-inline: auto;
+  }
+
+  @media (max-height: 680px), (max-width: 1090px) {
+    .sg-toolbar {
+      position: static;
+    }
+
+    .sg-highway-sandbox {
+      scroll-margin-top: 4px;
+    }
+  }
+
+  @media (max-width: 740px) {
+    .sg-mock-toolbar label > span {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+
+    .sg-mock-toolbar label {
+      flex: 1 1 108px;
+    }
+
+    .sg-mock-toolbar select {
+      width: 100%;
+    }
+  }
+
+  @media (max-height: 540px) {
+    .sg-highway-sandbox {
+      --mock-space: 6px;
+    }
+
+    .sg-highway-sandbox .sg-highway-sample {
+      padding: 5px;
+    }
+  }
+
+  .sg-highway-stage {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .sg-song-board {
+    display: grid;
+    gap: 10px;
+    width: min(100%, 840px);
+    margin-inline: auto;
+    min-width: 0;
+  }
+
+  .sg-highway-sample .sg-readout {
+    margin: 0;
+  }
+
+  .sg-highway-controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    align-items: end;
+    gap: 14px;
+    padding: 14px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    background: var(--bg-canvas);
+  }
+
+  .sg-highway-settings > summary {
+    width: fit-content;
+    padding: 8px 0;
+    cursor: pointer;
+  }
+
+  .sg-highway-settings > summary:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  .sg-control {
+    display: grid;
+    gap: 7px;
+  }
+
+  .sg-control-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .sg-control input[type="range"] {
+    width: 100%;
+    accent-color: var(--color-primary);
+    cursor: pointer;
+  }
+
+  @media (max-width: 900px) {
+    .sg-layout {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+    }
+
+    .sg-sidebar {
+      position: static;
+    }
+
+    .sg-toc {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      padding: 8px;
+    }
+
+    .sg-toc .sg-kicker {
+      margin: 0 6px;
+      white-space: nowrap;
+    }
+
+    .sg-toc-link {
+      flex: 0 0 auto;
+      padding: 6px 8px;
+    }
+
+    .sg-toolbar {
+      top: 8px;
+    }
+  }
+
+  @media (max-width: 720px) {
+    .sg-note {
+      text-align: left;
+    }
+
+    .sg-toolbar {
+      position: static;
+    }
+
+    .sg-triad-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .sg-card {
+      scroll-margin-top: 16px;
+    }
+  }
+</style>

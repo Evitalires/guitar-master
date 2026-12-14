@@ -1,0 +1,326 @@
+<script lang="ts">
+import { onMount } from "svelte";
+import type { MockHighwayScene } from "../../renderer/highway-mock";
+import {
+  type HighwaySceneMode,
+  type NotePillInterval,
+  type NotePillState,
+  type TimingFeedbackTone,
+  drawHighwayScene,
+  hitPressAmount,
+} from "../../renderer/highway-primitives";
+import {
+  HIGHWAY_HIT_LATERAL,
+  HIGHWAY_TRAVEL_SPAN,
+  SONG_GUTTER,
+  projectFretboardRow,
+  resolveHighwayProjection,
+  stringDepth,
+} from "../../renderer/highway-projection";
+import { displayBeat } from "../../renderer/highway-songs";
+import type { PlaybackClock } from "../../renderer/playback-clock";
+
+interface Props {
+  ariaLabel: string;
+  mode?: HighwaySceneMode;
+  height?: number;
+  pitch?: number;
+  vanishingY?: number;
+  extrusion?: number;
+  scrollSpeed?: number;
+  playing?: boolean;
+  interval?: NotePillInterval;
+  pillState?: NotePillState;
+  stringIndex?: number;
+  pillLabel?: string;
+  chordLabel?: string;
+  feedbackTone?: TimingFeedbackTone;
+  showHitLine?: boolean;
+  showJumpArc?: boolean;
+  showTimingBadge?: boolean;
+  showInlays?: boolean;
+  /** Scene drawn in `scene` mode; defaults to the built-in mock loop. */
+  scene?: MockHighwayScene;
+  /** Hide the scrolling fret grid for a bare TAB highway. */
+  showFretWires?: boolean;
+  /** Render string letters in a DOM gutter beside the canvas. */
+  showStringNames?: boolean;
+  /** Top-to-bottom labels: high e first, low E last. */
+  stringNames?: readonly string[];
+  /**
+   * Shared Mock Loop clock. When present the highway derives its scroll from
+   * the clock, putting each note on the hit line exactly on its beat.
+   */
+  clock?: PlaybackClock;
+}
+
+const STRING_COUNT = 6;
+
+let {
+  ariaLabel,
+  mode = "fretboard",
+  height = 220,
+  pitch = 0.18,
+  vanishingY = 0.17,
+  extrusion = 7,
+  scrollSpeed = 0.25,
+  playing = false,
+  interval = "root",
+  pillState = "default",
+  stringIndex = 2,
+  pillLabel = "R",
+  chordLabel = "Cmaj7",
+  feedbackTone = "perfect",
+  showHitLine = true,
+  showJumpArc = true,
+  showTimingBadge = true,
+  showInlays = true,
+  scene,
+  showFretWires = true,
+  showStringNames = true,
+  stringNames = ["e", "B", "G", "D", "A", "E"],
+  clock,
+}: Props = $props();
+
+const laneLabels = $derived.by(() => {
+  const projection = resolveHighwayProjection({
+    width: 1000,
+    height,
+    pitch,
+    vanishingY,
+  });
+
+  return stringNames.slice(0, STRING_COUNT).map((name, index) => {
+    const lane = STRING_COUNT - 1 - index;
+    const y = projectFretboardRow(
+      stringDepth(lane, STRING_COUNT),
+      projection,
+    ).y;
+    return { name, top: (y / Math.max(1, height)) * 100 };
+  });
+});
+
+let canvas: HTMLCanvasElement | undefined = $state();
+let reducedMotion = $state(false);
+const pressLoop = $derived(mode === "pill" && pillState === "hit");
+let context: CanvasRenderingContext2D | null = null;
+let frameId = 0;
+let lastTimestamp = 0;
+let scroll = 0;
+let pressClock = 0;
+let size = { width: 0, height: 0 };
+let dpr = 1;
+
+function resize(): void {
+  if (!canvas) {
+    return;
+  }
+
+  const width = Math.max(1, canvas.clientWidth);
+  const heightPx = Math.max(1, canvas.clientHeight);
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+
+  if (canvas.width !== width * dpr || canvas.height !== heightPx * dpr) {
+    canvas.width = width * dpr;
+    canvas.height = heightPx * dpr;
+  }
+
+  size = { width, height: heightPx };
+  context = canvas.getContext("2d");
+  context?.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function draw(timestamp = performance.now(), animated = false): void {
+  if (!context || size.width === 0 || size.height === 0) {
+    return;
+  }
+
+  if (clock) {
+    // The hit line sits left of centre, so offset the shared beat by it: a note
+    // reaches the line exactly on its scheduled beat.
+    const length = clock.getLoopBeats();
+    const progress = clock.progressAt(timestamp);
+    const position =
+      reducedMotion && scene?.attacks
+        ? displayBeat(scene.attacks, progress * length, true) / length
+        : progress;
+    const next = position * HIGHWAY_TRAVEL_SPAN - HIGHWAY_HIT_LATERAL;
+    if (animated && reducedMotion && scroll === next) return;
+    scroll = next;
+  }
+
+  drawHighwayScene(context, {
+    width: size.width,
+    songLoopBeats: clock?.getLoopBeats(),
+    height: size.height,
+    mode,
+    pitch,
+    vanishingY,
+    extrusion,
+    scroll,
+    press: pressLoop && !reducedMotion ? hitPressAmount(pressClock) : undefined,
+    interval,
+    pillState,
+    stringIndex,
+    pillLabel,
+    chordLabel,
+    feedbackTone,
+    showHitLine,
+    showJumpArc: showJumpArc && !reducedMotion,
+    showTimingBadge,
+    showInlays,
+    scene,
+    showFretWires,
+  });
+}
+
+function animate(timestamp: number): void {
+  if ((!playing && !pressLoop) || (reducedMotion && !clock)) {
+    frameId = 0;
+    return;
+  }
+
+  const delta =
+    lastTimestamp === 0 ? 0 : Math.min(64, timestamp - lastTimestamp);
+  lastTimestamp = timestamp;
+  if (playing && !clock) {
+    scroll = (scroll + (scrollSpeed * delta) / 1000) % HIGHWAY_TRAVEL_SPAN;
+  }
+  if (pressLoop) {
+    pressClock = (pressClock + delta) % 1500;
+  }
+  draw(timestamp, true);
+  frameId = requestAnimationFrame(animate);
+}
+
+function startLoop(): void {
+  if (frameId !== 0) {
+    return;
+  }
+  lastTimestamp = 0;
+  frameId = requestAnimationFrame(animate);
+}
+
+function stopLoop(): void {
+  if (frameId !== 0) {
+    cancelAnimationFrame(frameId);
+  }
+  frameId = 0;
+  lastTimestamp = 0;
+}
+
+$effect(() => {
+  // Track every visual prop so the canvas repaints even when paused.
+  void mode;
+  void pitch;
+  void vanishingY;
+  void extrusion;
+  void scrollSpeed;
+  void interval;
+  void pillState;
+  void stringIndex;
+  void pillLabel;
+  void chordLabel;
+  void feedbackTone;
+  void showHitLine;
+  void showJumpArc;
+  void showTimingBadge;
+  void showInlays;
+  void scene;
+  void showFretWires;
+  void playing;
+  void reducedMotion;
+  void pressLoop;
+  void clock;
+
+  draw();
+  if ((playing || pressLoop) && (!reducedMotion || clock)) {
+    startLoop();
+  } else {
+    stopLoop();
+  }
+
+  return stopLoop;
+});
+
+onMount(() => {
+  const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+  reducedMotion = media.matches;
+
+  const handleMediaChange = (event: MediaQueryListEvent): void => {
+    reducedMotion = event.matches;
+  };
+
+  media.addEventListener("change", handleMediaChange);
+
+  const observer = new ResizeObserver(() => {
+    resize();
+    draw();
+  });
+  if (canvas) {
+    observer.observe(canvas);
+  }
+
+  resize();
+  draw();
+
+  return () => {
+    media.removeEventListener("change", handleMediaChange);
+    observer.disconnect();
+    stopLoop();
+  };
+});
+</script>
+
+<div class="highway-stage" class:with-labels={showStringNames} style:--gutter={`${SONG_GUTTER}px`}>
+  {#if showStringNames}
+    <div class="string-gutter" aria-hidden="true">
+      {#each laneLabels as label (label.name)}
+        <span class="string-letter" style={`top:${label.top}%`}>{label.name}</span>
+      {/each}
+    </div>
+  {/if}
+  <canvas
+    bind:this={canvas}
+    class="highway-canvas"
+    style={`height:${height}px`}
+    aria-label={ariaLabel}
+  ></canvas>
+</div>
+
+<style>
+  .highway-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .highway-stage.with-labels {
+    grid-template-columns: calc(var(--gutter) - 8px) minmax(0, 1fr);
+  }
+
+  .string-gutter {
+    position: relative;
+  }
+
+  .string-letter {
+    position: absolute;
+    left: 0;
+    transform: translateY(-50%);
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .highway-canvas {
+    display: block;
+    width: 100%;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    background: var(--bg-canvas);
+  }
+</style>

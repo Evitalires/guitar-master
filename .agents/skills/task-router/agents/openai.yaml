@@ -1,0 +1,3 @@
+interface:
+  display_name: "Guitar Master Task Router"
+  short_description: "Route project work by risk and available models"

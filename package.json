@@ -7,6 +7,10 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "verify": "bun .agents/verify.ts",
+    "route": "bun .agents/router.ts",
+    "harness:doctor": "bun .agents/doctor.ts",
+    "harness:usage": "bun .agents/usage.ts",
     "test": "bun test",
     "check": "bunx tsc --noEmit && bunx svelte-check && bunx biome check ."
   },

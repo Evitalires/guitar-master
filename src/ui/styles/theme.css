@@ -1,0 +1,121 @@
+/* Guitar Master — global design tokens.
+   Fonts: Space Grotesk (headlines), Geist (body), JetBrains Mono (labels/telemetry).
+   Keep the color values in sync with src/renderer/palette.ts (enforced by tests). */
+@import url("https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap");
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg-canvas: #0b0f17;
+  --bg-surface: #131824;
+  --bg-elevated: #1a2130;
+  --border-subtle: #232b3e;
+
+  /* Accents */
+  --color-primary: #f59e0b; /* Amber: active notes, primary CTAs, playhead */
+  --color-secondary: #10b981; /* Emerald: in-tune / accurate pitch hit */
+  --color-tertiary: #a855f7; /* Purple: SRS review / electives / harmonics */
+  --color-danger: #ef4444; /* Coral: missed note / sharp-flat warning */
+  --color-neutral: #374151; /* Slate: neutral scale degrees, ghosts and muted marks */
+
+  /* Text */
+  --text-primary: #f3f4f6;
+  --text-muted: #9ca3af;
+
+  /* Fretboard scale degrees (SPJ degree palette) */
+  --fret-degree-1: #e8542b; /* Do: red-orange */
+  --fret-degree-2: #f08a1e; /* Re: orange */
+  --fret-degree-3: #f5e33b; /* Mi: yellow */
+  --fret-degree-4: #4e9b36; /* Fa: green */
+  --fret-degree-5: #16b4e8; /* So: cyan */
+  --fret-degree-6: #1c73b5; /* La: blue */
+  --fret-degree-7: #b08bc4; /* Ti: purple */
+  --fret-layer-triad: var(--color-primary);
+  --fret-layer-pentatonic: var(--color-secondary);
+  --fret-layer-scale: var(--color-tertiary);
+
+  /* Fretboard progression roles */
+  --fret-progression-tonic: #ef4444; /* Red: tonic chord tones */
+  --fret-progression-secondary: #f97316; /* Orange: other progression chord tones */
+  --fret-progression-context: #22c55e; /* Green: parent-scale context */
+
+  /* Fretboard single-pitch tracking */
+  --fret-tracked: #38bdf8; /* Blue accent: every octave of one pitch */
+
+  /* 3D highway: fretboard plane */
+  --highway-surface: #0f1622;
+  --highway-edge: #2a3548;
+  --highway-string-wound: #7b8699;
+  --highway-string-plain: #e2e8f0;
+  --highway-fret-wire: #39465e;
+  --highway-fret-marker: #56637a;
+
+  /* 3D highway: chord slab */
+  --highway-chord-fill: #f59e0b;
+  --highway-chord-chevron: #fbbf24;
+  --highway-chord-bevel: #92400e;
+  --highway-chord-text: #f9fafb;
+
+  /* 3D highway: note pills synchronized with the 1–7 degree palette */
+  --highway-note-root-top: #e8542b; /* degree 1 */
+  --highway-note-root-extrusion: #9c3414;
+  --highway-note-root-text: #1a0a03;
+  --highway-note-third-top: #f5e33b; /* degree 3 */
+  --highway-note-third-extrusion: #a39416;
+  --highway-note-third-text: #191703;
+  --highway-note-fifth-top: #16b4e8; /* degree 5 */
+  --highway-note-fifth-extrusion: #0b6f92;
+  --highway-note-fifth-text: #04151c;
+  --highway-note-seventh-top: #b08bc4; /* degree 7 */
+  --highway-note-seventh-extrusion: #6f4d82;
+  --highway-note-seventh-text: #150a1c;
+  --highway-note-blue-top: #38bdf8;
+  --highway-note-blue-extrusion: #0284c7;
+
+  /* Type families */
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Geist", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular,
+    monospace;
+}
+
+html {
+  background: var(--bg-canvas);
+  font-family: var(--font-body);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-display);
+}
+
+code,
+kbd,
+samp,
+pre,
+time,
+output,
+.font-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}

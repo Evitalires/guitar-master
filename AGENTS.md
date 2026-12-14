@@ -1,70 +1,22 @@
-# AGENTS.md — Guitar Practice Lab
+# Guitar Practice Lab
 
-Web app de audio en tiempo real (Web Audio API), TypeScript estricto y renderizado a 60fps.
+## Gobierno
+Rige AGENTS.md, luego docs/decisions.md. Ante contradicciones entre documentos o con ideas centrales, detente y pide feedback antes de programar. Lee docs/permissions.md antes de comandos o ediciones sensibles. Respeta niveles y bloqueos. docs/test.md siempre de solo lectura en ejecución.
 
-## Regla de Jerarquía y Gobernanza
+El agente principal aplica .agents/skills/task-router/SKILL.md al iniciar tareas del proyecto. Antes de investigar, ejecuta el selector de la skill, anuncia modelo, modo y razón, y delega según disponibilidad y permisos. Los ejecutores no delegan.
 
-1. **Prioridad absoluta:** Sigue siempre las reglas de este archivo (`AGENTS.md`).
-2. **Segunda prioridad:** Consulta `docs/decisions.md` para decisiones técnicas y de producto.
-3. **Detención obligatoria:** Si detectas una contradicción con las ideas centrales o entre documentos, **detente y pide feedback al usuario** antes de escribir código o modificar arquitectura.
-4. **Restricciones de ejecución:** Respeta estrictamente los niveles y bloqueos definidos en `docs/permissions.md` (incluyendo el bloqueo de edición de `docs/test.md`).
-5. **Web Best Practices:** Consulta la skill/plugin **Modern Web Guidance** (`modern-web-guidance-plugin`) cuando implementes APIs web modernas, CSS, rendimiento o accesibilidad.
+## Invariantes
+- TypeScript strict + noUncheckedIndexedAccess, Svelte 5 runes. Sin any injustificado, export let ni $:.
+- Canvas 2D a 60 fps y AudioWorklet + Worker nunca disparan reactividad Svelte por frame.
+- Activa ui-design-system antes de tocar src/ui o src/renderer y highway-renderer para Canvas. Solo var(--token) de theme.css y PALETTE de palette.ts respectivamente. Sin hex fuera de esos archivos. Primitivas y aprobación visual en styleguide antes de integrar.
+- Consulta Modern Web Guidance (modern-web-guidance-plugin) para APIs web modernas, CSS, rendimiento o accesibilidad.
 
-## Stack Validado
+## Contexto en docs/
+Desde la raíz, `bun .agents/context.ts adr|lesson|ui|progress [texto]` lista encabezados o recupera secciones. Busca primero símbolos. Lee secciones pertinentes y amplía si hay dependencias o incertidumbre.
+- current.md para continuidad y phase-1.md para avances de Tiempo. decisions.md para decisiones técnicas y de producto antes de cambiar arquitectura, stack o algoritmos. sdd.md para contratos y examples.md para ejemplos.
+- Antes de cambiar reproductor o pedagogía consulta phase-0/README.md. Distingue auditoría de propuestas. Antes de implementar fases identifica la salida en phase-0/roadmap.md. Para lecciones usa examples/AUG_MUSIC_THEORY/lecciones/INDEX.md.
+- Reproductor: verifica identidad musical y continuidad temporal entre vistas con Mock Loop (phase-0/player-lab.md). Documenta simulación, medición y aprobación visual pendiente.
+- Conserva ayudas opcionales, práctica sin revisión obligatoria y distinción entre desempeño asistido y recuerdo independiente.
 
-- **Runtime / Tests / Paquetes:** Bun (`bun install`, `bun test`)
-- **Bundler / Dev Server:** Vite (`runes: true` en Svelte 5)
-- **Frontend UI:** Svelte 5 (Runes) + TypeScript estricto (`strict: true`, `noUncheckedIndexedAccess: true`)
-- **Linter / Formatter:** Biome
-- **Audio & DSP:** `AudioWorklet` + Web Worker en TypeScript puro (`SharedArrayBuffer` / Ring Buffer)
-- **Renderizado Timeline:** Híbrido — Canvas 2D (60fps) + SVG/DOM estático
-- **Persistencia:** Local-first con `IndexedDB` (`idb`)
-- **CI/CD:** GitHub Actions + Cloudflare Pages (headers COOP/COEP para `SharedArrayBuffer`)
-
-## Estructura Base del Proyecto
-
-```text
-.
-├── AGENTS.md                 # Reglas raíz y enrutamiento (máx. 100 líneas)
-├── docs/                     # Documentación técnica y gobernanza
-│   ├── decisions.md          # Decisiones de arquitectura y producto (ADR)
-│   ├── permissions.md        # Niveles de permisos y archivos bloqueados
-│   └── test.md               # Especificación de pruebas (bloqueado en ejecución)
-├── public/
-│   └── _headers              # Headers COOP/COEP para Cloudflare Pages
-├── src/
-│   ├── audio/                # AudioContext, AudioWorkletProcessor y captura mic
-│   ├── workers/              # Web Workers de DSP (pitch monofónico/polifónico)
-│   ├── engine/               # Motor musical, teoría y repetición espaciada (TS puro)
-│   ├── renderer/             # Loop 60fps en Canvas 2D (desacoplado de Svelte)
-│   ├── storage/              # Esquema, migraciones y repositorios IndexedDB
-│   └── ui/                   # Componentes Svelte 5 (Runes) y SVG estáticos
-└── tests/                    # Tests unitarios rápidos con `bun test`
-```
-
-## Comandos Rápidos
-
-| Acción | Comando | Propósito |
-| :--- | :--- | :--- |
-| **Setup** | `bun install` | Instalar dependencias |
-| **Dev** | `bun --bun run dev` | Servidor de desarrollo Vite |
-| **Test** | `bun test` | Tests unitarios (motor musical, DSP y SRS) |
-| **Check** | `bunx tsc --noEmit && bunx svelte-check && bunx biome check .` | Tipos estrictos, Svelte 5 y lint/formato |
-| **Build** | `bun run build` | Build de producción en `dist/` |
-
-## Enrutamiento hacia `docs/`
-
-| Documento | Cuándo consultarlo | Estado |
-| :--- | :--- | :--- |
-| [docs/decisions.md](docs/decisions.md) | Antes de proponer cambios de arquitectura, stack o algoritmos | Activo |
-| [docs/examples.md](docs/examples.md) | Estándar "Golden Output" de código y respuestas | Activo |
-| [docs/sdd.md](docs/sdd.md) | Especificación funcional y de producto (SDD v1.2 alineado) | Activo |
-| [docs/AUG_theory_musical.pdf](docs/AUG_theory_musical.pdf) | Referencia de teoría musical para atomizar lecciones | Activo |
-| [docs/permissions.md](docs/permissions.md) | Antes de ejecutar comandos o editar archivos sensibles | Activo |
-| [docs/test.md](docs/test.md) | Para consultar criterios de prueba y validación | **Solo lectura en ejecución** |
-| [docs/lessons.md](docs/lessons.md) | Tras cualquier fallo o aprendizaje técnico (plantilla 3 puntos) | Activo |
-| [docs/progress.md](docs/progress.md) | Al completar tareas, cambiar de fase o detectar bloqueos | Activo |
-
-## Nice to Have (Futuro)
-
-- **Pitch polifónico avanzado (WASM):** Migrar el interior del Web Worker de DSP a Rust/WASM para soportar algoritmos pesados como **NMF** (*Non-negative Matrix Factorization*) o **redes neuronales ligeras**, manteniendo intacto el contrato de entrada/salida con el `AudioWorklet` y la UI.
+## Cierre
+Aplica verify-and-close y docs/test.md. Tras la última edición ejecuta bun run check y bun test, también bun run build al cerrar fase o tocar audio, workers o renderer. Tras dos fallos del mismo problema detente y aplica el cortafuegos, incluso si cambió el modelo. Consulta lessons.md ante fallos o aprendizajes (tres puntos). Actualiza progress.md al completar, cambiar de fase o bloquearte y current.md si cambia el estado.

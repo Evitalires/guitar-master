@@ -1,5 +1,6 @@
 import { degreeColor, fretPositionColor } from "../engine/theory";
 import type { ColorMode, EventHitStatus, TimelineEvent } from "../engine/types";
+import { PALETTE } from "./palette";
 
 export interface PassHistoryEntry {
   readonly events: readonly TimelineEvent[];
@@ -79,8 +80,8 @@ export function renderTimelineRoll(
   state: TimelineRollState,
 ): void {
   const isDark = state.theme === "dark";
-  const panelBg = isDark ? "#1a1d26" : "#ffffff";
-  const strokeInk = isDark ? "#ffffff" : "#1b1e27";
+  const panelBg = isDark ? PALETTE.bgSurface : "#ffffff";
+  const strokeInk = isDark ? PALETTE.textPrimary : "#1b1e27";
 
   ctx.clearRect(0, 0, width, height);
   ctx.fillStyle = panelBg;
@@ -124,9 +125,9 @@ export function renderTimelineRoll(
     const status = res ? (res[idx] ?? 0) : 0;
     const color =
       status === 1
-        ? "#46a758"
+        ? PALETTE.colorSecondary
         : status === 2
-          ? "#e5484d"
+          ? PALETTE.colorDanger
           : ev.kind === "chord"
             ? ev.colorHex
             : state.colorMode === "deg"

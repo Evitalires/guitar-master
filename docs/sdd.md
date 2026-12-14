@@ -1,5 +1,7 @@
 # Software Design Document: Guitar Practice Lab (MVP v1.2)
 
+> Para el nuevo ciclo, consultar la [consolidación de producto](phase-0/README.md) y la [auditoría de compatibilidad](phase-0/audit.md). Este documento conserva la especificación del MVP.
+
 > **Nota de alineación:** Este documento recoge el SDD v1.2 original adaptado a las decisiones técnicas validadas en [docs/decisions.md](decisions.md) (Svelte 5 + TS estricto, `AudioWorklet` + Web Worker, y alcance por fases).
 
 ---

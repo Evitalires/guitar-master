@@ -1,0 +1,55 @@
+I'll list what's in the outputs folder first, so the explanation matches what actually exists.
+
+Here is every file in the outputs folder, grouped by role. They fall into three groups: the current system, the built pages it produces, and older prototypes I haven't deleted.
+
+How the pieces fit
+notation-engine.js ──┐
+notation-bench-src.html ──┼─► build.py ─► notation-bench.html   (published)
+etude-src.html ──────┤                 etude.html            (published)
+guitar-learner-songs-src.html ┘          guitar-learner-songs.html (published)
+
+Each -src file is a page with a placeholder where the engine goes. build.py swaps the engine in, so the three pages always share the same notation code.
+
+Current system
+
+notation-engine.js is the notation drawing code, and it's the core of everything. It has three parts:
+
+parse turns a text string like C4+E4+G4:2:> into notes with beats, pitches on the staff, beam groups, stem directions, ties, slurs, and grace notes.
+drawRow draws one labeled test row: the clef, key signature, barlines, repeats, dynamics, hairpins, volta endings, and D.S. text.
+drawNotes draws the notes themselves: heads, stems, flags, beams, triplet brackets, accidentals, ledger lines, ties, fermatas, and tremolo. It can also draw one note in the accent color (the highlight).
+
+build.py is a 35-line script. It builds the three pages from the engine and the source files. Then it checks that each page's script has valid syntax and that every element the script looks up exists in the page.
+
+notation-bench-src.html is the source for the test bench. It holds the 36 test rows, the support table at the bottom, and the code that draws all rows on one canvas.
+
+etude-src.html is the same page shell with different content: the twelve-system study piece and its "what this piece covers" table. It also shows a red error line if drawing fails.
+
+guitar-learner-songs-src.html is the song player, the largest file. It contains:
+
+the six songs (five from memory, plus the study piece)
+the code that converts songs into engine format and assigns each note a string and fret
+the scrolling view with the pinned clef and clipping at the edge
+the fixed playhead, the sustain tails, and the highlight
+the Play, Restart, Tempo, and Loop controls, including the cap that stops a long stall from skipping the song
+the layer toggles and the text transcript
+Built pages (what you open)
+
+These are generated. Don't edit them by hand, because the next build overwrites them.
+
+guitar-learner-songs.html is the song player:
+notation-bench.html is the test bench: 
+etude.html is the study piece on its own: 
+Older prototypes
+
+These aren't part of the pipeline. Each one was an earlier step, and the engine replaced them.
+
+rhythm-notation.html was the first port of your Svelte component into a plain page: one staff with strums, counts, chords, and layer toggles.
+ode-to-joy.html put Ode to Joy on that rhythm notation page.
+guitar-learner.html was the first guitar learner, with a scrolling fret-bubble view and a tab view.
+guitar-learner-score.html was the second version: the Score view with Ode to Joy, before the song picker and the engine.
+
+The artifacts folder is empty and created by the system.
+
+Not saved
+
+My rendering and motion test scripts live in a temporary folder, and they'd be lost when the session resets. They're what let me look at the pages, so they should be saved as proper tests.

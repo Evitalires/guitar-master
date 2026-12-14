@@ -24,6 +24,24 @@ export type ChordQualityId = "M" | "m" | "7" | "m7" | "maj7" | "5";
 
 export type EventHitStatus = 0 | 1 | 2; // 0: pending, 1: hit, 2: miss
 
+/** Left-hand finger: 1 = index, 2 = middle, 3 = ring, 4 = little. */
+export type FretFinger = 1 | 2 | 3 | 4;
+
+/** Right-hand picking direction. */
+export type PickDirection = "down" | "up";
+
+/** Fretting-hand articulation rendered as a badge on the timeline. */
+export type Articulation =
+  | "slide"
+  | "hammer"
+  | "pull"
+  | "bend"
+  | "vibrato"
+  | "tap"
+  | "harmonic"
+  | "palm-mute"
+  | "trill";
+
 export interface NoteEvent {
   readonly kind: "note";
   readonly beat: number;
@@ -35,6 +53,10 @@ export interface NoteEvent {
   readonly intervalLabel: string;
   readonly noteName: string;
   readonly solfege: string;
+  /** Optional left-hand fingering and picking metadata (SDD v1.2). */
+  readonly finger?: FretFinger;
+  readonly pickDirection?: PickDirection;
+  readonly articulation?: Articulation;
 }
 
 export interface ChordEvent {

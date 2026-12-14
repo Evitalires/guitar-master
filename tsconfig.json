@@ -16,6 +16,7 @@
     "src/**/*.ts",
     "src/**/*.svelte",
     "tests/**/*.ts",
+    ".agents/**/*.ts",
     "vite.config.ts"
   ]
 }

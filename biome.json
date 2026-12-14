@@ -15,7 +15,7 @@
     "indentWidth": 2
   },
   "files": {
-    "ignore": ["dist", "node_modules", ".svelte-kit"]
+    "ignore": ["dist", "node_modules", ".svelte-kit", "docs/examples"]
   },
   "overrides": [
     {

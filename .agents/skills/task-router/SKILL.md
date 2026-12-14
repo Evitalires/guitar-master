@@ -1,0 +1,12 @@
+---
+name: task-router
+description: Route Guitar Master project work before investigation. Parent only. Skip casual replies, follow-ups and delegated execution.
+---
+
+1. Respect overrides, permissions and host limits. Workers never delegate. Stop on conflicts or two failed fixes of one problem across agents. Keep questions and single commands local.
+2. Before project investigation classify by highest risk: architecture (timing, DSP, contracts, migrations, governance, cross-module regressions), visual (UI, CSS, layout, synthesis), mechanical (fixtures, repetitive tests), implementation (existing contracts). Use --small only for trivial bounded edits. Flag permissions, data loss or irreversible risk --critical.
+3. In T3 check orchestrator_capabilities once before dispatch, refresh after errors or named provider changes. Match exact eligible IDs (bun run route --catalog), options and provider permissions. Search omitted models when necessary. A listing does not guarantee quota. Run from root, replacing placeholders:
+   `bun .agents/router.ts CATEGORY --parent MODEL --available 'CSV' --session THREAD`
+   CSV contains eligible model aliases or IDs, or none. Pass --openai, --pin MODEL or --local for user restrictions. Add --record when writes permitted. For confirmed quota/outage repeat with --failed MODEL after settling and checking partial edits. If the user or provider gives a reset time, add --reset-at YYYY-MM-DDTHH:mm:ssZ (UTC, shared across workspace threads). Otherwise the model cools down for one hour in this thread. Read-only tasks omit --record and remove known failures from CSV. Never retry denials, switch a pinned model or exceed host fallback permissions. Outages aren't failed fixes.
+4. Before working give one sentence naming model, local or planned delegation, scope and reason including skips. Stop on blocked/stop. For delegate use the host tool with selected provider and model. Confirm actual execution only from tool evidence. No silent substitution. Send only objective, acceptance, paths, permissions, attempts, AGENTS.md and execution-only status. No secrets. Prefer low effort for mechanical, medium for implementation, high for architecture where supported.
+5. Parent applies review result. For independent review use a separate read-only reviewer after high-risk changes when permitted. For critical changes also enforce applicable human approvals. If unavailable disclose missing review. Check evidence and report once. See [guide](../../../docs/model-routing.md) for preferences and measurement.
