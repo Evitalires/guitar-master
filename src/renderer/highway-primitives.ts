@@ -25,12 +25,14 @@ import {
   type ScreenPoint,
   chordLabelBox,
   fretWireTravel,
+  previewLaps,
   projectFretboardRow,
   projectParabolicArc,
   projectTravelPoint,
   projectTravelRange,
   projectWorldPoint,
   resolveHighwayProjection,
+  songPillX,
   sortFarToNear,
   stringDepth,
 } from "./highway-projection";
@@ -78,6 +80,7 @@ export interface ChordSlabOptions {
 }
 
 export interface NotePillOptions {
+  readonly screenX?: number;
   readonly projection: HighwayProjectionConfig;
   readonly label: string;
   readonly interval: NotePillInterval;
@@ -766,7 +769,8 @@ export function drawNotePill(
       : options.layer
         ? LAYER_TONES[options.layer]
         : PILL_TONES[options.interval];
-  const topX = point.x - width / 2;
+  const centerX = options.screenX ?? point.x;
+  const topX = centerX - width / 2;
   // The extruded capsule is centered on the string lane; its base stays put
   // while the top face sinks as the press grows.
   const raisedTopY = point.y - extrusion / 2 - height / 2;
@@ -784,7 +788,7 @@ export function drawNotePill(
   ctx.fillStyle = PALETTE.bgCanvas;
   ctx.beginPath();
   ctx.ellipse(
-    point.x,
+    centerX,
     baseY + height * 0.12,
     width * 0.46,
     Math.max(2, height * 0.18),
@@ -830,7 +834,7 @@ export function drawNotePill(
   ctx.font = `700 ${fontSize}px "Space Grotesk", system-ui, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(options.label, point.x, topY + height / 2 + 1);
+  ctx.fillText(options.label, centerX, topY + height / 2 + 1);
 
   ctx.restore();
 }
@@ -1085,28 +1089,39 @@ export function drawHighwayScene(
     }
   }
 
-  for (const note of sortFarToNear(scene.notes)) {
-    const press = options.songLoopBeats ? 0 : hitLinePress(note.x);
-    const isHit = press > 0;
-    drawNotePill(ctx, {
-      projection,
-      label: note.label,
-      interval: note.interval,
-      layer: note.layer,
-      state: isHit ? "hit" : "default",
-      travel: note.x,
-      z: note.z,
-      scroll: 0,
-      extrusion: options.extrusion ?? 7,
-      // Wider pills keep `fret·note` labels legible at the near plane.
-      width: options.songLoopBeats
-        ? note.label.length > 1
-          ? 40
-          : 34
-        : Math.max(62, 34 + note.label.length * 11),
-      height: options.songLoopBeats ? 24 : undefined,
-      press: isHit ? press : undefined,
-    });
+  const length = options.songLoopBeats;
+  const notes = length && options.scene ? options.scene.notes : scene.notes;
+  const laps = length ? previewLaps(length) : [0];
+  for (const note of sortFarToNear(notes)) {
+    for (const lap of laps) {
+      const screenX = length
+        ? songPillX(note.x, scroll, length, lap)
+        : undefined;
+      if (screenX !== undefined && (screenX < -32 || screenX > width + 32))
+        continue;
+      const press = options.songLoopBeats ? 0 : hitLinePress(note.x);
+      const isHit = press > 0;
+      drawNotePill(ctx, {
+        screenX,
+        projection,
+        label: note.label,
+        interval: note.interval,
+        layer: note.layer,
+        state: isHit ? "hit" : "default",
+        travel: note.x,
+        z: note.z,
+        scroll: 0,
+        extrusion: options.extrusion ?? 7,
+        // Wider pills keep `fret·note` labels legible at the near plane.
+        width: options.songLoopBeats
+          ? note.label.length > 1
+            ? 40
+            : 34
+          : Math.max(62, 34 + note.label.length * 11),
+        height: options.songLoopBeats ? 24 : undefined,
+        press: isHit ? press : undefined,
+      });
+    }
   }
 
   if (options.showTimingBadge ?? true) {

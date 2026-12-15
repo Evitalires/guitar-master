@@ -219,6 +219,7 @@ export function displayBeat(
   beat: number,
   reduced: boolean,
 ): number {
+  if (beat < 0) return reduced ? Math.floor(beat) : beat;
   return reduced ? (latestAttack(events, beat)?.beat ?? 0) : beat;
 }
 

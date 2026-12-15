@@ -3,6 +3,7 @@ import { STRING_LABELS } from "../../engine/technique";
 import {
   SONG_BEAT_WIDTH,
   SONG_START_X,
+  previewLaps,
 } from "../../renderer/highway-projection";
 import { displayBeat } from "../../renderer/highway-songs";
 import type { PlaybackClock } from "../../renderer/playback-clock";
@@ -10,6 +11,7 @@ import type {
   RhythmChart,
   RhythmChartEvent,
 } from "../../renderer/rhythm-chart";
+import { markProjection } from "./projection-marker";
 import { chartBarlineX, lyricRows, secondaryBeams } from "./staff";
 
 interface Props {
@@ -29,6 +31,7 @@ interface Props {
   clock?: PlaybackClock;
   /** Overrides the tempo label when the shared clock runs at another BPM. */
   tempo?: number;
+  tempoUnit?: number;
 }
 
 let {
@@ -37,6 +40,7 @@ let {
   playing = true,
   clock,
   tempo,
+  tempoUnit = 1,
   compact = false,
   showFingeringControl = false,
   visible = $bindable({
@@ -140,7 +144,7 @@ interface CountToken {
 
 const MEASURE_WIDTH = 200;
 const STAFF_START_X = 48;
-const STAFF_TOP = 152;
+const STAFF_TOP = 134;
 const STAFF_GAP = 6;
 const STAFF_BOTTOM = STAFF_TOP + 4 * STAFF_GAP;
 const SLASH_Y = STAFF_TOP + 2 * STAFF_GAP;
@@ -152,31 +156,31 @@ const CHART_BOTTOM_STEP = 30;
 const CHART_MIDDLE_STEP = 34;
 const CHART_TOP_STEP = 38;
 const BEAM_Y = STEM_TOP;
-const ACCENT_Y = 134;
+const ACCENT_Y = 116;
 const TRIPLET_Y = STEM_TOP - 12;
 const NAV_Y = 12;
-const ENDING_Y = 30;
-const CHORD_NAME_Y = 52;
-const CHORD_ROMAN_Y = 64;
-const MICRO_TOP = 68;
-const FINGER_Y = 190;
-const COUNT_Y = 206;
-const DYNAMIC_Y = 222;
-const STRUM_Y = 246;
-const LYRIC_Y = 264;
+const ENDING_Y = 28;
+const CHORD_NAME_Y = 46;
+const CHORD_ROMAN_Y = 58;
+const MICRO_TOP = 62;
+const FINGER_Y = 170;
+const COUNT_Y = 184;
+const DYNAMIC_Y = 198;
+const STRUM_Y = 216;
+const LYRIC_Y = 232;
 const SIX_EIGHT_INDEX = 4;
 const SIX_EIGHT_WIDTH = 150;
 const SIX_EIGHT_GAP = 34;
 const SIX_EIGHT_START = STAFF_START_X + 4 * MEASURE_WIDTH + SIX_EIGHT_GAP;
 const MEASURE_FOUR_END = STAFF_START_X + 4 * MEASURE_WIDTH;
 const VIEW_WIDTH = SIX_EIGHT_START + SIX_EIGHT_WIDTH + 16;
-const VIEW_HEIGHT = 280;
+const VIEW_HEIGHT = 248;
 
 /** Scrolling chart geometry: one beat of the song owns this many pixels. */
 const CHART_BEAT_WIDTH = SONG_BEAT_WIDTH;
 const CHART_START_X = SONG_START_X;
 // Keep horizontal time independent of the annotation rows.
-const chartTop = $derived(clock ? 108 : 32);
+const chartTop = $derived(clock ? 102 : 28);
 const beatWidth = $derived(clock ? CHART_BEAT_WIDTH : 144);
 const lyrics = $derived(lyricRows(chart?.events ?? [], beatWidth));
 const extraLyricHeight = $derived(
@@ -185,10 +189,10 @@ const extraLyricHeight = $derived(
 const chartHeight = $derived(
   (clock
     ? visible.lyrics
-      ? 134
+      ? 128
       : visible.strums
-        ? 122
-        : 108
+        ? 116
+        : 102
     : VIEW_HEIGHT - chartTop) + extraLyricHeight,
 );
 const renderedHeight = $derived(
@@ -775,11 +779,13 @@ $effect(() => {
   }
 
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  let previous = -1;
+  let previous = Number.NaN;
   const apply = (now: number): void => {
+    const position = activeClock.loopAt(now);
+    markProjection(element, activeChart.events, position);
     const beat = displayBeat(
       activeChart.events,
-      activeClock.beatAt(now),
+      position.absoluteBeat < 0 ? position.absoluteBeat : position.beat,
       motion.matches,
     );
     if (beat === previous) return;
@@ -857,7 +863,7 @@ $effect(() => {
             <span class="rehearsal">[A] Verse 1</span>
           {/if}
           <span class="tempo"
-            ><span class="note-glyph">♩</span> = {tempo ?? (chart ? chart.bpm : 92)} BPM</span
+            ><span class="note-glyph">{tempoUnit === 1.5 ? "♩." : "♩"}</span> = {tempo ?? (chart ? chart.bpm : 92)} BPM</span
           >
         </div>
         <div class="rv-meta">
@@ -1065,9 +1071,9 @@ $effect(() => {
         {#each [0, 1, 2, 3, 4] as staffLine (staffLine)}
           <line
             class="staff-line"
-            x1="8"
+            x1={clock ? -chart.beatsPerBar * beatWidth : 8}
             y1={STAFF_TOP + staffLine * STAFF_GAP}
-            x2={clock ? chartWidth * 2 : chartWidth - 8}
+            x2={clock ? chartWidth + 840 : chartWidth - 8}
             y2={STAFF_TOP + staffLine * STAFF_GAP}
           />
         {/each}
@@ -1092,7 +1098,7 @@ $effect(() => {
         </text>
 
         {/if}
-        {#each clock ? [0, 1] : [0] as lapOffset (lapOffset)}
+        {#each clock ? previewLaps(chart.loopBeats) : [0] as lapOffset (lapOffset)}
         <g data-lap-offset={lapOffset} transform={`translate(${lapOffset * chart.loopBeats * beatWidth}, 0)`}>
         {#if clock}
           <line class="loop-boundary" x1={CHART_START_X - 13} x2={CHART_START_X - 13} y1="145" y2="184"/>

@@ -1,19 +1,39 @@
 <script lang="ts">
 import type { DrumGroove } from "./types";
 
+type AccompanimentLevel = "silent" | "click" | "drums" | "backing";
+
 interface Props {
   grooves: readonly DrumGroove[];
   selectedId: string;
+  accompaniment?: AccompanimentLevel;
+  gapTraining?: boolean;
   ariaLabel?: string;
   onSelect?: (id: string) => void;
+  onAccompanimentChange?: (level: AccompanimentLevel) => void;
+  onGapToggle?: (enabled: boolean) => void;
 }
 
 let {
   grooves,
   selectedId,
+  accompaniment = "drums",
+  gapTraining = false,
   ariaLabel = "Drum groove selector (preview only)",
   onSelect,
+  onAccompanimentChange,
+  onGapToggle,
 }: Props = $props();
+
+const ACCOMPANIMENT_LEVELS: readonly {
+  readonly id: AccompanimentLevel;
+  readonly label: string;
+}[] = [
+  { id: "silent", label: "Silent" },
+  { id: "click", label: "Click" },
+  { id: "drums", label: "Drums" },
+  { id: "backing", label: "Backing" },
+];
 
 const selected = $derived(
   grooves.find((groove) => groove.id === selectedId) ?? grooves[0],
@@ -24,6 +44,28 @@ const selected = $derived(
   <div class="head">
     <span class="kicker">Mock · Phase 2</span>
     <span class="mock-note">Groove audio arrives in Phase 2.</span>
+    <div class="acc-pills" role="group" aria-label="Accompaniment level">
+      {#each ACCOMPANIMENT_LEVELS as level (level.id)}
+        <button
+          type="button"
+          class="acc-pill"
+          class:active={accompaniment === level.id}
+          aria-pressed={accompaniment === level.id}
+          onclick={() => onAccompanimentChange?.(level.id)}
+        >
+          {level.label}
+        </button>
+      {/each}
+      <button
+        type="button"
+        class="acc-pill"
+        class:active={gapTraining}
+        aria-pressed={gapTraining}
+        onclick={() => onGapToggle?.(!gapTraining)}
+      >
+        Gap training
+      </button>
+    </div>
   </div>
 
   <div class="grooves">
@@ -53,7 +95,7 @@ const selected = $derived(
       {/each}
     </div>
     <p class="readout">
-      {selected.name} · {selected.bpm} BPM · {selected.feel}
+      {selected.name} · {selected.bpm} BPM · {selected.feel} · {accompaniment}{gapTraining ? " · Bar 3 silent (Gap)" : ""}
     </p>
   {/if}
 </div>
@@ -86,6 +128,28 @@ const selected = $derived(
 
   .kicker {
     color: var(--text-muted);
+  }
+
+  .acc-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .acc-pill {
+    padding: 3px 9px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-full);
+    background: var(--bg-surface);
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-caption);
+    cursor: pointer;
+  }
+
+  .acc-pill.active {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
   }
 
   .mock-note {

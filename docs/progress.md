@@ -11,11 +11,18 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 Archivo documental del 14 de diciembre de 2026 · [Conversación de diseño y Fase 0](archive/design-conversation/README.md). Se preservaron 33 mensajes, ocho citas y la imagen de referencia sin cambiar la fase activa.
 
+- **2026-12-14 · Fase 4 · Player Lab**
+  - Guía con cuenta previa, clic, batería sintética, huecos, bucles A/B y respuestas simuladas. El transporte comparte evento, recorrido y vuelta entre pentagrama, TAB y mástil.
+  - Tiempo inyectado para 406 selecciones A/B y 120 ataques. [Mediciones y guion manual](phase-4.md).
+  - Corregidos el inicio con audio suspendido, la reanudación fuera de fase y la recuperación durante la cuenta previa. Verificación global con `bun run check`, 241 pruebas y `bun run build`.
+  - Pendientes la comprobación acústica, la revisión física, el rendimiento sostenido y la aprobación visual.
+
 - **2026-12-14 · Fase 3 · Escritura y técnica**
   - El usuario autorizó avanzar después de revisar las mejoras de Mock Loop.
   - Normalización de cuerdas, grafías y digitación. Proyección exacta de grupos, silencios, tresillos y ligaduras. Dos muestras SVG monofónicas en la guía. [Evidencia](phase-3.md).
   - Revisión independiente aplicada a la validación de cuerda, la grafía de ligaduras, los becuadros y la separación de barras. Verificación con `bun run check`, 231 pruebas y `bun run build`.
   - Pendientes la aprobación visual de los glifos, la prueba física en paisaje y la medición sostenida de Mock Loop.
+  - El usuario autorizó el avance a Player Lab. Punto de partida en el commit `385680b`.
 
 - **2026-12-14 · Fase 2 · Fundamentos de Mock Loop**
   - La guía sincroniza los ataques por evento y vuelta, actualiza sus grados y conserva las ayudas al cambiar de vista. Staff añade Fingering para mostrar la cuerda y el traste escritos.
@@ -36,9 +43,4 @@ Archivo documental del 14 de diciembre de 2026 · [Conversación de diseño y Fa
   - Siete casos de TDD. Verificación enfocada con 55 pruebas y 2411 aserciones. Revisión independiente sin hallazgos.
   - Sigue el tresillo de corcheas. La medición y aprobación visual de Mock Loop siguen pendientes.
 
-- **2026-12-14 · Fase 1 · Unidad de tempo explícita**
-  - El reloj admite unidades de tempo positivas y finitas, conserva la negra por defecto y mantiene el BPM escrito al cambiar la velocidad.
-  - TDD con tiempo inyectado. El 6/8 a negra con puntillo 60 dura 2 s con pulsos a 0 y 1 s. Las cinco canciones pasan sus regresiones.
-  - Revisión independiente sin hallazgos. Check sin errores ni avisos, 193 pruebas en 26 archivos y build correcto.
-  - Sigue la cuenta previa con anacrusa. La medición y aprobación visual de Mock Loop siguen pendientes.
 

@@ -4,6 +4,8 @@ interface Props {
   loopEndBeat: number;
   totalBeats: number;
   tempoRamp?: { readonly from: number; readonly to: number };
+  gapTraining?: { readonly playBars: number; readonly silentBars: number };
+  handsFree?: { readonly countInBeats: number; readonly restSeconds?: number };
   ariaLabel?: string;
 }
 
@@ -12,6 +14,8 @@ let {
   loopEndBeat,
   totalBeats,
   tempoRamp,
+  gapTraining,
+  handsFree,
   ariaLabel = "A B loop range",
 }: Props = $props();
 
@@ -40,6 +44,16 @@ const rampLabel = $derived(
           <path d="M2 10 9 6l5 2 8-6" />
         </svg>
         {rampLabel}
+      </span>
+    {/if}
+    {#if gapTraining}
+      <span class="loop-pill">
+        Gap: {gapTraining.playBars} play · {gapTraining.silentBars} silent
+      </span>
+    {/if}
+    {#if handsFree}
+      <span class="loop-pill">
+        Count-in {handsFree.countInBeats}b{handsFree.restSeconds ? ` · ${handsFree.restSeconds}s rest` : ""}
       </span>
     {/if}
   </div>
@@ -166,5 +180,15 @@ const rampLabel = $derived(
     font-size: 9px;
     letter-spacing: 0.06em;
     text-transform: uppercase;
+  }
+
+  .loop-pill {
+    padding: 2px 7px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-full);
+    background: var(--bg-surface);
+    color: var(--color-primary);
+    font-family: var(--font-mono);
+    font-size: var(--text-caption);
   }
 </style>

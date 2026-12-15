@@ -1,5 +1,11 @@
 # Styleguide y seguimiento anterior al nuevo ciclo
 
+- **2026-12-14 · Fase 1 · Unidad de tempo explícita**
+  - El reloj admite unidades de tempo positivas y finitas, conserva la negra por defecto y mantiene el BPM escrito al cambiar la velocidad.
+  - TDD con tiempo inyectado. El 6/8 a negra con puntillo 60 dura 2 s con pulsos a 0 y 1 s. Las cinco canciones pasan sus regresiones.
+  - Revisión independiente sin hallazgos. Check sin errores ni avisos, 193 pruebas en 26 archivos y build correcto.
+  - Sigue la cuenta previa con anacrusa. La medición y aprobación visual de Mock Loop siguen pendientes.
+
 - **2026-12-14 · Recuperación de cuota del selector**
   - Gemini y DeepSeek comparten plazos por modelo entre hilos cuando se conoce la hora UTC. Sin hora se conserva la exclusión de una hora en el hilo.
   - 13 pruebas de selección correctas, incluidos el instante de recuperación, escrituras desordenadas y restricciones explícitas. Revisión independiente completada.

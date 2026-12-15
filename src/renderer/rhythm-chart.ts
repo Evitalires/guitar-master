@@ -122,9 +122,6 @@ function barForBeat(beat: number, pickup: number, beatsPerBar: number): number {
 
 function beatInBar(beat: number, pickup: number, beatsPerBar: number): number {
   const bar = barForBeat(beat, pickup, beatsPerBar);
-  if (bar < 0) {
-    return beat;
-  }
   return beat - pickup - bar * beatsPerBar;
 }
 
@@ -394,6 +391,7 @@ export function songRhythmChart(
   const counts: RhythmChartCount[] = [];
   const seen = new Set<number>();
   const addCount = (beat: number, text: string) => {
+    if (beat >= song.loopBeats) return;
     const key = Math.round(beat * 1000);
     if (seen.has(key)) {
       return;
@@ -402,18 +400,11 @@ export function songRhythmChart(
     counts.push({ beat, text });
   };
 
-  if (pickup > 0) {
-    const pickupPulses = Math.max(1, Math.round(pickup / pulse));
-    const firstTail = pulsesPerBar - pickupPulses + 1;
-    for (let index = 0; index < pickupPulses; index += 1) {
-      addCount(index * pulse, String(firstTail + index));
-    }
-  }
-
-  for (let bar = 0; bar < song.bars; bar += 1) {
+  for (let bar = pickup > 0 ? -1 : 0; bar < song.bars; bar += 1) {
     const start = pickup + bar * beatsPerBar;
     for (let index = 0; index < pulsesPerBar; index += 1) {
-      addCount(start + index * pulse, String(index + 1));
+      const beat = start + index * pulse;
+      if (beat >= 0) addCount(beat, String(index + 1));
     }
   }
 
@@ -432,7 +423,7 @@ export function songRhythmChart(
       bar,
       name: song.chords[Math.min(bar, song.chords.length - 1)] ?? "C",
     }),
-  );
+  ).filter(({ bar }) => pickup + (bar + 0.5) * beatsPerBar < song.loopBeats);
 
   return {
     title: song.title,
@@ -447,6 +438,6 @@ export function songRhythmChart(
     events,
     chords,
     countIn,
-    counts,
+    counts: counts.sort((a, b) => a.beat - b.beat),
   };
 }

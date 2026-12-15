@@ -57,7 +57,7 @@ export interface MockHighwayChord {
 }
 
 export interface MockHighwayScene {
-  readonly attacks?: readonly { readonly beat: number }[];
+  readonly attacks?: readonly { readonly beat: number; readonly id: string }[];
   readonly notes: readonly MockHighwayNote[];
   readonly chords: readonly MockHighwayChord[];
 }

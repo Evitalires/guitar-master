@@ -11,7 +11,10 @@ interface Props {
   streakLabel?: string;
   navLabel?: string;
   pinned?: boolean;
+  compact?: boolean;
+  navModeLabel?: string;
   onNavigate?: (id: string) => void;
+  onToggleNavMode?: () => void;
   onTuner?: () => void;
   onProfile?: () => void;
 }
@@ -26,13 +29,16 @@ let {
   streakLabel,
   navLabel = "Primary navigation",
   pinned = true,
+  compact = false,
+  navModeLabel,
   onNavigate,
+  onToggleNavMode,
   onTuner,
   onProfile,
 }: Props = $props();
 </script>
 
-<header class="top-nav" class:pinned>
+<header class="top-nav" class:pinned class:compact>
   <a class="brand" href="#top" aria-label={brandName}>
     <span class="brand-mark" aria-hidden="true">
       <svg
@@ -66,6 +72,11 @@ let {
   </nav>
 
   <div class="nav-actions">
+    {#if navModeLabel && onToggleNavMode}
+      <button type="button" class="nav-mode-btn" onclick={onToggleNavMode}>
+        {navModeLabel}
+      </button>
+    {/if}
     <span class="streak" aria-label={streakLabel ?? streak}>
       <svg
         viewBox="0 0 24 24"
@@ -308,5 +319,31 @@ let {
       order: 3;
       flex-basis: 100%;
     }
+  }
+
+  .top-nav.compact {
+    min-height: 36px;
+    padding: 4px 12px;
+  }
+
+  .top-nav.compact .brand-name,
+  .top-nav.compact .streak {
+    display: none;
+  }
+
+  .nav-mode-btn {
+    padding: 4px 9px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-full);
+    background: var(--bg-surface);
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-caption);
+    cursor: pointer;
+  }
+
+  .nav-mode-btn:hover {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
   }
 </style>

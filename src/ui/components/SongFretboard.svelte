@@ -6,6 +6,7 @@ import {
 } from "../../renderer/highway-songs";
 import type { PlaybackClock } from "../../renderer/playback-clock";
 import { layerForDegree } from "./degree-colors";
+import { markProjection } from "./projection-marker";
 
 /**
  * Static full-neck fretboard in the visual language of
@@ -111,7 +112,11 @@ $effect(() => {
   }));
 
   const apply = (now: number): void => {
-    const { beat, lap, traversal } = activeClock.loopAt(now);
+    const position = activeClock.loopAt(now);
+    markProjection(root, activeSong.notes, position);
+    const { lap, traversal } = position;
+    const beat =
+      position.absoluteBeat < 0 ? position.absoluteBeat : position.beat;
     for (const entry of entries) {
       const { node, attacks, text } = entry;
       const event = latestAttack(attacks, beat);

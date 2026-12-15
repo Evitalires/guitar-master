@@ -78,6 +78,46 @@
   --font-body: "Geist", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular,
     monospace;
+
+  /* Typography scale (guitar-distance legibility >= 12px) */
+  --text-caption: 12px;
+  --text-label: 14px;
+  --text-body: 16px;
+  --text-emphasis: 18px;
+  --text-heading: 24px;
+  --text-display: 32px;
+  --text-performance: 48px;
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* Radii, elevation, motion & focus */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 9999px;
+  --shadow-surface: 0 2px 8px rgb(0 0 0 / 0.28);
+  --shadow-elevated: 0 8px 24px rgb(0 0 0 / 0.42);
+  --duration-fast: 120ms;
+  --duration-normal: 200ms;
+  --focus-ring: 0 0 0 2px var(--color-primary);
+
+  /* Semantic layer aliases (preserve Section 01 palette) */
+  --ui-accent: var(--color-primary);
+  --ui-surface: var(--bg-surface);
+  --feedback-hit: var(--color-secondary);
+  --feedback-miss: var(--color-danger);
+  --feedback-active: var(--color-primary);
+  --feedback-muted: var(--color-neutral);
 }
 
 html {

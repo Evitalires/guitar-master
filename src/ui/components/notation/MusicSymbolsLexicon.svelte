@@ -114,20 +114,17 @@ const DYNAMICS = [
 {/snippet}
 
 {#snippet slashGlyph(x: number, ghost = false)}
-  <line
+  <polygon
     class="slash-head"
     class:ghost
-    x1={x - 7}
-    y1="67"
-    x2={x + 7}
-    y2="53"
+    points={`${x - 7.5},66 ${x - 2.5},66 ${x + 7.5},54 ${x + 2.5},54`}
   />
   <line
     class="slash-stem"
     class:ghost
-    x1={x + 7}
-    y1="53"
-    x2={x + 7}
+    x1={x + 6.5}
+    y1="54"
+    x2={x + 6.5}
     y2="30"
   />
 {/snippet}
@@ -200,8 +197,8 @@ const DYNAMICS = [
 {#snippet tieGlyph()}
   {@render slashGlyph(55)}
   {@render slashGlyph(135)}
-  <line class="tie-barline" x1="95" y1="40" x2="95" y2="76" />
-  <path class="tie-curve" d="M 62 70 Q 95 81 128 70" />
+  <line class="tie-barline" x1="95" y1="36" x2="95" y2="70" />
+  <path class="tie-curve" d="M 62 72 Q 95 85 128 72" />
 {/snippet}
 
 {#snippet tabClefGlyph()}
@@ -324,8 +321,8 @@ const DYNAMICS = [
           {@render rhythmBackdrop()}
           <svg class="lex-glyph" viewBox="0 0 190 110" aria-hidden="true">
             {@render slashGlyph(95, true)}
-            <text class="ghost-paren" x="71" y="67" text-anchor="middle">(</text>
-            <text class="ghost-paren" x="119" y="67" text-anchor="middle">)</text>
+            <path class="ghost-paren-arc" d="M 82 49 Q 76 60 82 71" />
+            <path class="ghost-paren-arc" d="M 108 49 Q 114 60 108 71" />
           </svg>
         </div>
         <span class="lex-caption">Ghost air · muted attack in ( )</span>
@@ -335,9 +332,9 @@ const DYNAMICS = [
         <div class="lex-stage">
           {@render rhythmBackdrop()}
           <svg class="lex-glyph" viewBox="0 0 190 110" aria-hidden="true">
-            <line class="chuck-stem" x1="101" y1="60" x2="101" y2="30" />
-            <line class="chuck-head" x1="90" y1="55" x2="100" y2="65" />
-            <line class="chuck-head" x1="100" y1="55" x2="90" y2="65" />
+            <line class="chuck-stem" x1="101" y1="54" x2="101" y2="30" />
+            <line class="chuck-head" x1="89" y1="54" x2="101" y2="66" />
+            <line class="chuck-head" x1="101" y1="54" x2="89" y2="66" />
           </svg>
         </div>
         <span class="lex-caption">Muted chuck · percussive mute X</span>
@@ -358,7 +355,7 @@ const DYNAMICS = [
           {@render rhythmBackdrop()}
           <svg class="lex-glyph" viewBox="0 0 190 110" aria-hidden="true">
             {@render slashGlyph(95)}
-            <text class="accent-glyph" x="95" y="22" text-anchor="middle">></text>
+            <path class="accent-glyph" d="M 88 17 L 102 21.5 L 88 26" />
           </svg>
         </div>
         <span class="lex-caption">Accent · attacked harder, clear of head</span>
@@ -369,7 +366,7 @@ const DYNAMICS = [
           {@render rhythmBackdrop()}
           <svg class="lex-glyph" viewBox="0 0 190 110" aria-hidden="true">
             {@render slashGlyph(95)}
-            <circle class="staccato-dot" cx="95" cy="76" r="2.6" />
+            <circle class="staccato-dot" cx="95" cy="75" r="2.6" />
           </svg>
         </div>
         <span class="lex-caption">Staccato · short and detached</span>
@@ -795,14 +792,11 @@ const DYNAMICS = [
   }
 
   .slash-head {
-    fill: none;
-    stroke: var(--lex-ink);
-    stroke-width: 6;
-    stroke-linecap: round;
+    fill: var(--lex-ink);
   }
 
   .slash-head.ghost {
-    stroke: var(--text-muted);
+    fill: var(--text-muted);
     opacity: 0.7;
   }
 
@@ -811,11 +805,12 @@ const DYNAMICS = [
     opacity: 0.7;
   }
 
-  .ghost-paren {
-    fill: var(--text-muted);
-    font-family: var(--font-mono);
-    font-size: 18px;
-    font-weight: 400;
+  .ghost-paren-arc {
+    fill: none;
+    stroke: var(--text-muted);
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    opacity: 0.85;
   }
 
   .chuck-head {
@@ -842,10 +837,11 @@ const DYNAMICS = [
   }
 
   .accent-glyph {
-    fill: var(--lex-accent);
-    font-family: var(--font-mono);
-    font-size: 18px;
-    font-weight: 700;
+    fill: none;
+    stroke: var(--lex-accent);
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   .clef-glyph {

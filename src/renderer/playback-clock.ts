@@ -52,7 +52,7 @@ export class PlaybackClock {
   private traversalStart: number;
   private loopBeats: number;
   private bpm: number;
-  private readonly tempoUnitQuarters: number;
+  private tempoUnitQuarters: number;
   private speed = 1;
   private playing: boolean;
   /** Beat reached at the moment the current play segment started. */
@@ -107,6 +107,10 @@ export class PlaybackClock {
 
   getBpm(): number {
     return this.bpm;
+  }
+
+  millisecondsPerQuarter(): number {
+    return 60_000 / (this.bpm * this.tempoUnitQuarters * this.speed);
   }
 
   private absoluteAt(nowMs: number): number {
@@ -262,12 +266,21 @@ export class PlaybackClock {
    * Updates tempo and loop length while keeping the current beat, so the
    * transport can change songs or BPM without teleporting the playhead.
    */
-  configure(loopBeats: number, bpm: number, nowMs: number): void {
+  configure(
+    loopBeats: number,
+    bpm: number,
+    nowMs: number,
+    unit = this.tempoUnitQuarters,
+  ): void {
+    if (!Number.isFinite(unit) || unit <= 0) {
+      throw new RangeError("Tempo unit must be finite and positive");
+    }
     const length = loopLength(loopBeats);
     const resized = length !== this.loopBeats;
     const beat = resized ? this.positionAt(nowMs) : this.absoluteAt(nowMs);
     this.loopBeats = length;
     this.bpm = Math.max(1, bpm);
+    this.tempoUnitQuarters = unit;
     if (resized) {
       this.beginTraversal(beat < 0 ? beat : this.wrap(beat), nowMs);
     } else {
@@ -275,8 +288,15 @@ export class PlaybackClock {
     }
   }
 
-  restart(nowMs: number): void {
-    this.seek(this.loopStart, nowMs);
+  restart(nowMs: number, countInBeats = 0): void {
+    if (
+      !Number.isFinite(countInBeats) ||
+      countInBeats < 0 ||
+      (countInBeats > 0 && this.loopStart !== 0)
+    ) {
+      throw new RangeError("Count-in must lead into beat zero");
+    }
+    this.beginTraversal(this.loopStart - countInBeats, nowMs);
   }
 
   /** Changes the playback rate while preserving the written tempo and playhead. */

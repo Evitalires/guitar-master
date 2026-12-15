@@ -19,6 +19,7 @@ import {
 } from "../../renderer/highway-projection";
 import { displayBeat } from "../../renderer/highway-songs";
 import type { PlaybackClock } from "../../renderer/playback-clock";
+import { markProjection } from "./projection-marker";
 
 interface Props {
   ariaLabel: string;
@@ -139,7 +140,13 @@ function draw(timestamp = performance.now(), animated = false): void {
     // The hit line sits left of centre, so offset the shared beat by it: a note
     // reaches the line exactly on its scheduled beat.
     const length = clock.getLoopBeats();
-    const progress = clock.progressAt(timestamp);
+    const positionAtFrame = clock.loopAt(timestamp);
+    const progress =
+      positionAtFrame.absoluteBeat < 0
+        ? positionAtFrame.absoluteBeat / length
+        : clock.progressAt(timestamp);
+    if (canvas && scene?.attacks)
+      markProjection(canvas, scene.attacks, positionAtFrame);
     const position =
       reducedMotion && scene?.attacks
         ? displayBeat(scene.attacks, progress * length, true) / length

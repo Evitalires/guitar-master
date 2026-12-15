@@ -1,4 +1,6 @@
 <script lang="ts">
+import { onDestroy } from "svelte";
+import { LabBacking } from "../audio/lab-backing";
 import { pitchClassName } from "../engine/notation";
 import type { LabelMode, ScaleName } from "../engine/types";
 import {
@@ -12,22 +14,33 @@ import {
   type HighwayLabelMode,
   type HighwaySong,
   getHighwaySong,
+  latestAttack,
   songHighwayScene,
   withDegreeRoot,
 } from "../renderer/highway-songs";
 import { PlaybackClock } from "../renderer/playback-clock";
+import {
+  type LabScenario,
+  labPulses,
+  labSnapshot,
+  loopSection,
+} from "../renderer/player-lab";
 import { songRhythmChart } from "../renderer/rhythm-chart";
 import ABLoopBrackets from "./components/ABLoopBrackets.svelte";
 import ArticulationBadge from "./components/ArticulationBadge.svelte";
 import Button from "./components/Button.svelte";
+import Checkbox from "./components/Checkbox.svelte";
 import ChromaticWheel from "./components/ChromaticWheel.svelte";
 import ConcertStageCard from "./components/ConcertStageCard.svelte";
 import CurriculumCard from "./components/CurriculumCard.svelte";
 import DegreeColorReference from "./components/DegreeColorReference.svelte";
 import DegreeFormulaStrip from "./components/DegreeFormulaStrip.svelte";
+import Dialog from "./components/Dialog.svelte";
 import DiatonicHarmonyMatrix from "./components/DiatonicHarmonyMatrix.svelte";
+import Dropdown from "./components/Dropdown.svelte";
 import DrumGrooveSelector from "./components/DrumGrooveSelector.svelte";
 import EarTrainingPromptCard from "./components/EarTrainingPromptCard.svelte";
+import EmptyState from "./components/EmptyState.svelte";
 import FilterPillGroup from "./components/FilterPillGroup.svelte";
 import FloatingDock from "./components/FloatingDock.svelte";
 import FourDimensionBadge from "./components/FourDimensionBadge.svelte";
@@ -46,15 +59,23 @@ import PairSwitchDrillWidget from "./components/PairSwitchDrillWidget.svelte";
 import PickingBadge from "./components/PickingBadge.svelte";
 import RhythmNotationView from "./components/RhythmNotationView.svelte";
 import SearchInput from "./components/SearchInput.svelte";
+import Select from "./components/Select.svelte";
 import SelfRecordingEvaluator from "./components/SelfRecordingEvaluator.svelte";
 import SingleStringIntervalRuler from "./components/SingleStringIntervalRuler.svelte";
+import Slider from "./components/Slider.svelte";
 import SongFretboard from "./components/SongFretboard.svelte";
 import SongSectionChips from "./components/SongSectionChips.svelte";
+import Spinner from "./components/Spinner.svelte";
 import StaffNotationView from "./components/StaffNotationView.svelte";
 import StatusBadge from "./components/StatusBadge.svelte";
 import StrumPatternGrid from "./components/StrumPatternGrid.svelte";
 import SubdivisionTokens from "./components/SubdivisionTokens.svelte";
+import Switch from "./components/Switch.svelte";
 import TabNotationView from "./components/TabNotationView.svelte";
+import Tabs from "./components/Tabs.svelte";
+import TextField from "./components/TextField.svelte";
+import Toast from "./components/Toast.svelte";
+import Tooltip from "./components/Tooltip.svelte";
 import TopNav from "./components/TopNav.svelte";
 import TransportBar from "./components/TransportBar.svelte";
 import MusicSymbolsLexicon from "./components/notation/MusicSymbolsLexicon.svelte";
@@ -185,6 +206,55 @@ let activeSection = $state("tokens");
 let previewColorMode = $state<PreviewColorMode>("degree");
 let previewLabelMode = $state<PreviewLabelMode>("degree");
 let previewRoot = $state(0);
+type DegreeReferenceMode = "key" | "chord" | "scale";
+let degreeReferenceMode = $state<DegreeReferenceMode>("key");
+
+const DEGREE_REFERENCE_EXAMPLES: Record<
+  DegreeReferenceMode,
+  {
+    readonly context: string;
+    readonly summary: string;
+    readonly notes: readonly {
+      readonly note: string;
+      readonly degree: string;
+      readonly degreeNum: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+      readonly role: string;
+    }[];
+  }
+> = {
+  key: {
+    context: "Key of C major · C–E–G–B",
+    summary: "Degrees stay anchored to the tonic key center (C = 1).",
+    notes: [
+      { note: "C", degree: "1", degreeNum: 1, role: "Tonic" },
+      { note: "E", degree: "3", degreeNum: 3, role: "Major 3rd" },
+      { note: "G", degree: "5", degreeNum: 5, role: "Perfect 5th" },
+      { note: "B", degree: "7", degreeNum: 7, role: "Leading tone" },
+    ],
+  },
+  chord: {
+    context: "Over Am7 chord (in C major)",
+    summary:
+      "Degrees re-center on the active chord root (A = 1), so E shifts from 3 to 5.",
+    notes: [
+      { note: "A", degree: "1", degreeNum: 1, role: "Chord root" },
+      { note: "C", degree: "♭3", degreeNum: 3, role: "Minor 3rd" },
+      { note: "E", degree: "5", degreeNum: 5, role: "Chord 5th" },
+      { note: "G", degree: "♭7", degreeNum: 7, role: "Minor 7th" },
+    ],
+  },
+  scale: {
+    context: "D Dorian mode (same C major notes)",
+    summary:
+      "Same fretboard positions, re-colored around the modal root (D = 1).",
+    notes: [
+      { note: "D", degree: "1", degreeNum: 1, role: "Modal root" },
+      { note: "F", degree: "♭3", degreeNum: 3, role: "Characteristic 3rd" },
+      { note: "A", degree: "5", degreeNum: 5, role: "Perfect 5th" },
+      { note: "B", degree: "6", degreeNum: 6, role: "Dorian natural 6th" },
+    ],
+  },
+};
 
 let activeNav = $state("lessons");
 let activeDock = $state("practice");
@@ -238,6 +308,26 @@ let phraseLayers = $state({
 let highwayViewMode = $state<HighwayViewMode>("tab");
 let highwaySongId = $state(INITIAL_HIGHWAY_SONG.id);
 let highwayTempo = $state(INITIAL_HIGHWAY_SONG.bpm);
+let tempoUnit = $state(1);
+let playbackSpeed = $state(100);
+let loopA = $state(0);
+let loopB = $state(INITIAL_HIGHWAY_SONG.loopBeats);
+let countIn = $state(true);
+let click = $state(true);
+let drums = $state(false);
+let gap = $state(false);
+let scenario = $state<LabScenario>("on-time");
+let recoveryStart = $state(0);
+let cueLabel = $state<HTMLSpanElement>();
+let diagnostics = $state<HTMLParagraphElement>();
+let soundUnavailable = $state(false);
+let audioStarting = $state(false);
+let destroyed = false;
+const backing = new LabBacking();
+onDestroy(() => {
+  destroyed = true;
+  backing.close();
+});
 let highwayShowHitLine = $state(true);
 let highwayShowJumpArc = $state(false);
 let highwayShowTimingBadge = $state(false);
@@ -248,12 +338,15 @@ let highwayFeedbackTone = $state<TimingFeedbackTone>("perfect");
 const mockClock = new PlaybackClock(
   {
     loopBeats: INITIAL_HIGHWAY_SONG.loopBeats,
+    countInBeats:
+      INITIAL_HIGHWAY_SONG.beatsPerBar - INITIAL_HIGHWAY_SONG.pickup,
     bpm: INITIAL_HIGHWAY_SONG.bpm,
     playing: false,
   },
   performance.now(),
 );
-const sourceSong = $derived(getHighwaySong(highwaySongId));
+const fullSong = $derived(getHighwaySong(highwaySongId));
+const sourceSong = $derived(loopSection(fullSong, loopA, loopB));
 const highwaySong: HighwaySong = $derived(
   fixedRoot ? withDegreeRoot(sourceSong, previewRoot) : sourceSong,
 );
@@ -286,6 +379,8 @@ const highwayScene = $derived(
   ),
 );
 const highwayRhythmChart = $derived(songRhythmChart(sourceSong));
+const pulses = $derived(labPulses(highwayRhythmChart));
+const tempoGlyph = $derived(tempoUnit === 1 ? "♩" : "♩.");
 const highwayTimeSignature = $derived(
   `${highwaySong.timeSignature[0]}/${highwaySong.timeSignature[1]}`,
 );
@@ -307,17 +402,111 @@ const highwayFilterGroups: readonly FilterGroupData[] = $derived([
   },
 ]);
 
+let pendingStart: number | undefined;
+
 $effect(() => {
-  mockClock.configure(sourceSong.loopBeats, highwayTempo, performance.now());
+  void restartCount;
+  const now = performance.now();
+  mockClock.configure(sourceSong.loopBeats, highwayTempo, now, tempoUnit);
+  mockClock.setSpeed(playbackSpeed / 100, now);
+  const mix = { click, drums, gap };
+  if (highwayPlaying) {
+    const begin = pendingStart ?? mockClock.loopAt(now).absoluteBeat;
+    pendingStart = undefined;
+    return backing.run(mockClock, pulses, mix, begin);
+  }
 });
 
-function toggleMockLoop(): void {
-  highwayPlaying = !highwayPlaying;
-  mockClock.setPlaying(highwayPlaying, performance.now());
+// Sample the clock on the first frame of each occurrence. The displayed
+// comparison separates frame sampling from the synthetic musician's attack.
+$effect(() => {
+  void restartCount;
+  const meter = cueLabel;
+  const panel = diagnostics;
+  if (!meter || !panel) return;
+  const material = sourceSong;
+  const pattern = pulses;
+  const simulation = scenario;
+  const rejoinAfter = recoveryStart;
+  const gaps = gap;
+  const running = highwayPlaying;
+  const origin = loopA;
+  let previous = "";
+  let frame = 0;
+  const sample = (now: number) => {
+    const { beat, lap, traversal, attack } = labSnapshot(
+      material,
+      mockClock,
+      now,
+      simulation,
+      rejoinAfter,
+    );
+    const cue = latestAttack(pattern, beat);
+    const label =
+      beat < 0
+        ? `In · ${cue?.count ?? "–"}`
+        : `${gaps && lap % 2 ? "Gap" : "Lap"} ${lap + 1}`;
+    if (meter.textContent !== label) meter.textContent = label;
+    const key = `${traversal}/${lap}/${attack?.eventId ?? label}`;
+    if (key !== previous) {
+      previous = key;
+      const observed = attack?.observed;
+      const identity = `Run ${traversal} · Lap ${lap + 1} · ${attack?.eventId ?? "Count-in"}`;
+      const frameQ = (origin + beat).toFixed(3);
+      const predicted = attack
+        ? `Target q ${origin + attack.target - lap * material.loopBeats} · MIDI ${attack.midi}`
+        : label;
+      const result = observed
+        ? `Simulated q ${(origin + observed.absoluteBeat - lap * material.loopBeats).toFixed(3)} · MIDI ${observed.midi} · ${observed.offsetMs > 0 ? "+" : ""}${observed.offsetMs} ms`
+        : attack
+          ? "Simulated silence"
+          : "Waiting for entry";
+      panel.textContent = `${identity} · ${predicted} · Frame q ${frameQ} · ${result}`;
+    }
+    if (running) frame = requestAnimationFrame(sample);
+  };
+  sample(performance.now());
+  return () => cancelAnimationFrame(frame);
+});
+
+async function toggleMockLoop(): Promise<void> {
+  if (audioStarting) return;
+  const playing = !highwayPlaying;
+  if (playing) {
+    audioStarting = true;
+    let enabled = false;
+    try {
+      enabled = await backing.enable();
+    } catch {
+      // The simulation can still run in silence.
+    }
+    if (destroyed) return;
+    soundUnavailable = !enabled;
+    audioStarting = false;
+  }
+  const startMs = performance.now();
+  mockClock.setPlaying(playing, startMs);
+  pendingStart = mockClock.loopAt(startMs).absoluteBeat;
+  highwayPlaying = playing;
 }
 
 function restartMockLoop(): void {
-  mockClock.restart(performance.now());
+  const startMs = performance.now();
+  mockClock.configure(sourceSong.loopBeats, highwayTempo, startMs, tempoUnit);
+  mockClock.restart(
+    startMs,
+    countIn ? sourceSong.beatsPerBar - sourceSong.pickup : 0,
+  );
+  pendingStart = mockClock.loopAt(startMs).absoluteBeat;
+  recoveryStart = pendingStart;
+  restartCount++;
+}
+
+function seekMockLoop(q: number): void {
+  const startMs = performance.now();
+  mockClock.seek(q - loopA, startMs);
+  pendingStart = q - loopA;
+  recoveryStart = q - loopA;
   restartCount++;
 }
 
@@ -338,11 +527,10 @@ function selectHighwaySong(id: string): void {
   }
   highwaySongId = song.id;
   highwayTempo = song.bpm;
-  // Reset before Svelte re-renders the new chart, so the staff, the highway
-  // and the neck all restart together at beat zero.
-  const now = performance.now();
-  mockClock.configure(song.loopBeats, song.bpm, now);
-  mockClock.restart(now);
+  tempoUnit = 1;
+  loopA = 0;
+  loopB = song.loopBeats;
+  restartMockLoop();
 }
 
 let theoryLabelMode = $state<LabelMode>("int");
@@ -355,8 +543,108 @@ let rulerScale = $state<ScaleName>("Major (Ionian)");
 
 let earResult = $state("—");
 let grooveId = $state("rock");
+let grooveAccompaniment = $state<"silent" | "click" | "drums" | "backing">(
+  "drums",
+);
+let grooveGapTraining = $state(true);
 let showPickingMarks = $state(true);
 let tunerCents = $state(-12);
+let primitiveSlider = $state(72);
+let primitiveSwitch = $state(true);
+let primitiveCheck = $state(true);
+let primitiveSelect = $state("standard");
+let primitiveText = $state("A minor pentatonic");
+let primitiveTab = $state("focus");
+let primitiveDropdown = $state("am-pent");
+let primitiveDialogOpen = $state(false);
+let navMode = $state<"guided" | "direct">("guided");
+let compactShell = $state(false);
+let gapTrainingEnabled = $state(true);
+
+const GUIDED_NAV_ITEMS = [
+  { id: "play", label: "Play" },
+  { id: "learn", label: "Learn" },
+  { id: "explore", label: "Explore" },
+  { id: "songs", label: "Songs" },
+  { id: "progress", label: "Progress" },
+] as const;
+
+const DIRECT_NAV_ITEMS = NAV_ITEMS;
+const activeNavItems = $derived(
+  navMode === "guided" ? GUIDED_NAV_ITEMS : DIRECT_NAV_ITEMS,
+);
+let explorerView = $state<
+  "chord" | "scale" | "pentatonic" | "arpeggio" | "relative"
+>("chord");
+let assistanceStage = $state<"guided" | "familiar" | "recall">("guided");
+
+const EXPLORER_SHAPES: Record<
+  "chord" | "scale" | "pentatonic" | "arpeggio" | "relative",
+  {
+    readonly title: string;
+    readonly formula: string;
+    readonly sampleIndex: number;
+    readonly source: "chord" | "scale" | "triad" | "arpeggio";
+  }
+> = {
+  chord: {
+    title: "Major chord",
+    formula: "1 · 3 · 5",
+    sampleIndex: 0,
+    source: "chord",
+  },
+  scale: {
+    title: "Major scale",
+    formula: "1 · 2 · 3 · 4 · 5 · 6 · 7",
+    sampleIndex: 0,
+    source: "scale",
+  },
+  pentatonic: {
+    title: "Major pentatonic",
+    formula: "1 · 2 · 3 · 5 · 6",
+    sampleIndex: 1,
+    source: "scale",
+  },
+  arpeggio: {
+    title: "Maj7 arpeggio",
+    formula: "1 · 3 · 5 · 7",
+    sampleIndex: 0,
+    source: "arpeggio",
+  },
+  relative: {
+    title: "Relative minor triad",
+    formula: "6 · 1 · 3 (vi)",
+    sampleIndex: 1,
+    source: "triad",
+  },
+};
+
+const explorerSample = $derived.by(() => {
+  const spec = EXPLORER_SHAPES[explorerView];
+  if (spec.source === "chord")
+    return CHORD_SAMPLES[spec.sampleIndex] ?? CHORD_SAMPLES[0];
+  if (spec.source === "scale")
+    return SCALE_SAMPLES[spec.sampleIndex] ?? SCALE_SAMPLES[0];
+  if (spec.source === "arpeggio")
+    return ARPEGGIO_SAMPLES[spec.sampleIndex] ?? ARPEGGIO_SAMPLES[0];
+  return TRIAD_SAMPLES[spec.sampleIndex] ?? TRIAD_SAMPLES[0];
+});
+
+const explorerLabelMode = $derived<PreviewLabelMode>(
+  assistanceStage === "guided"
+    ? previewLabelMode
+    : assistanceStage === "familiar"
+      ? "degree"
+      : "finger",
+);
+
+let theorySyncRoot = $state(true);
+const activeTheoryRoot = $derived(theorySyncRoot ? previewRoot : theoryKey);
+let libraryViewMode = $state<"catalog" | "relationship">("catalog");
+let practiceBehaviorMode = $state<"learn" | "practice" | "perform">("practice");
+let earIntegrationLevel = $state<"passive" | "assisted" | "independent">(
+  "assisted",
+);
 let songIndex = $state(3);
 
 const songActive = $derived(SONG_SECTIONS[songIndex]?.id ?? "chorus");
@@ -674,9 +962,95 @@ function report(action: string, title: string): void {
           </div>
 
           <h3 class="sg-subhead">1–7 degree palette</h3>
+          <p class="sg-note sg-note-left">
+            Grounded in AUG’s <em>Music by the Numbers</em>: each scale degree (1 Do → 7 Ti) keeps a fixed rainbow color across every key and fretboard position so you recognize intervals relationally. Triad primaries (1, 3, 5) anchor chord shapes, while altered degrees (♭3, ♭6, ♭7) retain their base degree’s color family with a ♭ marker.
+          </p>
           <IntervalLegend items={NOTE_LEGEND} ariaLabel="Scale degree legend" />
           <div class="sg-top-gap">
             <DegreeColorReference />
+          </div>
+
+          <h3 class="sg-subhead">Musical reference modes</h3>
+          <div class="sg-seg" role="group" aria-label="Degree reference mode">
+            <button
+              type="button"
+              class="sg-seg-btn"
+              class:active={degreeReferenceMode === "key"}
+              aria-pressed={degreeReferenceMode === "key"}
+              onclick={() => (degreeReferenceMode = "key")}
+            >
+              Key-relative
+            </button>
+            <button
+              type="button"
+              class="sg-seg-btn"
+              class:active={degreeReferenceMode === "chord"}
+              aria-pressed={degreeReferenceMode === "chord"}
+              onclick={() => (degreeReferenceMode = "chord")}
+            >
+              Chord-relative
+            </button>
+            <button
+              type="button"
+              class="sg-seg-btn"
+              class:active={degreeReferenceMode === "scale"}
+              aria-pressed={degreeReferenceMode === "scale"}
+              onclick={() => (degreeReferenceMode = "scale")}
+            >
+              Scale-relative
+            </button>
+          </div>
+          <div class="sg-ref-preview sg-top-gap">
+            <div class="sg-sample-head">
+              <h4>{DEGREE_REFERENCE_EXAMPLES[degreeReferenceMode].context}</h4>
+              <span class="sg-mono">{degreeReferenceMode}-relative</span>
+            </div>
+            <p class="sg-note sg-note-left">
+              {DEGREE_REFERENCE_EXAMPLES[degreeReferenceMode].summary}
+            </p>
+            <div class="sg-ref-chips">
+              {#each DEGREE_REFERENCE_EXAMPLES[degreeReferenceMode].notes as item (item.note)}
+                <span class={`sg-ref-chip deg-${item.degreeNum}`}>
+                  <strong>{item.degree}</strong>
+                  <span>{item.note} · {item.role}</span>
+                </span>
+              {/each}
+            </div>
+          </div>
+
+          <h3 class="sg-subhead">Foundation tokens · type, spacing, radii &amp; semantics</h3>
+          <div class="sg-foundation-grid">
+            <div class="sg-sample">
+              <div class="sg-sample-head">
+                <h4>Typography scale</h4>
+                <span class="sg-mono">min 12px · guitar-distance</span>
+              </div>
+              <div class="sg-type-scale">
+                <span class="sg-type-row" style="font-size: var(--text-caption)">Caption · 12px — Secondary metadata</span>
+                <span class="sg-type-row" style="font-size: var(--text-label)">Label · 14px — Controls &amp; nav</span>
+                <span class="sg-type-row" style="font-size: var(--text-body)">Body · 16px — Instructions</span>
+                <span class="sg-type-row" style="font-size: var(--text-heading); font-family: var(--font-display)">Heading · 24px</span>
+                <span class="sg-type-row" style="font-size: var(--text-performance); font-family: var(--font-display); line-height: 1">48px+</span>
+              </div>
+            </div>
+            <div class="sg-sample">
+              <div class="sg-sample-head">
+                <h4>Spacing, radii &amp; semantic layers</h4>
+                <span class="sg-mono">4px–64px · 3 color roles</span>
+              </div>
+              <div class="sg-token-bars">
+                <div class="sg-space-row"><span class="sg-mono">--space-2 (8px)</span><i style="width: var(--space-2)"></i></div>
+                <div class="sg-space-row"><span class="sg-mono">--space-4 (16px)</span><i style="width: var(--space-4)"></i></div>
+                <div class="sg-space-row"><span class="sg-mono">--space-8 (32px)</span><i style="width: var(--space-8)"></i></div>
+                <div class="sg-space-row"><span class="sg-mono">--space-16 (64px)</span><i style="width: var(--space-16)"></i></div>
+              </div>
+              <div class="sg-semantic-roles">
+                <span class="sg-role-pill interface">Interface · --ui-accent</span>
+                <span class="sg-role-pill musical">Musical · --fret-degree-*</span>
+                <span class="sg-role-pill hit">Feedback · --feedback-hit</span>
+                <span class="sg-role-pill miss">Feedback · --feedback-miss</span>
+              </div>
+            </div>
           </div>
 
           <h3 class="sg-subhead">Triad primaries &amp; SPJ overlays</h3>
@@ -910,6 +1284,95 @@ function report(action: string, title: string): void {
               onSelect={(id) => (activeDock = id)}
             />
           </div>
+
+          <h3 class="sg-subhead">Form &amp; selection controls</h3>
+          <div class="sg-foundation-grid">
+            <div class="sg-sample">
+              <TextField
+                id="sg-primitive-text"
+                label="Exercise title"
+                bind:value={primitiveText}
+                hint="Tokenized text input"
+              />
+              <Select
+                id="sg-primitive-select"
+                label="Tuning preset"
+                bind:value={primitiveSelect}
+                options={[
+                  { value: "standard", label: "Standard (E A D G B e)" },
+                  { value: "drop-d", label: "Drop D (D A D G B e)" },
+                  { value: "open-g", label: "Open G (D G D G B d)" },
+                ]}
+              />
+              <Slider
+                id="sg-primitive-slider"
+                label="Playback speed"
+                bind:value={primitiveSlider}
+                min={40}
+                max={140}
+                unit="%"
+              />
+            </div>
+            <div class="sg-sample">
+              <Switch
+                label="Adaptive scaffolding"
+                description="Fade fret numbers after 3 clean passes"
+                bind:checked={primitiveSwitch}
+              />
+              <Checkbox label="Include count-in measure" bind:checked={primitiveCheck} />
+              <Tabs
+                ariaLabel="Player mode tabs"
+                bind:activeId={primitiveTab}
+                items={[
+                  { id: "focus", label: "Focus" },
+                  { id: "study", label: "Study" },
+                  { id: "explore", label: "Explore" },
+                ]}
+              />
+              <div class="sg-row">
+                <Dropdown
+                  label="Quick load"
+                  bind:selectedId={primitiveDropdown}
+                  items={[
+                    { id: "am-pent", label: "A minor pentatonic" },
+                    { id: "c-major", label: "C major scale" },
+                    { id: "g-d-switch", label: "G ↔ D switch" },
+                  ]}
+                />
+                <Tooltip text="Hands-free count-in starts in 2 beats">
+                  <Button variant="outlined" onclick={() => (primitiveDialogOpen = true)}>
+                    Open Dialog
+                  </Button>
+                </Tooltip>
+              </div>
+            </div>
+          </div>
+
+          <h3 class="sg-subhead">Feedback, loading &amp; empty states</h3>
+          <div class="sg-stack">
+            <div class="sg-row">
+              <Toast tone="info" message="Count-in ready · 4 beats" actionLabel="Undo" onAction={() => report("Toast", "Undo")} />
+              <Toast tone="success" message="Clean take saved to history" />
+              <Toast tone="warning" message="Check input gain before recording" />
+              <Spinner label="Analyzing audio…" />
+            </div>
+            <EmptyState
+              title="No custom exercises yet"
+              description="Pick a scale, chord pair, or rhythm groove to start playing right away."
+              actionLabel="Start playing"
+              onAction={() => report("EmptyState", "Start playing")}
+            />
+          </div>
+
+          <Dialog
+            bind:open={primitiveDialogOpen}
+            title="Session Calibration"
+            description="Confirm your audio device latency before scoring timing."
+          >
+            <p class="sg-note sg-note-left">
+              Tokenized modal dialog using --bg-surface, --shadow-elevated, and --focus-ring.
+            </p>
+          </Dialog>
         </section>
 
         <!-- 03 · APP SHELL & SONG NAVIGATION -->
@@ -924,18 +1387,32 @@ function report(action: string, title: string): void {
             </p>
           </div>
 
-          <h3 class="sg-subhead">TopNav</h3>
-          <div class="sg-stage">
+          <h3 class="sg-subhead">TopNav · Guided vs. Direct &amp; compact playback</h3>
+          <div class="sg-row">
+            <Tabs
+              ariaLabel="Navigation style"
+              bind:activeId={navMode}
+              items={[
+                { id: "guided", label: "Guided (Intent)" },
+                { id: "direct", label: "Direct (Tools)" },
+              ]}
+            />
+            <Switch label="Compact playback header (36px)" bind:checked={compactShell} />
+          </div>
+          <div class="sg-stage sg-top-gap">
             <TopNav
               brandName={SHELL_COPY.brandName}
-              items={NAV_ITEMS}
-              activeId={activeNav}
+              items={activeNavItems}
+              activeId={navMode === "guided" ? "play" : activeNav}
               streak={SHELL_COPY.streak}
               streakLabel={SHELL_COPY.streakLabel}
               tunerLabel={SHELL_COPY.tunerLabel}
               profileLabel={SHELL_COPY.profileLabel}
               navLabel={SHELL_COPY.navLabel}
               pinned={false}
+              compact={compactShell}
+              navModeLabel={navMode === "guided" ? "Direct ↗" : "Guided ↗"}
+              onToggleNavMode={() => (navMode = navMode === "guided" ? "direct" : "guided")}
               onNavigate={(id) => (activeNav = id)}
             />
           </div>
@@ -970,30 +1447,43 @@ function report(action: string, title: string): void {
             </PageHeader>
           </div>
 
-          <h3 class="sg-subhead">SongSectionChips &amp; ABLoopBrackets</h3>
-          <SongSectionChips
-            sections={SONG_SECTIONS}
-            activeId={songActive}
-            onSelect={(id) => {
-              const index = SONG_SECTIONS.findIndex((section) => section.id === id);
-              if (index >= 0) {
-                songIndex = index;
-                report("Song section", id);
-              }
-            }}
-          />
+          <h3 class="sg-subhead">SongSectionChips, ABLoopBrackets &amp; landscape budget (844×390)</h3>
+          <div class="sg-row">
+            <Checkbox label="Gap training (3 play · 1 silent)" bind:checked={gapTrainingEnabled} />
+          </div>
+          <div class="sg-top-gap">
+            <SongSectionChips
+              sections={SONG_SECTIONS}
+              activeId={songActive}
+              onSelect={(id) => {
+                const index = SONG_SECTIONS.findIndex((section) => section.id === id);
+                if (index >= 0) {
+                  songIndex = index;
+                  report("Song section", id);
+                }
+              }}
+            />
+          </div>
           <div class="sg-top-gap">
             <ABLoopBrackets
               loopStartBeat={songLoopStart}
               loopEndBeat={songLoopEnd}
               totalBeats={SONG_TOTAL_BEATS}
               tempoRamp={{ from: 70, to: 100 }}
+              gapTraining={gapTrainingEnabled ? { playBars: 3, silentBars: 1 } : undefined}
+              handsFree={{ countInBeats: 4, restSeconds: 3 }}
             />
           </div>
           <p class="sg-readout">
             Active: {songActive} · loop beats {songLoopStart} → {songLoopEnd} of
             {SONG_TOTAL_BEATS} · auto-tempo 70% → 100% BPM
           </p>
+          <div class="sg-landscape-budget sg-top-gap" aria-label="Landscape phone 390px vertical budget">
+            <div class="sg-budget-row header"><span>Compact header</span><span class="sg-mono">36px</span></div>
+            <div class="sg-budget-row notation"><span>Optional notation</span><span class="sg-mono">72px</span></div>
+            <div class="sg-budget-row highway"><span>6-string guitar highway (Focus expands to 288px)</span><span class="sg-mono">216px</span></div>
+            <div class="sg-budget-row transport"><span>Anchored playback controls</span><span class="sg-mono">54px</span></div>
+          </div>
         </section>
 
         <!-- 04 · FRETBOARD DIAGRAMS -->
@@ -1042,6 +1532,55 @@ function report(action: string, title: string): void {
               </div>
             </div>
           </div>
+
+          <h3 class="sg-subhead">Interactive relationship explorer &amp; adaptive assistance</h3>
+          <p class="sg-note sg-note-left">
+            Transform one tonal center across chord, scale, pentatonic, arpeggio, and relative minor on the same fretboard while stepping down assistance from Guided to Recall.
+          </p>
+          <div class="sg-row">
+            <Tabs
+              ariaLabel="Fretboard concept transform"
+              bind:activeId={explorerView}
+              items={[
+                { id: "chord", label: "Chord" },
+                { id: "scale", label: "Scale" },
+                { id: "pentatonic", label: "Pentatonic" },
+                { id: "arpeggio", label: "Arpeggio" },
+                { id: "relative", label: "Relative minor" },
+              ]}
+            />
+            <Tabs
+              ariaLabel="Adaptive assistance stage"
+              bind:activeId={assistanceStage}
+              items={[
+                { id: "guided", label: "Guided" },
+                { id: "familiar", label: "Familiar" },
+                { id: "recall", label: "Recall" },
+              ]}
+            />
+          </div>
+          {#if explorerSample}
+            <div class="sg-sample sg-top-gap">
+              <div class="sg-sample-head">
+                <h4>{EXPLORER_SHAPES[explorerView].title} · {pitchClassName(previewRoot)}</h4>
+                <span class="sg-mono">{EXPLORER_SHAPES[explorerView].formula} · {assistanceStage}</span>
+              </div>
+              <FretboardDiagram
+                strings={STRING_NAMES}
+                ariaLabel={`${EXPLORER_SHAPES[explorerView].title} interactive explorer`}
+                notes={assistanceStage === "recall" ? explorerSample.notes.slice(0, 2) : explorerSample.notes}
+                markers={explorerSample.markers}
+                frets={explorerSample.frets}
+                startFret={explorerSample.startFret}
+                fretLabel={explorerSample.fretLabel}
+                positionLabel={explorerSample.positionLabel}
+                showFretNumbers={assistanceStage !== "recall"}
+                colorMode={previewColorMode}
+                labelMode={explorerLabelMode}
+                rootPitchClass={previewRoot}
+              />
+            </div>
+          {/if}
 
           <h3 class="sg-subhead">Open chords</h3>
           <div class="sg-preview-grid">
@@ -1323,6 +1862,28 @@ function report(action: string, title: string): void {
               />
             {/each}
           </div>
+
+          <h3 class="sg-subhead">Phrase fingering &amp; sound quality</h3>
+          <div class="sg-foundation-grid">
+            <div class="sg-sample">
+              <div class="sg-sample-head">
+                <h4>Economy &amp; anchor fingers</h4>
+                <span class="sg-mono">C → G · finger 3 anchor</span>
+              </div>
+              <p class="sg-note sg-note-left">
+                Fingering adapts to the upcoming phrase: keep finger 1/3 anchored during chord switches, shift position on open strings, and allow valid alternative fingerings.
+              </p>
+            </div>
+            <div class="sg-sample">
+              <div class="sg-sample-head">
+                <h4>Sound quality &amp; muting cues</h4>
+                <span class="sg-mono">timbre · unwanted ring</span>
+              </div>
+              <p class="sg-note sg-note-left">
+                Highlights adjacent-string muting, clean fretting near the fret wire, and dynamic accent control where microphone pitch alone cannot judge tone.
+              </p>
+            </div>
+          </div>
         </section>
 
         <!-- 06 · RHYTHM & GROOVE -->
@@ -1381,7 +1942,11 @@ function report(action: string, title: string): void {
           <DrumGrooveSelector
             grooves={DRUM_GROOVES}
             selectedId={grooveId}
+            accompaniment={grooveAccompaniment}
+            gapTraining={grooveGapTraining}
             onSelect={(id) => (grooveId = id)}
+            onAccompanimentChange={(level) => (grooveAccompaniment = level)}
+            onGapToggle={(enabled) => (grooveGapTraining = enabled)}
           />
 
           <h3 class="sg-subhead">MusicSymbolsLexicon · atomic symbol reference</h3>
@@ -1456,10 +2021,13 @@ function report(action: string, title: string): void {
           </p>
 
           <h3 class="sg-subhead">MusicalNumberTranslator</h3>
-          <div class="sg-stage">
+          <div class="sg-row">
+            <Switch label="Sync theory widgets with global Root key" bind:checked={theorySyncRoot} />
+          </div>
+          <div class="sg-stage sg-top-gap">
             <MusicalNumberTranslator
-              pitchClass={7}
-              rootPitchClass={0}
+              pitchClass={(activeTheoryRoot + 7) % 12}
+              rootPitchClass={activeTheoryRoot}
               fret={3}
               active={theoryLabelMode}
               onSelect={(mode) => (theoryLabelMode = mode)}
@@ -1485,7 +2053,7 @@ function report(action: string, title: string): void {
           <h3 class="sg-subhead">ChromaticWheel</h3>
           <div class="sg-stage">
             <ChromaticWheel
-              rootPitchClass={0}
+              rootPitchClass={activeTheoryRoot}
               selectedPitchClass={theoryWheel}
               onSelect={(pc) => (theoryWheel = pc)}
             />
@@ -1498,8 +2066,11 @@ function report(action: string, title: string): void {
           <div class="sg-row">
             {#each THEORY_KEYS as key (key.name)}
               <Button
-                variant={theoryKey === key.pc ? "secondary" : "outlined"}
-                onclick={() => (theoryKey = key.pc)}
+                variant={activeTheoryRoot === key.pc ? "secondary" : "outlined"}
+                onclick={() => {
+                  theorySyncRoot = false;
+                  theoryKey = key.pc;
+                }}
               >
                 {key.name} major
               </Button>
@@ -1507,13 +2078,13 @@ function report(action: string, title: string): void {
           </div>
           <div class="sg-top-gap">
             <DiatonicHarmonyMatrix
-              keyPitchClass={theoryKey}
+              keyPitchClass={activeTheoryRoot}
               activeDegree={theoryDegree}
               onSelect={(degree) => (theoryDegree = degree)}
             />
           </div>
           <p class="sg-readout">
-            Key: {pitchClassName(theoryKey)} · Degree: {theoryDegree}
+            Key: {pitchClassName(activeTheoryRoot)} · Degree: {theoryDegree}
           </p>
         </section>
 
@@ -1527,6 +2098,30 @@ function report(action: string, title: string): void {
             <p class="sg-note">
               Library cards with SVG content · Practice + Listen · curriculum progress · staged concert cards
             </p>
+          </div>
+
+          <div class="sg-play-first">
+            <div>
+              <span class="sg-kicker">Pick up where you left off</span>
+              <h4>A minor pentatonic · make it sound like music</h4>
+              <p class="sg-note sg-note-left">
+                Yesterday you learned Position 1. Today: 3-note call &amp; response over a relaxed 72 BPM blues groove.
+              </p>
+            </div>
+            <Button onclick={() => report("Start playing", "A minor pentatonic · 5 min")}>
+              ▶ Start playing · 5 min
+            </Button>
+          </div>
+
+          <div class="sg-row sg-top-gap">
+            <Tabs
+              ariaLabel="Library view mode"
+              bind:activeId={libraryViewMode}
+              items={[
+                { id: "catalog", label: "Catalog view" },
+                { id: "relationship", label: "Relationship explorer" },
+              ]}
+            />
           </div>
 
           <h3 class="sg-subhead">LibraryItemCard</h3>
@@ -1684,19 +2279,32 @@ function report(action: string, title: string): void {
             </p>
           </div>
 
-          <h3 class="sg-subhead">TransportBar</h3>
-          <TransportBar
-            bind:tempo
-            playing={playing}
-            playLabel={playLabel}
-            tempoLabel={TRANSPORT_COPY.tempo}
-            levelsLabel={TRANSPORT_COPY.levelsLabel}
-            levels={LEVELS}
-            toggles={transportToggles}
-            onTogglePlay={() => (playing = !playing)}
-          />
+          <h3 class="sg-subhead">TransportBar · playback modes</h3>
+          <div class="sg-row">
+            <Tabs
+              ariaLabel="Playback evaluation mode"
+              bind:activeId={practiceBehaviorMode}
+              items={[
+                { id: "learn", label: "Learn (Wait)" },
+                { id: "practice", label: "Practice (Continue)" },
+                { id: "perform", label: "Perform (Uninterrupted)" },
+              ]}
+            />
+          </div>
+          <div class="sg-top-gap">
+            <TransportBar
+              bind:tempo
+              playing={playing}
+              playLabel={playLabel}
+              tempoLabel={TRANSPORT_COPY.tempo}
+              levelsLabel={TRANSPORT_COPY.levelsLabel}
+              levels={LEVELS}
+              toggles={transportToggles}
+              onTogglePlay={() => (playing = !playing)}
+            />
+          </div>
           <p class="sg-readout">
-            Playing: {playing ? "yes" : "no"} · Tempo: {tempo}
+            Mode: {practiceBehaviorMode} · Playing: {playing ? "yes" : "no"} · Tempo: {tempo}
             {TRANSPORT_COPY.tempoUnit} · Loop: {loop ? "on" : "off"} · Metronome:
             {metronome ? "on" : "off"} · Mic: {mic ? "on" : "off"}
           </p>
@@ -1714,20 +2322,16 @@ function report(action: string, title: string): void {
             <LiveTunerMeter note="A2" cents={0} targetHz={110} detectedHz={110} />
             <LiveTunerMeter note="D3" cents={9} targetHz={146.8} detectedHz={146} />
           </div>
-          <div class="sg-slider-row sg-top-gap">
-            <label class="sg-slider-label" for="sg-tuner-cents">Cents</label>
-            <input
+          <div class="sg-foundation-narrow sg-top-gap">
+            <Slider
               id="sg-tuner-cents"
-              class="sg-slider"
-              type="range"
-              min="-50"
-              max="50"
-              step="1"
+              label="Tuner offset"
               bind:value={tunerCents}
+              min={-50}
+              max={50}
+              step={1}
+              unit="¢"
             />
-            <span class="sg-mono"
-              >{tunerCents > 0 ? "+" : ""}{tunerCents}¢</span
-            >
           </div>
           <div class="sg-tuner-narrow sg-top-gap">
             <LiveTunerMeter note="G3" cents={tunerCents} />
@@ -1744,18 +2348,34 @@ function report(action: string, title: string): void {
           />
           <p class="sg-readout">Last switch: {lastAction || "—"}</p>
 
-          <h3 class="sg-subhead">EarTrainingPromptCard</h3>
-          <EarTrainingPromptCard
-            prompt="Which chord did you hear?"
-            options={EAR_OPTIONS}
-            correctId="G"
-            hint="Listen for the open B string"
-            onPlay={() => report("Play phrase", "ear training")}
-            onAnswer={(id, correct) => (earResult = `${id} · ${correct ? "correct" : "miss"}`)}
-          />
-          <p class="sg-readout">Ear answer: {earResult}</p>
+          <h3 class="sg-subhead">EarTrainingPromptCard · progressive integration</h3>
+          <div class="sg-row">
+            <Tabs
+              ariaLabel="Ear training integration level"
+              bind:activeId={earIntegrationLevel}
+              items={[
+                { id: "passive", label: "Passive (Hear context)" },
+                { id: "assisted", label: "Assisted (Visual + audio)" },
+                { id: "independent", label: "Independent (Ear only)" },
+              ]}
+            />
+          </div>
+          <div class="sg-top-gap">
+            <EarTrainingPromptCard
+              prompt="Which chord did you hear?"
+              options={EAR_OPTIONS}
+              correctId="G"
+              hint={earIntegrationLevel === "independent" ? undefined : "Listen for the open B string"}
+              onPlay={() => report("Play phrase", "ear training")}
+              onAnswer={(id, correct) => (earResult = `${id} · ${correct ? "correct" : "miss"}`)}
+            />
+          </div>
+          <p class="sg-readout">Ear level: {earIntegrationLevel} · Answer: {earResult}</p>
 
           <h3 class="sg-subhead">SelfRecordingEvaluator · preview only</h3>
+          <p class="sg-note sg-note-left">
+            Non-blocking self-review: listen back, compare with the reference, or jump straight to the next exercise without interruption.
+          </p>
           <SelfRecordingEvaluator checklist={RECORDING_CHECKLIST} />
         </section>
 
@@ -1872,7 +2492,8 @@ function report(action: string, title: string): void {
             <div class="sg-highway-sample">
               <div class="sg-mock-header">
                 <h4>Mock loop · simulation</h4>
-                <span class="sg-mock-meter">{highwayTimeSignature}{highwayTimeSignature === "6/8" ? " (3+3)" : ""} · ♩ = {highwayTempo}</span>
+                <span class="sg-mock-meter">{highwayTimeSignature}{highwayTimeSignature === "6/8" ? " (3+3)" : ""} · {tempoGlyph} = {highwayTempo}{playbackSpeed === 100 ? "" : ` × ${playbackSpeed}%`}</span>
+                <span class="sg-mock-meter" bind:this={cueLabel}></span>
                 {#if highwayViewMode !== "standard"}
                   <span class="sg-mock-meter">{previewColorMode === "degree" ? "Degrees" : "SPJ"} · {fixedRoot ? pitchClassName(previewRoot) + " root" : "chord root"}</span>
                 {/if}
@@ -1898,6 +2519,7 @@ function report(action: string, title: string): void {
                 <Button
                   variant={highwayPlaying ? "secondary" : "primary"}
                   ariaLabel={highwayPlaying ? "Pause mock loop" : "Play mock loop"}
+                  disabled={audioStarting}
                   onclick={toggleMockLoop}
                 >
                   {highwayPlaying ? "Pause" : "Play"}
@@ -1915,6 +2537,7 @@ function report(action: string, title: string): void {
                       chart={highwayRhythmChart}
                       clock={mockClock}
                       tempo={highwayTempo}
+                      {tempoUnit}
                       playing={highwayPlaying}
                       ariaLabel={`${highwaySong.title} standard notation only`}
                     />
@@ -1928,6 +2551,7 @@ function report(action: string, title: string): void {
                       chart={highwayRhythmChart}
                       clock={mockClock}
                       tempo={highwayTempo}
+                      {tempoUnit}
                       playing={highwayPlaying}
                       ariaLabel={`${highwaySong.title} standard notation above the tab highway`}
                     />
@@ -1955,6 +2579,7 @@ function report(action: string, title: string): void {
                       chart={highwayRhythmChart}
                       clock={mockClock}
                       tempo={highwayTempo}
+                      {tempoUnit}
                       playing={highwayPlaying}
                       ariaLabel={`${highwaySong.title} standard notation above the fretboard`}
                     />
@@ -1991,6 +2616,91 @@ function report(action: string, title: string): void {
               {/if}
             </div>
 
+            <details class="sg-highway-settings">
+              <summary>Player Lab · playback &amp; simulated attacks</summary>
+              <p class="sg-readout" bind:this={diagnostics}></p>
+              <p class="sg-readout">
+                q = written quarter notes · Frame = first sample after attack or control change.
+                Simulation only · no microphone, scores or history.
+                {#if soundUnavailable}Audio unavailable. The clock continues silently.{/if}
+              </p>
+              <div class="sg-highway-controls">
+                <label class="sg-control">
+                  A · included
+                  <select value={loopA} onchange={(event) => {
+                    loopA = Number(event.currentTarget.value);
+                    restartMockLoop();
+                  }}>
+                    {#each fullSong.notes.filter(note => note.beat < loopB) as note (note.id)}
+                      <option value={note.beat}>q {note.beat} · {note.noteName}{note.octave}</option>
+                    {/each}
+                  </select>
+                </label>
+                <label class="sg-control">
+                  B · excluded
+                  <select value={loopB} onchange={(event) => {
+                    loopB = Number(event.currentTarget.value);
+                    restartMockLoop();
+                  }}>
+                    {#each fullSong.notes.filter(note => note.beat > loopA) as note (note.id)}
+                      <option value={note.beat}>q {note.beat} · {note.noteName}{note.octave}</option>
+                    {/each}
+                    <option value={fullSong.loopBeats}>q {fullSong.loopBeats} · End</option>
+                  </select>
+                </label>
+                <label class="sg-control">
+                  Seek to attack
+                  <select onchange={(event) => {
+                    seekMockLoop(Number(event.currentTarget.value));
+                    event.currentTarget.selectedIndex = 0;
+                  }}>
+                    <option value="" disabled selected>Choose position</option>
+                    {#each sourceSong.notes as note (note.id)}
+                      <option value={note.beat + loopA}>q {note.beat + loopA} · {note.noteName}{note.octave}</option>
+                    {/each}
+                  </select>
+                </label>
+                <label class="sg-control">
+                  Speed · {playbackSpeed}%
+                  <input type="range" min="25" max="200" step="5" bind:value={playbackSpeed} />
+                </label>
+                <label class="sg-control">
+                  Tempo unit
+                  <select bind:value={tempoUnit}>
+                    <option value={1}>Quarter</option>
+                    <option value={1.5}>Dotted quarter</option>
+                  </select>
+                </label>
+                <label class="sg-control">
+                  Simulated attack
+                  <select bind:value={scenario} onchange={() => {
+                    recoveryStart = mockClock.loopAt(performance.now()).absoluteBeat;
+                  }}>
+                    <option value="on-time">On time</option>
+                    <option value="early">Early · −50 ms</option>
+                    <option value="late">Late · +50 ms</option>
+                    <option value="silent">Silence</option>
+                    <option value="wrong">Wrong pitch · +1 semitone</option>
+                    <option value="recover">Rejoin on next downbeat</option>
+                  </select>
+                  {#if scenario === "recover" && sourceSong.pickup >= sourceSong.loopBeats}
+                    No downbeat in this loop.
+                  {/if}
+                </label>
+                <label><input type="checkbox" checked={countIn} onchange={(event) => {
+                  countIn = event.currentTarget.checked;
+                  if (!highwayPlaying && mockClock.positionAt(performance.now()) <= 0) restartMockLoop();
+                }} /> Count-in on restart</label>
+                <label><input type="checkbox" bind:checked={click} /> Click</label>
+                <label><input type="checkbox" bind:checked={drums} /> Synth drums</label>
+                <label><input type="checkbox" bind:checked={gap} /> Mute every second lap</label>
+                <Button variant="outlined" onclick={() => {
+                  loopA = 0;
+                  loopB = fullSong.loopBeats;
+                  restartMockLoop();
+                }}>Full song</Button>
+              </div>
+            </details>
             <details class="sg-highway-settings">
               <summary>Tuning sandbox</summary>
               <p class="sg-readout">
@@ -2089,7 +2799,7 @@ function report(action: string, title: string): void {
                 <label class="sg-control">
                   <span class="sg-control-head">
                     <span class="sg-label">Loop Tempo</span>
-                    <span class="sg-mono">♩ = {highwayTempo}</span>
+                    <span class="sg-mono">{tempoGlyph} = {highwayTempo}</span>
                   </span>
                   <input
                     type="range"
@@ -2925,6 +3635,138 @@ function report(action: string, title: string): void {
     width: 100%;
     accent-color: var(--color-primary);
     cursor: pointer;
+  }
+
+  .sg-note-left {
+    text-align: left;
+  }
+
+  .sg-ref-preview {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--bg-surface);
+  }
+
+  .sg-ref-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .sg-ref-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 4px 10px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
+    font-size: var(--text-caption);
+  }
+
+  .sg-ref-chip.deg-1 { border-color: var(--fret-degree-1); color: var(--fret-degree-1); }
+  .sg-ref-chip.deg-2 { border-color: var(--fret-degree-2); color: var(--fret-degree-2); }
+  .sg-ref-chip.deg-3 { border-color: var(--fret-degree-3); color: var(--fret-degree-3); }
+  .sg-ref-chip.deg-4 { border-color: var(--fret-degree-4); color: var(--fret-degree-4); }
+  .sg-ref-chip.deg-5 { border-color: var(--fret-degree-5); color: var(--fret-degree-5); }
+  .sg-ref-chip.deg-6 { border-color: var(--fret-degree-6); color: var(--fret-degree-6); }
+  .sg-ref-chip.deg-7 { border-color: var(--fret-degree-7); color: var(--fret-degree-7); }
+
+  .sg-foundation-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: var(--space-3);
+  }
+
+  .sg-type-scale,
+  .sg-token-bars {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .sg-type-row {
+    color: var(--text-primary);
+  }
+
+  .sg-space-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .sg-space-row i {
+    display: block;
+    height: 8px;
+    border-radius: var(--radius-sm);
+    background: var(--color-primary);
+  }
+
+  .sg-semantic-roles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+  }
+
+  .sg-role-pill {
+    padding: 3px 8px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    font-family: var(--font-mono);
+    font-size: var(--text-caption);
+  }
+
+  .sg-role-pill.interface { border-color: var(--ui-accent); color: var(--ui-accent); }
+  .sg-role-pill.musical { border-color: var(--fret-degree-5); color: var(--fret-degree-5); }
+  .sg-role-pill.hit { border-color: var(--feedback-hit); color: var(--feedback-hit); }
+  .sg-role-pill.miss { border-color: var(--feedback-miss); color: var(--feedback-miss); }
+
+  .sg-landscape-budget {
+    display: grid;
+    gap: 4px;
+    padding: var(--space-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--bg-surface);
+  }
+
+  .sg-budget-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
+    font-size: var(--text-caption);
+  }
+
+  .sg-budget-row.highway {
+    min-height: 54px;
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+  }
+
+  .sg-play-first {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid var(--color-primary);
+    border-radius: var(--radius-lg);
+    background: var(--bg-surface);
+  }
+
+  .sg-play-first h4 {
+    margin: 4px 0;
+    font-size: var(--text-emphasis);
+    color: var(--text-primary);
   }
 
   @media (max-width: 900px) {

@@ -298,8 +298,35 @@ export function projectTravelPoint(
     SONG_START_X -
     SONG_GUTTER +
     ((lateral - HIGHWAY_HIT_LATERAL) * period) / config.travelSpan;
-  const margin = (period - config.width) / 2;
+  const margin =
+    period < config.width
+      ? period / 2 - (SONG_START_X - SONG_GUTTER)
+      : (period - config.width) / 2;
   return { ...point, x: wrapTravel(x + margin, period) - margin };
+}
+
+/** The staff and TAB both preview the current lap and enough future copies
+ * for the 840px stage. Never wrap a past note into the lead-in. */
+export function previewLaps(length: number): number[] {
+  return Array.from(
+    { length: 1 + Math.ceil(840 / (length * SONG_BEAT_WIDTH)) },
+    (_, index) => index,
+  );
+}
+
+export function songPillX(
+  travel: number,
+  scroll: number,
+  length: number,
+  lapOffset: number,
+): number {
+  const progress =
+    (travel - scroll - HIGHWAY_HIT_LATERAL) / HIGHWAY_TRAVEL_SPAN;
+  return (
+    SONG_START_X -
+    SONG_GUTTER +
+    (progress + lapOffset) * length * SONG_BEAT_WIDTH
+  );
 }
 
 /**

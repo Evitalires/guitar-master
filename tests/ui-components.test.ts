@@ -19,6 +19,18 @@ const CORE_COMPONENTS = [
   "LibraryItemCard.svelte",
   "CurriculumCard.svelte",
   "TransportBar.svelte",
+  "Slider.svelte",
+  "Switch.svelte",
+  "Checkbox.svelte",
+  "Select.svelte",
+  "TextField.svelte",
+  "Tabs.svelte",
+  "Tooltip.svelte",
+  "Dialog.svelte",
+  "Dropdown.svelte",
+  "Toast.svelte",
+  "EmptyState.svelte",
+  "Spinner.svelte",
 ] as const;
 
 const STATUS_CLASSES = [
@@ -672,10 +684,10 @@ describe("core UI components", () => {
     );
     expect(lexicon).toContain("grid-template-columns: minmax(0, 1fr)");
 
-    // Group B uses a balanced 3x2 grid and a bold diagonal slash head.
+    // Group B uses a balanced 3x2 grid and an engraved parallelogram slash head.
     expect(lexicon).toContain("lex-grid-three");
     expect(lexicon).toContain("slash-head");
-    expect(lexicon).toContain("stroke-width: 6");
+    expect(lexicon).toContain("polygon");
 
     // Three standardized backdrops: staff, rhythm line and neutral.
     expect(lexicon).toContain("staffBackdrop");
