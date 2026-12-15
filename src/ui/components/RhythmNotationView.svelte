@@ -1,4 +1,5 @@
 <script lang="ts">
+import type { Snippet } from "svelte";
 import { STRING_LABELS } from "../../engine/technique";
 import {
   SONG_BEAT_WIDTH,
@@ -17,6 +18,8 @@ import { chartBarlineX, lyricRows, secondaryBeams } from "./staff";
 interface Props {
   ariaLabel?: string;
   compact?: boolean;
+  /** Keep the instrument above expandable annotations during playback. */
+  instrument?: Snippet;
   showFingeringControl?: boolean;
   visible?: Record<LayerId, boolean>;
   chartMaxHeight?: number;
@@ -42,6 +45,7 @@ let {
   tempo,
   tempoUnit = 1,
   compact = false,
+  instrument,
   showFingeringControl = false,
   visible = $bindable({
     chords: true,
@@ -183,23 +187,18 @@ const CHART_START_X = SONG_START_X;
 const chartTop = $derived(clock ? 102 : 28);
 const beatWidth = $derived(clock ? CHART_BEAT_WIDTH : 144);
 const lyrics = $derived(lyricRows(chart?.events ?? [], beatWidth));
+// Reserve the annotation rows in the lab. Removing just one aid must not
+// change staff scale, move the instrument below it or clip a restored lyric.
 const extraLyricHeight = $derived(
-  visible.lyrics ? Math.max(0, ...lyrics.map((label) => label.row)) * 12 : 0,
+  clock || visible.lyrics
+    ? Math.max(0, ...lyrics.map((label) => label.row)) * 12
+    : 0,
 );
 const chartHeight = $derived(
-  (clock
-    ? visible.lyrics
-      ? 128
-      : visible.strums
-        ? 116
-        : 102
-    : VIEW_HEIGHT - chartTop) + extraLyricHeight,
+  (clock ? 144 : VIEW_HEIGHT - chartTop) + extraLyricHeight,
 );
 const renderedHeight = $derived(
-  Math.min(
-    chartMaxHeight ?? chartHeight,
-    clock ? chartHeight - extraLyricHeight : chartHeight,
-  ),
+  Math.min(chartMaxHeight ?? chartHeight, clock ? 128 : chartHeight),
 );
 const CHART_END_PADDING = 30;
 
@@ -1628,6 +1627,9 @@ $effect(() => {
     </footer>
   {/snippet}
 
+  {#if instrument}
+    <div class="rv-instrument">{@render instrument()}</div>
+  {/if}
   {#if compact}
     <details class="rv-options">
       <summary>Layers · hidden {activeLayers.filter(layer => !visible[layer.id]).map(layer => layer.id === "strums" ? "picking" : layer.label).join(", ") || "none"}</summary>
@@ -1659,6 +1661,13 @@ $effect(() => {
     padding: 0;
     gap: 0;
     border-radius: 8px;
+  }
+
+  .rv-instrument {
+    min-width: 0;
+    margin-block-start: var(--space-1);
+    /* Match the board's outer width so the two 1px borders share x = 0. */
+    margin-inline: -1px;
   }
 
   .rv-clef {

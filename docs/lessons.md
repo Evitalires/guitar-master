@@ -13,6 +13,11 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 - **Regla preventiva:** Regla concreta o check automático para que no vuelva a ocurrir.
 ```
 
+### [2026-12-14] L-040 [timing] Primer cuadro tras reanudar
+- **Síntoma:** En Edge, al iniciar [2,6) sin cuenta, el primer ID desaparecía un cuadro y regresaba sin cambiar de recorrido.
+- **Causa raíz:** El primer cuadro ya estaba en cola antes de fijar el ancla. Con ancla en 100 ms y lectura en 96 ms, el reloj extrapolaba hacia atrás y simulaba una entrada negativa.
+- **Regla preventiva:** Limitar ese cuadro al inicio del segmento vigente y conservar el signo de la cuenta real. Probar marcas previas al ancla tras reanudar, buscar y cambiar de velocidad.
+
 ### [2026-12-14] L-039 [timing] Retorno después de cambiar de canción
 - **Síntoma:** En dos vueltas de Mock Loop faltaban los ataques de retorno de Jingle Bells y Greensleeves al inyectar el instante programado.
 - **Causa raíz:** Restar marcas de tiempo grandes y fraccionarias podía producir 15,999999999999988 negras al completar 16. La tolerancia solo tenía en cuenta la magnitud en negras.

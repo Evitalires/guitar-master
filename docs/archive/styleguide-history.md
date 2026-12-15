@@ -1,5 +1,11 @@
 # Styleguide y seguimiento anterior al nuevo ciclo
 
+- **2026-12-14 · Fase 1 · Cuenta previa y anacrusa**
+  - El reloj expone la posición previa a q = 0 y conserva los límites de beatAt y progressAt.
+  - Amazing Grace entra en la cuenta 3. Los tiempos fuertes llegan a 1 y 4 s con tiempo inyectado.
+  - Siete casos de TDD. Verificación enfocada con 55 pruebas y 2411 aserciones. Revisión independiente sin hallazgos.
+  - Sigue el tresillo de corcheas. La medición y aprobación visual de Mock Loop siguen pendientes.
+
 - **2026-12-14 · Fase 1 · Unidad de tempo explícita**
   - El reloj admite unidades de tempo positivas y finitas, conserva la negra por defecto y mantiene el BPM escrito al cambiar la velocidad.
   - TDD con tiempo inyectado. El 6/8 a negra con puntillo 60 dura 2 s con pulsos a 0 y 1 s. Las cinco canciones pasan sus regresiones.

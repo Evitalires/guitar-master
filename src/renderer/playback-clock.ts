@@ -114,6 +114,9 @@ export class PlaybackClock {
   }
 
   private absoluteAt(nowMs: number): number {
+    // A queued animation frame can predate a resume, seek or rate change.
+    // The new segment starts at its anchor, including a signed count-in.
+    if (this.playing && nowMs < this.anchorMs) return this.anchorBeat;
     const beat = this.playing
       ? this.anchorBeat +
         ((nowMs - this.anchorMs) *

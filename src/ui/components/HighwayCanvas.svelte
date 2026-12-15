@@ -10,9 +10,11 @@ import {
   hitPressAmount,
 } from "../../renderer/highway-primitives";
 import {
+  type CameraMove,
   HIGHWAY_HIT_LATERAL,
   HIGHWAY_TRAVEL_SPAN,
   SONG_GUTTER,
+  cameraAt,
   projectFretboardRow,
   resolveHighwayProjection,
   stringDepth,
@@ -28,6 +30,7 @@ interface Props {
   pitch?: number;
   vanishingY?: number;
   extrusion?: number;
+  cameraMove?: CameraMove;
   scrollSpeed?: number;
   playing?: boolean;
   interval?: NotePillInterval;
@@ -64,6 +67,7 @@ let {
   pitch = 0.18,
   vanishingY = 0.17,
   extrusion = 7,
+  cameraMove,
   scrollSpeed = 0.25,
   playing = false,
   interval = "root",
@@ -102,6 +106,8 @@ const laneLabels = $derived.by(() => {
 });
 
 let canvas: HTMLCanvasElement | undefined = $state();
+let gutter: HTMLDivElement | undefined = $state();
+let moving = false;
 let reducedMotion = $state(false);
 const pressLoop = $derived(mode === "pill" && pillState === "hit");
 let context: CanvasRenderingContext2D | null = null;
@@ -156,14 +162,31 @@ function draw(timestamp = performance.now(), animated = false): void {
     scroll = next;
   }
 
+  const camera =
+    cameraMove && !reducedMotion && playing
+      ? cameraAt(cameraMove, timestamp)
+      : { pitch, vanishingY, extrusion };
+  if (gutter && (cameraMove || moving)) {
+    // Keep the DOM string names on the same projected rows as the canvas.
+    const projection = resolveHighwayProjection({ ...size, ...camera });
+    for (let i = 0; i < gutter.children.length; i++) {
+      const label = gutter.children[i];
+      if (label instanceof HTMLElement) {
+        const row = projectFretboardRow(
+          stringDepth(STRING_COUNT - 1 - i),
+          projection,
+        );
+        label.style.top = `${(100 * row.y) / size.height}%`;
+      }
+    }
+  }
+  moving = Boolean(cameraMove);
   drawHighwayScene(context, {
     width: size.width,
     songLoopBeats: clock?.getLoopBeats(),
     height: size.height,
+    ...camera,
     mode,
-    pitch,
-    vanishingY,
-    extrusion,
     scroll,
     press: pressLoop && !reducedMotion ? hitPressAmount(pressClock) : undefined,
     interval,
@@ -222,6 +245,7 @@ $effect(() => {
   void pitch;
   void vanishingY;
   void extrusion;
+  void cameraMove;
   void scrollSpeed;
   void interval;
   void pillState;
@@ -281,7 +305,7 @@ onMount(() => {
 
 <div class="highway-stage" class:with-labels={showStringNames} style:--gutter={`${SONG_GUTTER}px`}>
   {#if showStringNames}
-    <div class="string-gutter" aria-hidden="true">
+    <div class="string-gutter" bind:this={gutter} aria-hidden="true">
       {#each laneLabels as label (label.name)}
         <span class="string-letter" style={`top:${label.top}%`}>{label.name}</span>
       {/each}

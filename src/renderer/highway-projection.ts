@@ -109,6 +109,45 @@ function lerp(start: number, end: number, t: number): number {
   return start + (end - start) * t;
 }
 
+export interface HighwayCamera {
+  readonly pitch: number;
+  readonly vanishingY: number;
+  readonly extrusion: number;
+  readonly farHalfWidth?: number;
+}
+
+export interface CameraMove {
+  readonly from: HighwayCamera;
+  readonly to: HighwayCamera;
+  readonly startMs: number;
+  readonly durationMs: number;
+}
+
+/** Uniform depth spacing (curve = 1), no taper, no relief. Still six strings. */
+export function flatCamera(camera: HighwayCamera): HighwayCamera {
+  return {
+    ...camera,
+    pitch: (1 - 0.9) / 3.2,
+    extrusion: 0,
+    farHalfWidth: HIGHWAY_PROJECTION_DEFAULTS.nearHalfWidth,
+  };
+}
+
+export function cameraAt(move: CameraMove, nowMs: number): HighwayCamera {
+  const { from, to, startMs, durationMs } = move;
+  if (durationMs <= 0 || nowMs >= startMs + durationMs) return to;
+  if (nowMs <= startMs) return from;
+  const p = (nowMs - startMs) / durationMs;
+  const t = p * p * (3 - 2 * p);
+  const far = HIGHWAY_PROJECTION_DEFAULTS.farHalfWidth;
+  return {
+    pitch: lerp(from.pitch, to.pitch, t),
+    vanishingY: lerp(from.vanishingY, to.vanishingY, t),
+    extrusion: lerp(from.extrusion, to.extrusion, t),
+    farHalfWidth: lerp(from.farHalfWidth ?? far, to.farHalfWidth ?? far, t),
+  };
+}
+
 /** Fills in defaults and normalizes a projection config. */
 export function resolveHighwayProjection(
   overrides: Partial<HighwayProjectionConfig> = {},

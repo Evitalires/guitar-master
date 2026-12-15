@@ -11,6 +11,12 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 Archivo documental del 14 de diciembre de 2026 · [Conversación de diseño y Fase 0](archive/design-conversation/README.md). Se preservaron 33 mensajes, ocho citas y la imagen de referencia sin cambiar la fase activa.
 
+- **2026-12-14 · Fase 5 · Transiciones**
+  - Las etiquetas y ayudas cambian durante la reproducción. Los cambios de composición esperan al compás o retorno como aproximación a los límites de frase.
+  - Edge comprobó la continuidad de evento, recorrido y vuelta, la pausa y el movimiento reducido. El intervalo mediano de 17,24 ms superó el presupuesto de 16,67 ms. [Evidencia](phase-5.md).
+  - La revisión corrigió los saltos al cambiar velocidad, las etiquetas bloqueadas por una cámara pendiente y los cortes prematuros cerca del retorno. Verificación global con 249 pruebas y build.
+  - Pendientes la aprobación visual, la evaluación acústica y la medición física de rendimiento.
+
 - **2026-12-14 · Fase 4 · Player Lab**
   - Guía con cuenta previa, clic, batería sintética, huecos, bucles A/B y respuestas simuladas. El transporte comparte evento, recorrido y vuelta entre pentagrama, TAB y mástil.
   - Tiempo inyectado para 406 selecciones A/B y 120 ataques. [Mediciones y guion manual](phase-4.md).
@@ -37,10 +43,5 @@ Archivo documental del 14 de diciembre de 2026 · [Conversación de diseño y Fa
   - Verificación final con check, 211 pruebas, regresiones de cinco canciones y build.
   - La siguiente fase es Fundamentos. La medición y aprobación visual de Mock Loop siguen pendientes.
 
-- **2026-12-14 · Fase 1 · Cuenta previa y anacrusa**
-  - El reloj expone la posición previa a q = 0 y conserva los límites de beatAt y progressAt.
-  - Amazing Grace entra en la cuenta 3. Los tiempos fuertes llegan a 1 y 4 s con tiempo inyectado.
-  - Siete casos de TDD. Verificación enfocada con 55 pruebas y 2411 aserciones. Revisión independiente sin hallazgos.
-  - Sigue el tresillo de corcheas. La medición y aprobación visual de Mock Loop siguen pendientes.
 
 

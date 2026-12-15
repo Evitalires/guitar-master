@@ -1,6 +1,6 @@
 # Estado actual · 2026-12-14
 
-Fase 4 (Player Lab) implementada en la guía de estilos. Pendientes la comprobación acústica en navegador, la revisión física y la aprobación visual. [Evidencia de fase 4](phase-4.md).
+Fase 5 (Transiciones) implementada en la guía de estilos. Edge comprobó la continuidad de los ataques y el movimiento reducido. Siguen pendientes los 60 fps sostenidos, la comprobación acústica y la aprobación visual en dispositivo físico. [Evidencia de fase 5](phase-5.md).
 
 - Verificados el reloj, las unidades de tempo, la cuenta previa, la anacrusa, los tresillos, las ocurrencias de bucle y el desfase calibrado con tiempo simulado.
 - Mock Loop corregido en la guía. En Edge, dos vueltas de las cinco canciones dieron 120 ataques sincronizados y las 120 combinaciones de pantalla, canción y vista cupieron con los ajustes plegados. El movimiento reducido conserva la sincronización. [Mediciones](phase-2.md).

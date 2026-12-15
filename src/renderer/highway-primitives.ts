@@ -108,6 +108,7 @@ export interface HighwaySceneOptions {
   readonly mode: HighwaySceneMode;
   readonly songLoopBeats?: number;
   readonly pitch?: number;
+  readonly farHalfWidth?: number;
   readonly vanishingY?: number;
   readonly extrusion?: number;
   /** Horizontal scroll offset in travel units. */
@@ -851,6 +852,7 @@ export function drawHighwayScene(
     width: options.width,
     height: options.height,
     pitch: options.pitch,
+    farHalfWidth: options.farHalfWidth,
     songLoopBeats: options.songLoopBeats,
     vanishingY: options.vanishingY,
   });

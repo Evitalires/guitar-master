@@ -1,5 +1,5 @@
 <script lang="ts">
-import { onDestroy } from "svelte";
+import { onDestroy, onMount, untrack } from "svelte";
 import { LabBacking } from "../audio/lab-backing";
 import { pitchClassName } from "../engine/notation";
 import type { LabelMode, ScaleName } from "../engine/types";
@@ -10,14 +10,26 @@ import {
   type TimingFeedbackTone,
 } from "../renderer/highway-primitives";
 import {
+  type CameraMove,
+  cameraAt,
+  flatCamera,
+} from "../renderer/highway-projection";
+import {
   HIGHWAY_SONGS,
-  type HighwayLabelMode,
   type HighwaySong,
   getHighwaySong,
   latestAttack,
   songHighwayScene,
   withDegreeRoot,
 } from "../renderer/highway-songs";
+import {
+  HIGHWAY_VIEW_MODES,
+  type HighwayViewMode,
+  type LabView,
+  highwayLabelModeFor,
+  transitionWindow,
+  viewChange,
+} from "../renderer/lab-transitions";
 import { PlaybackClock } from "../renderer/playback-clock";
 import {
   type LabScenario,
@@ -165,17 +177,6 @@ const PREVIEW_ROOTS: readonly {
   { name: "F", pc: 5 },
 ];
 
-const HIGHWAY_VIEW_MODES = [
-  "tab",
-  "notes",
-  "tab-notes",
-  "standard-tab",
-  "standard-fret",
-  "standard",
-] as const;
-
-type HighwayViewMode = (typeof HIGHWAY_VIEW_MODES)[number];
-
 const HIGHWAY_VIEW_OPTIONS: readonly FilterOption[] = [
   { id: "tab", label: "TAB" },
   { id: "notes", label: "Notes" },
@@ -189,17 +190,6 @@ const INITIAL_HIGHWAY_SONG: HighwaySong = HIGHWAY_SONGS[0];
 
 function isHighwayViewMode(value: string): value is HighwayViewMode {
   return (HIGHWAY_VIEW_MODES as readonly string[]).includes(value);
-}
-
-function highwayLabelModeFor(mode: HighwayViewMode): HighwayLabelMode {
-  switch (mode) {
-    case "notes":
-      return "note";
-    case "tab-notes":
-      return "fret-note";
-    default:
-      return "fret";
-  }
 }
 
 let activeSection = $state("tokens");
@@ -305,7 +295,7 @@ let phraseLayers = $state({
   lyrics: true,
   nav: false,
 });
-let highwayViewMode = $state<HighwayViewMode>("tab");
+let requestedMode = $state<HighwayViewMode>("tab");
 let highwaySongId = $state(INITIAL_HIGHWAY_SONG.id);
 let highwayTempo = $state(INITIAL_HIGHWAY_SONG.bpm);
 let tempoUnit = $state(1);
@@ -350,26 +340,29 @@ const sourceSong = $derived(loopSection(fullSong, loopA, loopB));
 const highwaySong: HighwaySong = $derived(
   fixedRoot ? withDegreeRoot(sourceSong, previewRoot) : sourceSong,
 );
+const requestedView: LabView = $derived({
+  mode: requestedMode,
+  pitch: highwayPitch,
+  vanishingY:
+    requestedMode === "standard-tab" ? combinedHorizon : highwayVanishingY,
+  extrusion: highwayExtrusion,
+  staffPercent: combinedStaffPercent,
+});
+let shown = $state.raw<LabView>(untrack(() => requestedView));
+let cameraMove = $state.raw<CameraMove>();
+let stage = $state<HTMLDivElement>();
+let reducedMotion = $state(false);
+let waiting = $state<"layout" | "camera" | null>(null);
+const highwayViewMode = $derived(shown.mode);
 const combinedTab = $derived(highwayViewMode === "standard-tab");
 const hasHighway = $derived(
   highwayViewMode !== "standard" && highwayViewMode !== "standard-fret",
 );
-const effectiveHorizon = $derived(
-  combinedTab ? combinedHorizon : highwayVanishingY,
-);
+const effectiveHorizon = $derived(shown.vanishingY);
 const compactLoop = $derived(viewportHeight <= 540);
 // Leave the transport, folded layer controls and a complete staff visible.
 const instrumentHeight = $derived(
-  compactLoop
-    ? Math.max(
-        112,
-        Math.min(
-          200,
-          viewportHeight -
-            (notationLayers.lyrics ? 258 : notationLayers.strums ? 246 : 232),
-        ),
-      )
-    : 240,
+  compactLoop ? Math.max(112, Math.min(200, viewportHeight - 258)) : 240,
 );
 const highwayScene = $derived(
   songHighwayScene(
@@ -388,7 +381,7 @@ const highwayFilterGroups: readonly FilterGroupData[] = $derived([
   {
     id: "view",
     label: "View",
-    value: highwayViewMode,
+    value: requestedMode,
     options: HIGHWAY_VIEW_OPTIONS,
   },
   {
@@ -415,6 +408,105 @@ $effect(() => {
     pendingStart = undefined;
     return backing.run(mockClock, pulses, mix, begin);
   }
+});
+
+onMount(() => {
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const sync = () => {
+    reducedMotion = motion.matches;
+  };
+  sync();
+  motion.addEventListener("change", sync);
+  return () => motion.removeEventListener("change", sync);
+});
+
+// Only schedule on a request or transport change. The renderer interpolates
+// the camera itself. This effect never configures the clock or the audio queue.
+$effect(() => {
+  void restartCount;
+  void highwayPlaying;
+  void playbackSpeed;
+  void highwayTempo;
+  void tempoUnit;
+  const element = stage;
+  if (!element) return;
+  const reduced = reducedMotion;
+  const material = sourceSong;
+  const target = requestedView;
+  const current = untrack(() => shown);
+  const previousMove = untrack(() => cameraMove);
+  let from = previousMove
+    ? { ...current, ...cameraAt(previousMove, performance.now()) }
+    : current;
+  const change = viewChange(from, target);
+  if (change !== "layout") from = { ...from, mode: target.mode };
+  shown = from;
+  cameraMove = undefined;
+  let timer: number;
+  let fade: Animation | undefined;
+
+  const apply = () => {
+    const startMs = performance.now();
+    const { waitMs, durationMs } = transitionWindow(
+      material,
+      mockClock,
+      startMs,
+      change,
+      reduced,
+    );
+    if (waitMs > 0) {
+      waiting = change === "layout" ? "layout" : "camera";
+      timer = window.setTimeout(apply, Math.ceil(waitMs));
+      return;
+    }
+    waiting = null;
+    if (!durationMs) {
+      shown = target;
+      return;
+    }
+
+    const finish = () => {
+      cameraMove = undefined;
+    };
+    if (change === "camera") {
+      shown = target;
+      cameraMove = { from, to: target, startMs, durationMs };
+      timer = window.setTimeout(finish, durationMs);
+      return;
+    }
+
+    // Fade through the flat plane. Never turn a string into a pitch line
+    // or put two sets of moving targets on top of one another.
+    const half = durationMs / 2;
+    fade = element.animate(
+      [{ opacity: 1 }, { opacity: 0.45 }, { opacity: 1 }],
+      { duration: durationMs, easing: "ease-in-out" },
+    );
+    cameraMove = { from, to: flatCamera(from), startMs, durationMs: half };
+    timer = window.setTimeout(() => {
+      if (performance.now() >= startMs + durationMs) {
+        // Background tab or long task. Recheck the next target before remounting.
+        from = { ...from, ...flatCamera(from) };
+        shown = from;
+        finish();
+        apply();
+        return;
+      }
+      shown = target;
+      cameraMove = {
+        from: flatCamera(target),
+        to: target,
+        startMs: startMs + half,
+        durationMs: half,
+      };
+      timer = window.setTimeout(finish, half);
+    }, half);
+  };
+  apply();
+  return () => {
+    window.clearTimeout(timer);
+    fade?.cancel();
+  };
 });
 
 // Sample the clock on the first frame of each occurrence. The displayed
@@ -512,7 +604,7 @@ function seekMockLoop(q: number): void {
 
 function selectHighwayFilter(groupId: string, optionId: string): void {
   if (groupId === "view" && isHighwayViewMode(optionId)) {
-    highwayViewMode = optionId;
+    requestedMode = optionId;
     return;
   }
   if (groupId === "song") {
@@ -2491,7 +2583,7 @@ function report(action: string, title: string): void {
           <div id="sg-mock-loop" class="sg-highway-sandbox">
             <div class="sg-highway-sample">
               <div class="sg-mock-header">
-                <h4>Mock loop · simulation</h4>
+                <h4 aria-live="polite">{waiting === "layout" ? "Next bar/A" : waiting === "camera" ? "After note" : "Mock loop"} · simulation</h4>
                 <span class="sg-mock-meter">{highwayTimeSignature}{highwayTimeSignature === "6/8" ? " (3+3)" : ""} · {tempoGlyph} = {highwayTempo}{playbackSpeed === 100 ? "" : ` × ${playbackSpeed}%`}</span>
                 <span class="sg-mock-meter" bind:this={cueLabel}></span>
                 {#if highwayViewMode !== "standard"}
@@ -2527,7 +2619,9 @@ function report(action: string, title: string): void {
                 <Button variant="outlined" onclick={restartMockLoop}>Restart</Button>
               </div>
               {#key restartCount}
-              <div class="sg-highway-stage" style:--neck-limit={`${instrumentHeight}px`}>
+              <div class="sg-highway-stage" bind:this={stage} data-view={highwayViewMode}
+                data-transition={waiting ? "waiting" : cameraMove ? "moving" : "idle"}
+                style:--neck-limit={`${instrumentHeight}px`}>
                 {#if highwayViewMode === "standard"}
                   <div class="sg-song-board">
                     <RhythmNotationView
@@ -2547,29 +2641,33 @@ function report(action: string, title: string): void {
                     <RhythmNotationView
                       compact
                       bind:visible={notationLayers}
-                      chartMaxHeight={viewportHeight * combinedStaffPercent / 100}
+                      chartMaxHeight={viewportHeight * shown.staffPercent / 100}
                       chart={highwayRhythmChart}
                       clock={mockClock}
                       tempo={highwayTempo}
                       {tempoUnit}
                       playing={highwayPlaying}
                       ariaLabel={`${highwaySong.title} standard notation above the tab highway`}
-                    />
-                    <HighwayCanvas
-                      mode="scene"
-                      height={instrumentHeight}
-                      pitch={highwayPitch}
-                      vanishingY={combinedHorizon}
-                      extrusion={highwayExtrusion}
-                      playing={highwayPlaying}
-                      clock={mockClock}
-                      showHitLine={highwayShowHitLine}
-                      showJumpArc={highwayShowJumpArc}
-                      showTimingBadge={false}
-                      showInlays={highwayShowInlays}
-                      scene={highwayScene}
-                      ariaLabel={`${highwaySong.title} scrolling tab highway below the staff`}
-                    />
+                    >
+                      {#snippet instrument()}
+                        <HighwayCanvas
+                          mode="scene"
+                          height={instrumentHeight}
+                          pitch={shown.pitch}
+                          vanishingY={shown.vanishingY}
+                          extrusion={shown.extrusion}
+                          {cameraMove}
+                          playing={highwayPlaying}
+                          clock={mockClock}
+                          showHitLine={highwayShowHitLine}
+                          showJumpArc={highwayShowJumpArc}
+                          showTimingBadge={false}
+                          showInlays={highwayShowInlays}
+                          scene={highwayScene}
+                          ariaLabel={`${highwaySong.title} scrolling tab highway below the staff`}
+                        />
+                      {/snippet}
+                    </RhythmNotationView>
                   </div>
                 {:else if highwayViewMode === "standard-fret"}
                   <div class="sg-song-board">
@@ -2582,23 +2680,27 @@ function report(action: string, title: string): void {
                       {tempoUnit}
                       playing={highwayPlaying}
                       ariaLabel={`${highwaySong.title} standard notation above the fretboard`}
-                    />
-                    <SongFretboard
-                      song={highwaySong}
-                      clock={mockClock}
-                      playing={highwayPlaying}
-                      colorMode={previewColorMode}
-                      labelMode={previewLabelMode === "finger" ? "name" : previewLabelMode}
-                      ariaLabel={`${highwaySong.title} static fretboard with notes revealed on the beat`}
-                    />
+                    >
+                      {#snippet instrument()}
+                        <SongFretboard
+                          song={highwaySong}
+                          clock={mockClock}
+                          playing={highwayPlaying}
+                          colorMode={previewColorMode}
+                          labelMode={previewLabelMode === "finger" ? "name" : previewLabelMode}
+                          ariaLabel={`${highwaySong.title} static fretboard with notes revealed on the beat`}
+                        />
+                      {/snippet}
+                    </RhythmNotationView>
                   </div>
                 {:else}
                   <HighwayCanvas
                     mode="scene"
                     height={compactLoop ? 220 : 300}
-                    pitch={highwayPitch}
-                    vanishingY={highwayVanishingY}
-                    extrusion={highwayExtrusion}
+                    pitch={shown.pitch}
+                    vanishingY={shown.vanishingY}
+                    extrusion={shown.extrusion}
+                    {cameraMove}
                     playing={highwayPlaying}
                     clock={mockClock}
                     showHitLine={highwayShowHitLine}
@@ -2623,6 +2725,10 @@ function report(action: string, title: string): void {
                 q = written quarter notes · Frame = first sample after attack or control change.
                 Simulation only · no microphone, scores or history.
                 {#if soundUnavailable}Audio unavailable. The clock continues silently.{/if}
+              </p>
+              <p class="sg-readout">
+                Labels change in place. During playback, a new layout waits for a bar or loop start.
+                Pause to switch immediately. {reducedMotion ? "Reduced motion · no fade." : ""}
               </p>
               <div class="sg-highway-controls">
                 <label class="sg-control">
@@ -2706,7 +2812,7 @@ function report(action: string, title: string): void {
               <p class="sg-readout">
                 {highwaySong.title} · {highwaySong.loopBeats} quarter notes per loop
                 {#if hasHighway}
-                  · Tilt {highwayPitch.toFixed(2)} · Horizon {Math.round(effectiveHorizon * 100)}%
+                  · Tilt {shown.pitch.toFixed(2)} · Horizon {Math.round(effectiveHorizon * 100)}%
                 {/if}
               </p>
               <div class="sg-highway-controls">
