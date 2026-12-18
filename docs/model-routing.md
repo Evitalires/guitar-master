@@ -73,7 +73,7 @@ H-010, 18-12-2026. Adaptador manual de solo lectura para los cuatro turnos compl
 bun .agents/codex-gm01.ts 01 <archivo-del-turno>
 ```
 
-Sustituir el marcador por la ruta local entre comillas. Sin opción devuelve un resumen de validación en stdout. Con `--event` devuelve únicamente un evento de uso v2 por turno, validado por decode. El rol local y la categoría implementation proceden del diseño del ejercicio. No infiere aceptación, asistencia, coste o saldo. No hay importación, sondeo, hook ni escritura de registros. No conectar la salida a un colector antes de la revisión arquitectónica y de privacidad.
+Sustituir el marcador por la ruta local entre comillas. Sin opción devuelve un resumen de validación en stdout. Con `--event` devuelve únicamente un evento de uso v2 por turno, validado por decode. El rol local y la categoría implementation proceden del diseño del ejercicio. No infiere aceptación, asistencia, coste o saldo. No hay importación, sondeo, hook ni escritura de registros. Conectar la salida a un colector requiere autorización aparte.
 
 La investigación acotó la consulta de solo lectura del índice local al directorio exacto de cada participante y la ventana de GM01. Un único resultado por participante. El adaptador no consulta el índice. Comprueba el directorio real de sesiones, el resumen SHA-256 del nombre de archivo autorizado por participante, la raíz de trabajo, versión, proveedor, inicio y continuidad de ordinales. La lista limita el alcance, no autentica el contenido. Procesa el flujo JSONL por líneas, descarta mensajes y salidas por cabecera y cuenta llamadas sin interpretar sus argumentos. No exporta rutas, identificadores de sesión ni texto libre. Rechaza turnos múltiples, compactados, incompletos o con contadores discordantes.
 
@@ -90,7 +90,7 @@ Los incrementos de usage sumaron exactamente turn_token_usage y total_token_usag
 
 Se valida cada línea completa sin deserializar mensajes ni argumentos. Las claves de metadatos se decodifican antes de detectar duplicados, incluidos escapes Unicode. Se rechazan claves de más de 256 unidades UTF-16 en la representación JSON, incluidas las comillas. Cada marca UTC canónica con milisegundos debe caer dentro del intervalo cerrado de su participante. Inicio, cierre, modelo y esfuerzo deben coincidir con la referencia de GM01. El orden de claves no afecta al recuento. Se rechazan cierres truncados y discrepancias entre turn_context, peticiones y modelo directo de sesión si existe.
 
-En v2, cuando se conocen ambos valores, reasoning no puede superar output y el proveedor debe corresponder al modelo según el catálogo actual. OpenAI corresponde a Codex y DeepSeek a OpenCode. Se conservan los desconocidos. Los cambios quedan pendientes de aprobación independiente y la recogida automática sigue desactivada.
+En v2, cuando se conocen ambos valores, reasoning no puede superar output y el proveedor debe corresponder al modelo según el catálogo actual. OpenAI corresponde a Codex y DeepSeek a OpenCode. Se conservan los desconocidos. El [dictamen independiente de H-010](harness-roadmap.md#h-010--telemetría-automática-de-peticiones) aprueba únicamente el adaptador manual de solo lectura para P01–P04. La recogida automática sigue desactivada y sin autorización.
 
 ### Eventos v2 de H-010 y H-011
 

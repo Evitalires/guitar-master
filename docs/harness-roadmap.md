@@ -172,8 +172,30 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 - **Evidencia:** [Validación Codex GM01](model-routing.md#codex-gm01) repetida con 69 peticiones y 65 llamadas en cuatro turnos. Corregidos el total, las claves escapadas, los intervalos y la coherencia del esquema v2 (L-043).
 - **Plan:** Dividir · P0 · L · AM + AL.
 - **Dependencias propuestas:** Base H-001 e inventario H-007, validar cada fuente antes de automatizar.
-- **Bloqueos:** Solo se validó el formato de cuatro ejecuciones históricas. Recogida automática inactiva.
-- **Próximo paso:** Obtener aprobación independiente de las correcciones para el adaptador manual. Ampliar el alcance o automatizar requiere autorización aparte.
+- **Bloqueos:** La recogida automática sigue desactivada y sin autorización. El dictamen no cubre sesiones adicionales, proveedores, versiones, importaciones, hooks ni activación de la recogida.
+- **Próximo paso:** H-010 permanece abierto para validar otras fuentes y abordar la recogida automática. Se requiere autorización aparte antes de ampliar el alcance o activar la recogida.
+
+### Dictamen independiente de arquitectura y privacidad · APPROVED
+
+GPT-6.3 Astra High aprobó exclusivamente el adaptador manual de solo lectura para las cuatro ejecuciones históricas de Codex GM01 (P01–P04). El commit `bf6559d` resolvió los cuatro hallazgos respecto a `57405a7`.
+
+| Hallazgo resuelto | Evidencia revisada |
+|---|---|
+| Totales de peticiones y llamadas | La suma independiente de las [cuatro filas publicadas](model-routing.md#L80) dio **69 peticiones y 65 llamadas**. |
+| Claves duplicadas con escapes Unicode | [El adaptador](../.agents/codex-gm01.ts#L118) rechaza claves codificadas de más de 256 unidades UTF-16 y decodifica las demás antes de detectar duplicados. |
+| Intervalos y cierres por participante | [Cada marca temporal](../.agents/codex-gm01.ts#L201) debe estar dentro del intervalo congelado y [el cierre](../.agents/codex-gm01.ts#L273) debe coincidir exactamente. |
+| Coherencia de razonamiento y salida, modelo y proveedor | [El validador v2](../.agents/telemetry.ts#L53) rechaza valores conocidos incompatibles y conserva los desconocidos. [GM01](../.agents/codex-gm01.ts#L252) fija modelo y esfuerzo por participante. |
+
+No se encontraron impedimentos dentro del alcance aprobado. El adaptador conserva la lista de archivos permitidos por participante, la extracción selectiva de metadatos, los mensajes de error genéricos y la exportación exclusiva por stdout. No se introdujo recogida automática ni otra vía de persistencia.
+
+**Verificación independiente.** Pasaron las 7 pruebas de `bun test tests/codex-gm01.test.ts` con 39 aserciones. En los cuatro perfiles, las pruebas sintéticas en memoria aceptaron 12 casos válidos, rechazaron 124 inválidos y superaron 96 comprobaciones de v2. Incluyeron claves escapadas de 140 unidades, ambos órdenes de duplicación, límites de longitud de claves y marcas un milisegundo fuera de cada intervalo.
+
+**Dos consideraciones no bloqueantes para una ampliación futura**
+
+- Los [hashes de los nombres](model-routing.md#L78) limitan los archivos admisibles sin autenticar su contenido.
+- El validador compartido v2 puede rechazar eventos incoherentes almacenados que antes se aceptaban. Esto es adecuado para el contrato revisado. Antes de ampliar su uso se debe evaluar la compatibilidad histórica.
+
+**Límite de la evidencia.** La revisión independiente comprobó la aritmética publicada y el comportamiento sintético. No consultó sesiones reales, datos privados del benchmark ni telemetría local, por lo que las mediciones históricas subyacentes siguen sin verificación independiente. La revisión no modificó archivos.
 
 ## H-011 · Medición de resultados por tarea
 
