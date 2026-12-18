@@ -13,7 +13,8 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
   - [Informe y protocolo GM02](archive/harness-v3-audit.md) y [registro aprobado](harness-roadmap.md).
   - Línea base con `bun run verify`, check sin errores ni avisos, 320 pruebas y 45 834 aserciones. Doctor fallaba por ruta de pre-hook (H-012, L-041).
   - H-014 y H-015 · `bun run harness:preflight` correcto y 4 pruebas de harness con 37 aserciones.
-  - H-012 · Hooks relativos desde la raíz del proyecto. Doctor correcto y 6 pruebas de harness con 53 aserciones. Registro real pendiente en H-013. Router suspendido y B2 pendiente de aprobación visual.
+  - H-012 cerrado tras revisión estándar. Doctor correcto y 6 pruebas de harness con 53 aserciones. Registro real pendiente en H-013.
+  - H-007 · [Inventario local](model-routing.md#inventario-local-h-007) y 19 pruebas de harness y router con 127 aserciones. Pendientes integración y revisión arquitectónica. Router suspendido y B2 pendiente de aprobación visual.
 
 Archivo documental del 14 de diciembre de 2026 · [Conversación de diseño y Fase 0](archive/design-conversation/README.md). Se preservaron 33 mensajes, ocho citas y la imagen de referencia sin cambiar la fase activa.
 

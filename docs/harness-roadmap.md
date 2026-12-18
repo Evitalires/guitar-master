@@ -110,7 +110,7 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 ## H-007 · Integración de capacidades del anfitrión
 
 - **Objetivo:** separar la intención del router de la ejecución real y detectar capacidades por anfitrión.
-- **Estado:** Pendiente.
+- **Estado:** En progreso.
 - **Riesgo:** Alto.
 - **Dependencias:** H-001, H-002.
 - **Archivos:** `.agents/router.ts`, `docs/model-routing.md`, documentación de anfitriones.
@@ -118,11 +118,11 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 - **Aceptación:** matriz de capacidades documentada y comprobada cuando el host lo permita.
 - **Revisión:** Arquitectónica.
 - **Verificación:** pruebas de simulación y comprobación de anfitrión disponible.
-- **Evidencia:** GM01 documenta ejecuciones, el selector solo expresa intención.
+- **Evidencia:** [Inventario local por versión](model-routing.md#inventario-local-h-007) del 18-12-2026 y contraste con GM01. Simulación de harness y router, 19 pruebas y 127 aserciones.
 - **Plan:** Dividir · P0 · M · AM.
 - **Dependencias propuestas:** Base H-001 para inventario, añadir H-002 para integración.
-- **Bloqueos:** Depende de capacidades observables de T3 Code, OpenCode, Codex y Antigravity.
-- **Próximo paso:** Inventariar señales y permisos antes de diseñar rutas para evitar delegación ficticia.
+- **Bloqueos:** Integración condicionada a H-002, autorización de enrutamiento y revisión arquitectónica independiente. Antigravity sin CLI confirmada.
+- **Próximo paso:** Contrastar solicitud y ejecución efectiva con evidencia autorizada por anfitrión. Conservar desconocidos y mantener H-013 pendiente.
 
 ## H-008 · Enrutamiento consciente de la continuidad de contexto
 
@@ -194,7 +194,7 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 ## H-012 · Hooks portables y correcciones del doctor
 
 - **Objetivo:** eliminar rutas absolutas dependientes de la máquina y alinear doctor con la configuración real.
-- **Estado:** Pendiente de revisión.
+- **Estado:** Completado.
 - **Riesgo:** Medio.
 - **Dependencias:** Ninguna.
 - **Archivos:** `.agents/hooks.json`, `.agents/doctor.ts`, `.agents/hooks/guard.ts`, `tests/harness.test.ts`.
@@ -202,10 +202,10 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 - **Aceptación:** doctor comprueba la configuración portable y falla ante desviaciones.
 - **Revisión:** Estándar.
 - **Verificación:** `bun run harness:doctor`, `bun test tests/harness.test.ts`.
-- **Evidencia:** Doctor valida comandos relativos y matchers de las tres fases. Simulación desde dos raíces con espacios, incluida denegación de edición protegida.
+- **Evidencia:** Revisión estándar de `40b8aa5` el 18-12-2026 sin hallazgos bloqueantes. Los tres comandos relativos conservan matchers y tiempos. Doctor correcto y 6 pruebas de harness con 53 aserciones. La simulación en dos raíces con espacios comprueba denegación de edición protegida, aviso post y salida de Stop con continuación activa.
 - **Plan:** Retener · P0 · S · AL.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** Revisión estándar. La comprobación de registro real corresponde a H-013.
+- **Próximo paso:** Ninguno en H-012. Registro y ejecución efectiva de Stop corresponden a H-013 tras H-007.
 
 ## H-013 · Integración de aplicación en tiempo de ejecución
 

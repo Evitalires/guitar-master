@@ -1,5 +1,7 @@
 # Selección de modelos en Guitar Master
 
+**Suspensión vigente según [AGENTS.md](../AGENTS.md).** Las instrucciones de selección que siguen quedan inactivas hasta autorización explícita. El inventario H-007 es de solo lectura.
+
 El padre aplica [task-router](../.agents/skills/task-router/SKILL.md) antes de investigar. Recomendada una sesión con Sol Low. El [selector local](../.agents/router.ts) ordena candidatos y explica exclusiones. El padre interpreta la tarea y consulta el catálogo de T3. Sólo el anfitrión puede delegar. Un resultado `delegate` indica intención. Para confirmar ejecución comprueba el modelo ejecutado y el estado del agente.
 
 ## Probar sin enviar trabajo
@@ -43,6 +45,21 @@ Antes del cierre, `bun run harness:preflight` comprueba los límites y enlaces l
 - Usar pruebas específicas durante el desarrollo. Escribir los registros antes del cierre y ejecutar una sola vez `bun run verify --build` tras la última edición. Omitir --build sólo cuando no sea obligatorio. La ejecución normal siempre es nueva. Consultar .verification-error.local si falla.
 - Stop y `bun run verify --build --confirm` reutilizan el recibo de cinco minutos si coinciden versión de Bun, contenido rastreado y nuevo no ignorado, y cobertura requerida. Sólo current.md y progress.md de docs se validan por separado. --confirm sirve para auditar una ejecución previa. No reemplaza la verificación final. Cambios de entorno o dependencias instaladas requieren ejecución nueva.
 - Desarrollo con `bun install` y `bun --bun run dev`. [Decisiones](decisions.md).
+
+## Inventario local H-007
+
+Windows, 18-12-2026. Se consultaron versiones y ayuda local desde la raíz del proyecto. El [informe de referencia](archive/harness-v3-audit.md) conserva el catálogo estático y las observaciones de GM01. La versión de una CLI puede diferir de la aplicación de escritorio y del proveedor en uso.
+
+| Cliente y evidencia reproducible | Opciones declaradas por la ayuda | Ejecución observada y límites |
+|---|---|---|
+| Codex CLI 0.177.4 · `codex --version`, `codex --help` | `--model`, `--sandbox`, `--ask-for-approval`, resume y fork | En esta sesión de escritorio se comprobó lectura del proyecto y verificación Bun con permiso adicional. La CLI informó restricciones sobre alias temporales. GM01 usó otra versión y recuperó contadores de turno posteriormente. |
+| OpenCode 2.6.3 · `opencode --version`, `opencode run --help` | `--model` con proveedor y variante, `--agent`, sesión, continuación y fork | La versión necesitó permiso para abrir el log local. La opción de aprobación automática no se usó. GM01 observó DeepSeek mediante T3. Sin prueba autónoma de permisos, verificación ni contadores de OpenCode. |
+| T3 0.1.16 · `t3 --version`, `t3 --help`, `t3 thread start --help` | Directorio de trabajo, hilos, pareja `--provider` y `--model`, opciones por modelo mediante `--option`, incluido esfuerzo cuando se admite | GM01 observó pruebas, commit y proyecciones de turno con permisos amplios. No se abrió un hilo ni se comprobó el servidor actual. |
+| Antigravity · `Get-Command antigravity` | Sin coincidencia en PATH en esta sesión | Solo consta la referencia estática a Gemini. Instalación, versión, selección, permisos y ejecución desconocidos. |
+
+**Criterio de lectura.** La ayuda indica qué se puede solicitar. Para confirmar una ejecución se necesita un resultado del cliente vinculado al intento con proveedor, ID efectivo y esfuerzo cuando esté disponible. Una recomendación `delegate`, un selector de agente o un hilo existente no acreditan un relevo. Si falta confirmación, conservar el dato como desconocido y no sustituir el modelo. Reanudar una sesión tampoco acredita continuidad de caché.
+
+Las simulaciones en `tests/task-router.test.ts` y `tests/harness.test.ts` cubren decisiones locales, restricciones y guardas. No se consultaron cuentas, saldos, trazas ni catálogos remotos. En los cuatro clientes siguen sin comprobarse la disponibilidad efectiva por cuenta, delegación, cuota compartida, telemetría automática del proyecto y registro de hooks. La integración espera H-002 y revisión independiente. H-013 permanece pendiente.
 
 ## Medición real
 
