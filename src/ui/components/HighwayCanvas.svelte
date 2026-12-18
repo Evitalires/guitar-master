@@ -2,10 +2,13 @@
 import { onMount } from "svelte";
 import type { MockHighwayScene } from "../../renderer/highway-mock";
 import {
+  CHORD_CHEVRON_CYCLE_MS,
   type HighwaySceneMode,
   type NotePillInterval,
   type NotePillState,
+  type SlabSpecimen,
   type TimingFeedbackTone,
+  chordChevronPhase,
   drawHighwayScene,
   hitPressAmount,
 } from "../../renderer/highway-primitives";
@@ -21,9 +24,14 @@ import {
 } from "../../renderer/highway-projection";
 import { displayBeat } from "../../renderer/highway-songs";
 import type { PlaybackClock } from "../../renderer/playback-clock";
+import HighwayCues from "./HighwayCues.svelte";
 import { markProjection } from "./projection-marker";
+import type { TechniqueFeedback } from "./technique-pill";
 
 interface Props {
+  targets?: readonly import("../../renderer/tempo-ball").Landing[];
+  diagrams?: boolean;
+  techniqueFeedback?: (timestamp: number) => TechniqueFeedback | undefined;
   ariaLabel: string;
   mode?: HighwaySceneMode;
   height?: number;
@@ -38,6 +46,7 @@ interface Props {
   stringIndex?: number;
   pillLabel?: string;
   chordLabel?: string;
+  slab?: SlabSpecimen;
   feedbackTone?: TimingFeedbackTone;
   showHitLine?: boolean;
   showJumpArc?: boolean;
@@ -47,6 +56,8 @@ interface Props {
   scene?: MockHighwayScene;
   /** Hide the scrolling fret grid for a bare TAB highway. */
   showFretWires?: boolean;
+  /** Align the leading edge of each TAB pill to the staff attack. */
+  anchorTabAtStart?: boolean;
   /** Render string letters in a DOM gutter beside the canvas. */
   showStringNames?: boolean;
   /** Top-to-bottom labels: high e first, low E last. */
@@ -63,6 +74,8 @@ const STRING_COUNT = 6;
 let {
   ariaLabel,
   mode = "fretboard",
+  diagrams = false,
+  techniqueFeedback,
   height = 220,
   pitch = 0.18,
   vanishingY = 0.17,
@@ -75,6 +88,7 @@ let {
   stringIndex = 2,
   pillLabel = "R",
   chordLabel = "Cmaj7",
+  slab,
   feedbackTone = "perfect",
   showHitLine = true,
   showJumpArc = true,
@@ -82,6 +96,8 @@ let {
   showInlays = true,
   scene,
   showFretWires = true,
+  targets,
+  anchorTabAtStart = false,
   showStringNames = true,
   stringNames = ["e", "B", "G", "D", "A", "E"],
   clock,
@@ -90,6 +106,7 @@ let {
 const laneLabels = $derived.by(() => {
   const projection = resolveHighwayProjection({
     width: 1000,
+    songLoopBeats: clock?.getLoopBeats(),
     height,
     pitch,
     vanishingY,
@@ -105,17 +122,22 @@ const laneLabels = $derived.by(() => {
   });
 });
 
+let cues = $state<HighwayCues>();
 let canvas: HTMLCanvasElement | undefined = $state();
 let gutter: HTMLDivElement | undefined = $state();
 let moving = false;
 let reducedMotion = $state(false);
 const pressLoop = $derived(mode === "pill" && pillState === "hit");
+const chordFlow = $derived(mode === "chord");
+const sceneChordFlow = $derived(mode === "scene" && playing);
 let context: CanvasRenderingContext2D | null = null;
 let frameId = 0;
 let lastTimestamp = 0;
 let scroll = 0;
 let pressClock = 0;
+let flowClock = 0;
 let size = { width: 0, height: 0 };
+let heldCue = Number.NaN;
 let dpr = 1;
 
 function resize(): void {
@@ -155,10 +177,22 @@ function draw(timestamp = performance.now(), animated = false): void {
       markProjection(canvas, scene.attacks, positionAtFrame);
     const position =
       reducedMotion && scene?.attacks
-        ? displayBeat(scene.attacks, progress * length, true) / length
+        ? displayBeat(
+            scene.attacks,
+            positionAtFrame.absoluteBeat < 0
+              ? positionAtFrame.absoluteBeat
+              : positionAtFrame.beat,
+            true,
+          ) / length
         : progress;
     const next = position * HIGHWAY_TRAVEL_SPAN - HIGHWAY_HIT_LATERAL;
-    if (animated && reducedMotion && scroll === next) return;
+    const cueBeat =
+      reducedMotion && targets
+        ? displayBeat(targets, positionAtFrame.beat, true)
+        : 0;
+    if (animated && reducedMotion && scroll === next && heldCue === cueBeat)
+      return;
+    heldCue = cueBeat;
     scroll = next;
   }
 
@@ -168,7 +202,11 @@ function draw(timestamp = performance.now(), animated = false): void {
       : { pitch, vanishingY, extrusion };
   if (gutter && (cameraMove || moving)) {
     // Keep the DOM string names on the same projected rows as the canvas.
-    const projection = resolveHighwayProjection({ ...size, ...camera });
+    const projection = resolveHighwayProjection({
+      ...size,
+      ...camera,
+      songLoopBeats: clock?.getLoopBeats(),
+    });
     for (let i = 0; i < gutter.children.length; i++) {
       const label = gutter.children[i];
       if (label instanceof HTMLElement) {
@@ -181,7 +219,20 @@ function draw(timestamp = performance.now(), animated = false): void {
     }
   }
   moving = Boolean(cameraMove);
+  if (clock && cues)
+    cues.paint(
+      scroll,
+      resolveHighwayProjection({
+        ...size,
+        ...camera,
+        songLoopBeats: clock.getLoopBeats(),
+      }),
+      reducedMotion,
+      playing,
+      techniqueFeedback?.(timestamp),
+    );
   drawHighwayScene(context, {
+    overlayGestures: !!cues,
     width: size.width,
     songLoopBeats: clock?.getLoopBeats(),
     height: size.height,
@@ -194,6 +245,11 @@ function draw(timestamp = performance.now(), animated = false): void {
     stringIndex,
     pillLabel,
     chordLabel,
+    slab,
+    chevronPhase:
+      (chordFlow || sceneChordFlow) && !reducedMotion
+        ? chordChevronPhase(flowClock)
+        : undefined,
     feedbackTone,
     showHitLine,
     showJumpArc: showJumpArc && !reducedMotion,
@@ -201,11 +257,21 @@ function draw(timestamp = performance.now(), animated = false): void {
     showInlays,
     scene,
     showFretWires,
+    ball:
+      targets && clock
+        ? {
+            targets,
+            beat:
+              clock.positionAt(timestamp) < 0 ? -1 : clock.beatAt(timestamp),
+            reduced: reducedMotion,
+          }
+        : undefined,
+    anchorTabAtStart,
   });
 }
 
 function animate(timestamp: number): void {
-  if ((!playing && !pressLoop) || (reducedMotion && !clock)) {
+  if ((!playing && !pressLoop && !chordFlow) || (reducedMotion && !clock)) {
     frameId = 0;
     return;
   }
@@ -218,6 +284,9 @@ function animate(timestamp: number): void {
   }
   if (pressLoop) {
     pressClock = (pressClock + delta) % 1500;
+  }
+  if ((chordFlow || sceneChordFlow) && !reducedMotion) {
+    flowClock = (flowClock + delta) % CHORD_CHEVRON_CYCLE_MS;
   }
   draw(timestamp, true);
   frameId = requestAnimationFrame(animate);
@@ -252,6 +321,7 @@ $effect(() => {
   void stringIndex;
   void pillLabel;
   void chordLabel;
+  void slab;
   void feedbackTone;
   void showHitLine;
   void showJumpArc;
@@ -259,13 +329,18 @@ $effect(() => {
   void showInlays;
   void scene;
   void showFretWires;
+  void targets;
+  void techniqueFeedback;
+  void anchorTabAtStart;
   void playing;
   void reducedMotion;
   void pressLoop;
+  void chordFlow;
+  void sceneChordFlow;
   void clock;
 
   draw();
-  if ((playing || pressLoop) && (!reducedMotion || clock)) {
+  if ((playing || pressLoop || chordFlow) && (!reducedMotion || clock)) {
     startLoop();
   } else {
     stopLoop();
@@ -303,13 +378,16 @@ onMount(() => {
 });
 </script>
 
-<div class="highway-stage" class:with-labels={showStringNames} style:--gutter={`${SONG_GUTTER}px`}>
+<div class="highway-stage" class:with-labels={showStringNames} style:--gutter={`${showStringNames ? SONG_GUTTER : 0}px`}>
   {#if showStringNames}
     <div class="string-gutter" bind:this={gutter} aria-hidden="true">
       {#each laneLabels as label (label.name)}
         <span class="string-letter" style={`top:${label.top}%`}>{label.name}</span>
       {/each}
     </div>
+  {/if}
+  {#if scene && clock && (scene.chords.length || scene.techniques?.length)}
+    <HighwayCues bind:this={cues} {scene} {diagrams} length={scene.loopBeats ?? clock.getLoopBeats()}/>
   {/if}
   <canvas
     bind:this={canvas}
@@ -321,6 +399,7 @@ onMount(() => {
 
 <style>
   .highway-stage {
+    position:relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-items: stretch;

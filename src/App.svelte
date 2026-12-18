@@ -1,20 +1,25 @@
 <script lang="ts">
 import { onMount } from "svelte";
+import { LabBacking, practiceGuitar } from "./audio/lab-backing";
 import {
   type MicAnalysisSnapshot,
   MicController,
   type MicSignalSnapshot,
 } from "./audio/mic-controller";
+import { PrivateTakes } from "./audio/private-takes";
 import { ReferenceSynth } from "./audio/synth";
 import { ELECTIVE_CATALOG, instantiateElective } from "./engine/electives";
 import {
-  beatOffsetToMs,
+  TIMING_WINDOW_BEATS,
   computeNextSpeed,
   computeStars,
   evaluateTimingFeedback,
-  isChordChromaMatch,
-  isMonophonicMatch,
 } from "./engine/grading";
+import {
+  confidentMatch,
+  inputTime,
+  measuredDelay,
+} from "./engine/practice-input";
 import {
   appendPracticeExercises,
   createPracticeSessionState,
@@ -52,6 +57,8 @@ import {
   findEventAtCanvasPoint,
   renderHighwayFrame,
 } from "./renderer/highway-canvas";
+import { HIGHWAY_SONGS, type HighwaySong } from "./renderer/highway-songs";
+import { PracticePlayer, practiceSong } from "./renderer/practice-player";
 import {
   type PassHistoryEntry,
   type TimelineRollState,
@@ -61,7 +68,6 @@ import {
 import {
   CURRENT_QUEUE_VERSION,
   type PersistedAppState,
-  clearLegacyStarterQueue,
   defaultAppState,
   exportSessionJson,
   loadAllSrsCards,
@@ -71,6 +77,8 @@ import {
   saveAppState,
   saveSrsCard,
 } from "./storage/db";
+import Button from "./ui/components/Button.svelte";
+import TextField from "./ui/components/TextField.svelte";
 
 type MicStatus = "off" | "calibrating" | "listening" | "error";
 type FeedbackTone = "neutral" | "perfect" | "early" | "late" | "miss";
@@ -157,13 +165,43 @@ function closeSettings(): void {
 }
 
 let playheadBeat = 0;
-let lastFrameMs = 0;
+let song = $state.raw<HighwaySong>();
+let lastSong = HIGHWAY_SONGS[0];
+let countIn = $state(true);
+let guitarSound = $state(false);
+let drums = $state(false);
+let gap = $state(false);
+let delayText = $state("");
+let recording = $state<"idle" | "recording" | "finishing" | "error">("idle");
+let takeUrls = $state<string[]>([]);
+let review = $state.raw<HTMLAudioElement>();
+const takes = new PrivateTakes((status, urls) => {
+  recording = status;
+  takeUrls = urls;
+});
+let audio: AudioContext | undefined;
+let player: PracticePlayer;
+let lap = 0;
+let freshStart = true;
+let lastAttack = -1;
+let segmentStart = Number.POSITIVE_INFINITY;
+let maskedUntil = Number.NEGATIVE_INFINITY;
+const GUITAR_TAIL_MS = 500;
+let guitarMaskedUntil = Number.NEGATIVE_INFINITY;
+let referenceUntil = Number.NEGATIVE_INFINITY;
+let micPass = false;
+let partialPass = false;
+let pendingPlay = 0;
+let pendingMic = 0;
+let disposed = false;
+let stopCues: (() => void) | undefined;
+const backing = new LabBacking();
+const nowMs = () => (audio ? audio.currentTime * 1000 : performance.now());
 let lastUiUpdateMs = 0;
 let passCompleted = false;
 let timingOffsetsMs: number[] = [];
 let animationFrame = 0;
 let feedback: HighwayRenderState["feedback"] = null;
-let lastWrongPitchFeedbackMs = Number.NEGATIVE_INFINITY;
 let results = $state<EventHitStatus[]>([]);
 let history = $state<PassHistoryEntry[]>([]);
 let events: TimelineEvent[] = [];
@@ -193,7 +231,6 @@ const itemTitle = (item: QueueItem): string => {
     ? `${root} ${item.scale}`
     : `${root}${CHORD_TYPES[item.quality].suffix} ${CHORD_TYPES[item.quality].name}`;
 };
-const totalHits = $derived(results.filter((result) => result === 1).length);
 const filteredElectives = $derived(
   ELECTIVE_CATALOG.filter((entry) => {
     const matchesCategory =
@@ -204,26 +241,62 @@ const filteredElectives = $derived(
   }),
 );
 
+function clearResults() {
+  results = events.map(() => 0 as EventHitStatus);
+  timingOffsetsMs = events.map(() => 0);
+  passCompleted = false;
+  feedback = null;
+  micPass = mic.isActive();
+  partialPass = false;
+}
+
+function configurePlayer(from = 0, lead = false) {
+  player = new PracticePlayer({
+    song,
+    total: totalBeats,
+    loop: loopEnabled,
+    a: loopStartBeat,
+    b: loopEndBeat,
+    countIn: lead && countIn && !waitMode,
+    speed,
+    from,
+  });
+  lap = 0;
+  freshStart = from === 0 && !lead;
+  playheadBeat = player.at(nowMs()).beat;
+  currentBeatUi = Math.max(0, playheadBeat);
+}
+
 function rebuildPass(): void {
+  pausePlayback();
   const selected = queue[selectedIndex];
-  const active = selected ? [selected] : queue;
-  const pass = buildPassFromQueue(active, stage);
+  const pass = song
+    ? { events: practiceSong(song), totalBeats: song.loopBeats }
+    : buildPassFromQueue(selected ? [selected] : [], stage);
   events = pass.events;
   totalBeats = pass.totalBeats;
-  results = Array.from({ length: events.length }, () => 0 as EventHitStatus);
-  timingOffsetsMs = Array.from({ length: events.length }, () => 0);
-  playheadBeat = 0;
-  currentBeatUi = 0;
+  mic.setPolyphonic(events[0]?.kind === "chord");
   rollState.cameraX = null;
   history = [];
-  passCompleted = false;
-  loopStartBeat = null;
-  loopEndBeat = null;
+  loopStartBeat = loopEndBeat = null;
+  clearResults();
+  configurePlayer();
+}
+
+function selectSong(next?: HighwaySong) {
+  if (song === next) return;
+  song = next;
+  if (next) lastSong = next;
+  rebuildPass();
+  setFeedbackMessage(
+    next ? `${next.title} · chord degrees` : "Back to routine",
+  );
 }
 
 function persist(): void {
+  if (!appStateHydrated) return;
   saved = { ...saved, speed, theme, queue };
-  void saveAppState(saved);
+  void saveAppState($state.snapshot(saved));
 }
 
 function resizeCanvas(
@@ -261,46 +334,8 @@ function resizeCanvas(
 }
 
 function drawFrame(now: number): void {
-  const elapsed = lastFrameMs ? Math.min(0.1, (now - lastFrameMs) / 1000) : 0;
-  lastFrameMs = now;
-  if (isPlaying && waitMode && totalBeats > 0) {
-    const nextEvent = events.find((event, index) => results[index] === 0);
-    if (nextEvent) playheadBeat = nextEvent.beat;
-  }
-  if (isPlaying && !waitMode && totalBeats > 0) {
-    playheadBeat += elapsed * (100 / 60) * (speed / 100);
-    if (clickEnabled) {
-      const crossedBeat = Math.floor(playheadBeat);
-      const previousBeat = Math.floor(
-        playheadBeat - elapsed * (100 / 60) * (speed / 100),
-      );
-      if (crossedBeat > previousBeat)
-        synth.playMetronomeClick(crossedBeat % 4 === 0);
-    }
-    markMissedNotes();
-    const loopBoundary = loopEndBeat ?? totalBeats;
-    if (playheadBeat >= loopBoundary) {
-      if (loopEnabled) {
-        completePass();
-        playheadBeat = loopStartBeat ?? 0;
-        results = Array.from(
-          { length: events.length },
-          () => 0 as EventHitStatus,
-        );
-        timingOffsetsMs = Array.from({ length: events.length }, () => 0);
-        passCompleted = false;
-        setFeedbackMessage("Looping · new pass");
-      } else {
-        playheadBeat = totalBeats;
-        isPlaying = false;
-        completePass();
-      }
-    }
-  }
-  if (now - lastUiUpdateMs > 120) {
-    currentBeatUi = playheadBeat;
-    lastUiUpdateMs = now;
-  }
+  const visibleBeat =
+    isPlaying && !waitMode ? player.at(nowMs()).beat : playheadBeat;
   if (highwayCanvas) {
     const ctx = resizeCanvas(
       highwayCanvas,
@@ -315,8 +350,12 @@ function drawFrame(now: number): void {
           events,
           results,
           totalBeats,
-          currentBeat: playheadBeat,
+          currentBeat: visibleBeat,
           loop: loopEnabled,
+          loopStart: player?.start,
+          loopEnd: player?.end,
+          beatsPerBar: song?.beatsPerBar,
+          pickup: song?.pickup,
           labelMode,
           colorMode,
           feedback,
@@ -335,7 +374,7 @@ function drawFrame(now: number): void {
         history,
         currentEvents: events,
         currentResults: results,
-        currentBeat: playheadBeat,
+        currentBeat: Math.max(0, visibleBeat),
         colorMode,
         theme,
       };
@@ -345,16 +384,37 @@ function drawFrame(now: number): void {
   animationFrame = requestAnimationFrame(drawFrame);
 }
 
-function markMissedNotes(): void {
-  let changed = false;
-  for (let index = 0; index < events.length; index += 1) {
-    const event = events[index];
-    if (event && results[index] === 0 && playheadBeat > event.beat + 0.45) {
-      results[index] = 2;
-      changed = true;
+function syncPosition(now = nowMs()) {
+  if (!isPlaying || waitMode) return;
+  const position = player.at(now);
+  playheadBeat = position.beat;
+  if (position.lap !== lap) {
+    const lapStart =
+      now -
+      (position.beat - player.start) * player.clock.millisecondsPerQuarter();
+    completePass(lapStart);
+    if (position.finished) {
+      pausePlayback();
+      advanceQueue();
+      return;
+    }
+    lap = position.lap;
+    clearResults();
+  }
+  if (now - lastUiUpdateMs >= 120) {
+    currentBeatUi = Math.max(0, playheadBeat);
+    lastUiUpdateMs = now;
+    if (!micPass && results.includes(1)) {
+      for (const [index, event] of events.entries()) {
+        if (
+          player.includes(event.beat) &&
+          results[index] === 0 &&
+          playheadBeat > event.beat + TIMING_WINDOW_BEATS
+        )
+          results[index] = 2;
+      }
     }
   }
-  if (changed) results = [...results];
 }
 
 function setFeedbackMessage(
@@ -365,39 +425,57 @@ function setFeedbackMessage(
   lastFeedbackTone = tone;
 }
 
-function scoreEvent(
-  index: number,
-  source: "tap" | "mic",
-  pitchClass?: number | null,
-  chroma?: readonly number[] | null,
-): void {
+function nextPending() {
+  return events.findIndex(
+    (event, index) =>
+      player.includes(event.beat) &&
+      results[index] === 0 &&
+      (waitMode
+        ? event.beat >= playheadBeat
+        : !isPlaying || event.beat >= playheadBeat - TIMING_WINDOW_BEATS),
+  );
+}
+
+function scoreEvent(index: number, source: "tap" | "mic", beat?: number): void {
+  if (source === "tap") {
+    const active = isPlaying;
+    syncPosition();
+    if (active && !isPlaying) return;
+  }
   const event = events[index];
-  if (!event) return;
-  const matches =
-    event.kind === "note"
-      ? source === "tap" ||
-        isMonophonicMatch(pitchClass ?? null, event.pitchClass)
-      : source === "tap" ||
-        Boolean(chroma && isChordChromaMatch(chroma, event.pitchClasses));
-  if (!matches) {
-    const now = performance.now();
-    if (now - lastWrongPitchFeedbackMs >= 500) {
-      setFeedbackMessage("Try that note again", "miss");
-      feedback = {
-        text: "CHECK PITCH",
-        offsetLabel: "try again",
-        tone: "miss",
-        createdAtMs: now,
-      };
-      lastWrongPitchFeedbackMs = now;
+  if (
+    !event ||
+    !player.includes(event.beat) ||
+    results[index] !== 0 ||
+    playheadBeat < 0
+  )
+    return;
+  if (waitMode && index !== nextPending()) return;
+  const offset = (beat ?? playheadBeat) - event.beat;
+  if (isPlaying && !waitMode && Math.abs(offset) > TIMING_WINDOW_BEATS) return;
+  const offsetMs = offset * player.clock.millisecondsPerQuarter();
+  results[index] = 1;
+  if (!isPlaying || waitMode) {
+    partialPass = true;
+    setFeedbackMessage(
+      source === "tap" ? "Tapped · untimed" : "Pitch matched · untimed",
+    );
+    const next = events[nextPending()];
+    if (waitMode && next) {
+      playheadBeat = currentBeatUi = next.beat;
+    } else if (!next) {
+      completePass();
+      if (isPlaying && loopEnabled) {
+        clearResults();
+        playheadBeat = currentBeatUi = player.start;
+      } else {
+        pausePlayback();
+        advanceQueue();
+      }
     }
     return;
   }
-  const offset = playheadBeat - event.beat;
-  const offsetMs = beatOffsetToMs(offset, (100 * speed) / 100);
-  results[index] = 1;
   timingOffsetsMs[index] = Math.abs(offsetMs);
-  results = [...results];
   const timing = evaluateTimingFeedback(offsetMs);
   const tone =
     timing === "Perfect!" ? "perfect" : offsetMs < 0 ? "early" : "late";
@@ -414,29 +492,13 @@ function scoreEvent(
     tone,
     createdAtMs: performance.now(),
   };
-  if (waitMode) {
-    const nextEvent = events.find(
-      (candidate, candidateIndex) => results[candidateIndex] === 0,
-    );
-    if (nextEvent) playheadBeat = nextEvent.beat;
-  }
-  const completed = results.every((result) => result !== 0);
-  if (completed) {
-    completePass();
-    if (loopEnabled && waitMode) {
-      results = Array.from(
-        { length: events.length },
-        () => 0 as EventHitStatus,
-      );
-      timingOffsetsMs = Array.from({ length: events.length }, () => 0);
-      playheadBeat = 0;
-      passCompleted = false;
-    }
-  }
 }
 
 function handleTap(event: MouseEvent): void {
   if (!highwayCanvas) return;
+  const active = isPlaying;
+  syncPosition();
+  if (active && !isPlaying) return;
   const rect = highwayCanvas.getBoundingClientRect();
   const x = ((event.clientX - rect.left) / rect.width) * HIGHWAY_WIDTH;
   const y = ((event.clientY - rect.top) / rect.height) * HIGHWAY_HEIGHT;
@@ -448,20 +510,42 @@ function handleTap(event: MouseEvent): void {
 }
 
 function handleMicAnalysis(snapshot: MicAnalysisSnapshot): void {
-  if (!isPlaying || events.length === 0) return;
-  const candidate = events
-    .map((event, index) => ({ event, index }))
-    .filter(
-      ({ event, index }) =>
-        results[index] === 0 && Math.abs(event.beat - playheadBeat) <= 0.5,
-    )
-    .sort(
-      (a, b) =>
-        Math.abs(a.event.beat - playheadBeat) -
-        Math.abs(b.event.beat - playheadBeat),
-    )[0];
-  if (candidate)
-    scoreEvent(candidate.index, "mic", snapshot.pitchClass, snapshot.chroma);
+  if (
+    !isPlaying ||
+    !audio ||
+    micStatus !== "listening" ||
+    review ||
+    snapshot.attackSample <= lastAttack
+  )
+    return;
+  lastAttack = snapshot.attackSample;
+  const at = inputTime(
+    snapshot,
+    audio.sampleRate,
+    measuredDelay(delayText),
+    waitMode,
+    segmentStart,
+    Math.max(maskedUntil, guitarMaskedUntil, referenceUntil),
+    !waitMode && (clickEnabled || drums || guitarSound),
+  );
+  if (at === null) return;
+  syncPosition();
+  if (!isPlaying) return;
+  const position = player.at(at);
+  if (!waitMode && (position.lap !== lap || position.beat < 0)) return;
+  const beat = waitMode ? playheadBeat : position.beat;
+  let nearest = -1;
+  let distance = Number.POSITIVE_INFINITY;
+  for (const [index, event] of events.entries()) {
+    const delta = Math.abs(event.beat - beat);
+    if (player.includes(event.beat) && delta < distance) {
+      nearest = index;
+      distance = delta;
+    } else if (player.includes(event.beat) && delta === distance) nearest = -1;
+  }
+  const event = events[nearest];
+  if (event && confidentMatch(event, snapshot))
+    scoreEvent(nearest, "mic", beat);
 }
 
 function handleMicSignal(snapshot: MicSignalSnapshot): void {
@@ -470,21 +554,41 @@ function handleMicSignal(snapshot: MicSignalSnapshot): void {
 }
 
 function handleMicStatus(status: MicStatus, message: string): void {
+  if (isPlaying) micPass = true;
   micStatus = status;
+  setFeedbackMessage(message);
   micMessage = message;
   if (status === "off" || status === "error") {
+    takes.stop();
+    delayText = "";
     micLevel = 0;
     micPitchClarity = null;
   }
 }
 
-function completePass(): void {
+function completePass(lapStart?: number): void {
   if (events.length === 0 || passCompleted) return;
   passCompleted = true;
   const hits = results.filter((result) => result === 1).length;
+  if (
+    waitMode ||
+    partialPass ||
+    !hits ||
+    (micPass && hits !== events.length) ||
+    player.start !== 0 ||
+    player.end !== totalBeats
+  ) {
+    accuracy = null;
+    setFeedbackMessage("Practice only · no score saved");
+    return;
+  }
   const score = hits / events.length;
   accuracy = score;
   passCount += 1;
+  if (song) {
+    setFeedbackMessage(`${Math.round(score * 100)}% · song practice only`);
+    return;
+  }
   bestScore = Math.max(bestScore, score);
   const currentItemId = queue[selectedIndex]?.id;
   if (currentItemId) {
@@ -505,18 +609,14 @@ function completePass(): void {
     const averageOffset = offsets.length
       ? offsets.reduce((sum, value) => sum + value, 0) / offsets.length
       : 0;
-    const nextCard = updateSrsAfterPass(
-      card,
-      score,
-      averageOffset * 600,
-      Date.now(),
-    );
+    const nextCard = updateSrsAfterPass(card, score, averageOffset, Date.now());
     srsCards = [
       ...srsCards.filter((entry) => entry.itemId !== nextCard.itemId),
       nextCard,
     ];
     void saveSrsCard(nextCard);
-    if (score >= 0.8) speed = computeNextSpeed(speed, score);
+    if (score >= 0.8 && speed < 200)
+      changeSpeed(computeNextSpeed(speed, score), lapStart);
   }
   history = [
     ...history.slice(-5),
@@ -526,39 +626,139 @@ function completePass(): void {
     `${Math.round(score * 100)}% · ${starOptions[computeStars(score)]} · pass ${passCount}`,
   );
   persist();
-  if (!loopEnabled && queue.length > 1 && selectedIndex < queue.length - 1) {
+}
+
+function advanceQueue() {
+  if (
+    !song &&
+    !loopEnabled &&
+    queue.length > 1 &&
+    selectedIndex < queue.length - 1
+  ) {
     practiceSession = selectPracticeExercise(
       practiceSession,
       selectedIndex + 1,
     );
+    syncExerciseBuilder(getCurrentPracticeExercise(practiceSession));
     rebuildPass();
   }
 }
 
+function scheduleCues(anchorMs = nowMs()) {
+  stopCues?.();
+  guitarMaskedUntil = Math.min(guitarMaskedUntil, nowMs() + GUITAR_TAIL_MS);
+  stopCues = undefined;
+  if (!isPlaying || waitMode || !audio) return;
+  const start = player.clock.loopAt(anchorMs).absoluteBeat;
+  stopCues = backing.run(
+    player.clock,
+    player.pulses,
+    { click: clickEnabled, drums, gap },
+    start,
+    {
+      context: audio,
+      loop: loopEnabled,
+      onCue: (until) => {
+        maskedUntil = Math.max(maskedUntil, until + 150);
+      },
+      onGuitarCue: (until) => {
+        guitarMaskedUntil = Math.max(guitarMaskedUntil, until + GUITAR_TAIL_MS);
+      },
+    },
+    guitarSound ? practiceGuitar(events, player.start, player.end) : [],
+  );
+}
+
+function stopReview() {
+  if (!review) return;
+  review.pause();
+  review = undefined;
+  maskedUntil = Math.max(maskedUntil, nowMs() + 1250);
+}
+
+function stopReference() {
+  synth.stop();
+  if (referenceUntil > nowMs()) referenceUntil = nowMs() + 1250;
+}
+
+function pausePlayback() {
+  pendingPlay++;
+  if (isPlaying && !waitMode) {
+    const now = nowMs();
+    player.clock.setPlaying(false, now);
+    playheadBeat = player.at(now).beat;
+    currentBeatUi = Math.max(0, playheadBeat);
+  }
+  isPlaying = false;
+  scheduleCues();
+  stopReference();
+  takes.stop();
+}
+
+function changeSpeed(value: number, anchorMs = nowMs()) {
+  stopReference();
+  speed = value;
+  segmentStart = anchorMs;
+  player?.clock.setSpeed(speed / 100, segmentStart);
+  scheduleCues();
+  persist();
+}
+
+function toggleWait() {
+  resetPass();
+  waitMode = !waitMode;
+  setFeedbackMessage(waitMode ? "Wait mode · no timing score" : "Play along");
+}
+
 async function togglePlayback(): Promise<void> {
   if (isPlaying) {
-    isPlaying = false;
+    syncPosition();
+    pausePlayback();
     setFeedbackMessage("Paused");
     return;
   }
-  await synth.resume();
-  if (playheadBeat >= totalBeats) rebuildPass();
+  if (!events.length) selectSong(HIGHWAY_SONGS[0]);
+  if (passCompleted || playheadBeat >= player.end) resetPass();
+  stopReview();
+  stopReference();
+  const request = ++pendingPlay;
+  try {
+    const context = await synth.resume();
+    if (request !== pendingPlay || disposed) return;
+    audio = context;
+  } catch {
+    if (request !== pendingPlay || disposed) return;
+    audio = undefined;
+  }
+  if (freshStart && !results.includes(1)) configurePlayer(0, true);
+  freshStart = false;
+  segmentStart = nowMs();
+  lastUiUpdateMs = Number.NEGATIVE_INFINITY;
+  micPass ||= mic.isActive();
+  if (waitMode)
+    playheadBeat = currentBeatUi = events[nextPending()]?.beat ?? player.start;
+  else player.clock.setPlaying(true, segmentStart);
   isPlaying = true;
-  lastFrameMs = 0;
+  scheduleCues(segmentStart);
   setFeedbackMessage(
-    waitMode ? "Play the note when you’re ready" : "Listen for the green line",
+    !audio
+      ? "Audio unavailable · visual practice"
+      : waitMode
+        ? "Play when ready · untimed"
+        : micPass &&
+            (clickEnabled ||
+              drums ||
+              guitarSound ||
+              measuredDelay(delayText) === null)
+          ? "Monitor only · mute backing and set delay to score"
+          : "Play at the green line",
   );
 }
 
 function resetPass(): void {
-  isPlaying = false;
-  playheadBeat = 0;
-  currentBeatUi = 0;
-  results = Array.from({ length: events.length }, () => 0 as EventHitStatus);
-  timingOffsetsMs = Array.from({ length: events.length }, () => 0);
-  passCompleted = false;
-  feedback = null;
-  lastWrongPitchFeedbackMs = Number.NEGATIVE_INFINITY;
+  pausePlayback();
+  clearResults();
+  configurePlayer();
   setFeedbackMessage("Pass reset");
 }
 
@@ -573,10 +773,12 @@ function syncExerciseBuilder(
 }
 
 function selectScaleMode(): void {
+  if (song) selectSong();
   scaleType = true;
 }
 
 function selectChordMode(): void {
+  if (song) selectSong();
   scaleType = false;
 }
 
@@ -599,7 +801,10 @@ function addSelected(): void {
   practiceSession = appendPracticeExercises(practiceSession, [item]);
   if (wasEmpty) syncExerciseBuilder(item);
   persist();
-  if (wasEmpty) rebuildPass();
+  if (wasEmpty) {
+    song = undefined;
+    rebuildPass();
+  }
 }
 
 function addRandomExercises(): void {
@@ -612,7 +817,10 @@ function addRandomExercises(): void {
   sessionTab = "queue";
   showElectives = false;
   persist();
-  if (wasEmpty) rebuildPass();
+  if (wasEmpty) {
+    song = undefined;
+    rebuildPass();
+  }
 }
 
 function addElective(id: string): void {
@@ -629,14 +837,17 @@ function addElective(id: string): void {
   showElectives = false;
   sessionTab = "queue";
   persist();
-  if (wasEmpty) rebuildPass();
+  if (wasEmpty) {
+    song = undefined;
+    rebuildPass();
+  }
   setFeedbackMessage(`${template.title} added to your queue`);
 }
 
 function chooseQueueItem(index: number): void {
+  song = undefined;
   practiceSession = selectPracticeExercise(practiceSession, index);
   syncExerciseBuilder(getCurrentPracticeExercise(practiceSession));
-  resetPass();
   rebuildPass();
 }
 
@@ -668,63 +879,120 @@ function previousItem(): void {
 }
 
 function setLoopStart(): void {
-  loopStartBeat = playheadBeat;
+  syncPosition();
+  const resume = isPlaying;
+  const beat = Math.max(0, playheadBeat);
+  loopStartBeat =
+    events.filter((event) => event.beat <= beat).at(-1)?.beat ?? 0;
   if (loopEndBeat !== null && loopEndBeat <= loopStartBeat) loopEndBeat = null;
   loopEnabled = true;
+  resetPass();
+  if (resume) void togglePlayback();
 }
 
 function setLoopEnd(): void {
-  loopEndBeat = playheadBeat;
-  if (loopStartBeat === null) loopStartBeat = 0;
-  if (loopEndBeat <= loopStartBeat) {
-    loopStartBeat = 0;
-    loopEndBeat = totalBeats;
-  }
+  syncPosition();
+  const resume = isPlaying;
+  loopStartBeat ??= 0;
+  loopEndBeat =
+    events.find(
+      (event) =>
+        event.beat >= playheadBeat && event.beat > (loopStartBeat ?? 0),
+    )?.beat ?? totalBeats;
   loopEnabled = true;
+  resetPass();
+  if (resume) void togglePlayback();
+}
+
+function toggleLoop() {
+  syncPosition();
+  const from = Math.max(0, playheadBeat);
+  const resume = isPlaying;
+  pausePlayback();
+  loopEnabled = !loopEnabled;
+  clearResults();
+  configurePlayer(from);
+  partialPass = playheadBeat !== 0;
+  if (resume) void togglePlayback();
 }
 
 async function toggleMic(): Promise<void> {
-  if (mic.isActive()) {
-    mic.stop({
-      onStatus: handleMicStatus,
-    });
+  const request = ++pendingMic;
+  if (micStatus === "calibrating" || mic.isActive()) {
+    mic.stop({ onStatus: handleMicStatus });
     return;
   }
-  await synth.resume();
-  await mic.start(synth.getContext(), currentItem?.type === "chord", {
-    onStatus: (status, message) => {
-      handleMicStatus(status, message);
-    },
-    onAnalysis: handleMicAnalysis,
-    onSignal: handleMicSignal,
-    onCalibrated: (threshold) => {
-      saved = { ...saved, micThreshold: threshold };
-      persist();
-    },
-  });
+  if (isPlaying) pausePlayback();
+  stopReview();
+  stopReference();
+  handleMicStatus("calibrating", "Starting microphone…");
+  try {
+    const context = await synth.resume();
+    if (request !== pendingMic || disposed) return;
+    audio = context;
+    lastAttack = -1;
+    await mic.start(context, events[0]?.kind === "chord", {
+      onStatus: handleMicStatus,
+      onAnalysis: handleMicAnalysis,
+      onSignal: handleMicSignal,
+      onCalibrated: (threshold) => {
+        saved = { ...saved, micThreshold: threshold };
+        persist();
+      },
+    });
+  } catch {
+    if (request === pendingMic && !disposed)
+      handleMicStatus("error", "Input unavailable. Tap to practise.");
+  }
 }
 
-function hearExercise(): void {
-  void synth.resume().then(() => {
-    for (const event of events) {
-      const at =
-        Math.max(0, event.beat - playheadBeat) * (60 / ((100 * speed) / 100));
-      const frequencies =
-        event.kind === "note"
-          ? [440 * 2 ** ((40 + ((event.pitchClass - 4 + 12) % 12) - 69) / 12)]
-          : event.pitchClasses.map((pc) => 261.63 * 2 ** ((pc - 0) / 12));
-      window.setTimeout(() => {
-        for (const frequency of frequencies)
-          synth.playTone(
-            frequency,
-            event.kind === "chord" ? 0.48 : 0.22,
-            "triangle",
-            0.1,
-          );
-      }, at * 1000);
-    }
-    setFeedbackMessage("Reference notes playing");
-  });
+function toggleRecording() {
+  if (recording === "recording") takes.stop();
+  else {
+    const input = mic.recordingInput();
+    if (!input) return;
+    if (!events.length) {
+      song = HIGHWAY_SONGS[0];
+      rebuildPass();
+    } else if (passCompleted || playheadBeat >= player.end) resetPass();
+    stopReview();
+    stopReference();
+    takes.start(input);
+  }
+}
+
+function reviewTake(url: string) {
+  pausePlayback();
+  stopReview();
+  const element = new Audio(url);
+  review = element;
+  const finish = () => {
+    if (review === element) stopReview();
+  };
+  element.onended = element.onerror = finish;
+  void element.play().catch(finish);
+}
+
+async function hearExercise() {
+  if (!events.length) selectSong(HIGHWAY_SONGS[0]);
+  pausePlayback();
+  stopReview();
+  const request = ++pendingPlay;
+  try {
+    const context = await synth.resume();
+    if (disposed || request !== pendingPlay) return;
+    audio = context;
+    referenceUntil =
+      synth.reference(
+        events.filter((event) => player.includes(event.beat)),
+        playheadBeat >= player.end ? player.start : Math.max(0, playheadBeat),
+        player.clock.millisecondsPerQuarter(),
+      ) + 1250;
+    setFeedbackMessage("Reference notes playing · no score");
+  } catch {
+    if (!disposed && request === pendingPlay)
+      setFeedbackMessage("Reference audio unavailable");
+  }
 }
 
 function exportSession(): void {
@@ -756,6 +1024,7 @@ async function importSession(event: Event): Promise<void> {
     notice = "That file doesn’t contain a valid practice queue";
   } else {
     if (!appStateHydrated) queueTouchedBeforeHydration = true;
+    song = undefined;
     practiceSession = replacePracticeQueue(imported);
     persist();
     rebuildPass();
@@ -769,25 +1038,55 @@ async function importSession(event: Event): Promise<void> {
 
 function scrubTimeline(event: PointerEvent): void {
   if (!rollCanvas) return;
+  if (event.type === "pointerdown")
+    rollCanvas.setPointerCapture(event.pointerId);
+  else if (!rollCanvas.hasPointerCapture(event.pointerId)) return;
   const rect = rollCanvas.getBoundingClientRect();
   const seek = seekBeatFromRollX(
     event.clientX - rect.left,
     rect.width,
     rollState,
   );
-  if (seek !== null) {
-    playheadBeat = seek;
-    currentBeatUi = seek;
-    isPlaying = false;
-    setFeedbackMessage(`Moved to beat ${Math.ceil(seek + 1)}`);
-  }
+  if (seek !== null && (isPlaying || seek !== playheadBeat)) seekTo(seek);
+}
+
+function seekTo(seek: number) {
+  pausePlayback();
+  if (!player.includes(seek)) loopStartBeat = loopEndBeat = null;
+  clearResults();
+  configurePlayer(seek);
+  partialPass = seek > 0;
+  setFeedbackMessage(`Moved to beat ${seek + 1}`);
+}
+
+function seekKey(event: KeyboardEvent) {
+  const key = event.key;
+  if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(key)) return;
+  event.preventDefault();
+  const target =
+    key === "Home"
+      ? events[0]
+      : key === "End"
+        ? events.at(-1)
+        : key === "ArrowRight"
+          ? events.find((item) => item.beat > playheadBeat)
+          : events.filter((item) => item.beat < playheadBeat).at(-1);
+  if (target) seekTo(target.beat);
 }
 
 onMount(() => {
-  let alive = true;
+  configurePlayer();
+  const transportTimer = window.setInterval(() => syncPosition(), 25);
+  const leave = () => {
+    pendingMic++;
+    pausePlayback();
+    stopReview();
+    mic.stop({ onStatus: handleMicStatus });
+  };
+  window.addEventListener("pagehide", leave);
   void Promise.all([loadAppState(), loadAllSrsCards()]).then(
     ([state, cards]) => {
-      if (!alive) return;
+      if (disposed) return;
       const storedQueue = migratePersistedQueue(
         state.queue,
         state.queueVersion,
@@ -806,7 +1105,7 @@ onMount(() => {
         queue: restoredQueue,
       };
       if (state.queueVersion < CURRENT_QUEUE_VERSION || queueEditedDuringLoad) {
-        void saveAppState(saved);
+        void saveAppState($state.snapshot(saved));
       }
       speed = state.speed;
       theme = state.theme;
@@ -824,10 +1123,14 @@ onMount(() => {
   if (highwayCanvas) resizeObserver.observe(highwayCanvas);
   if (rollCanvas) resizeObserver.observe(rollCanvas);
   return () => {
-    alive = false;
+    disposed = true;
+    window.removeEventListener("pagehide", leave);
+    window.clearInterval(transportTimer);
+    leave();
+    takes.dispose();
+    synth.close();
     cancelAnimationFrame(animationFrame);
     resizeObserver.disconnect();
-    mic.stop();
   };
 });
 
@@ -867,14 +1170,52 @@ $effect(() => {
   </svg>
 {/snippet}
 
-<div class="practice-app" class:light={theme === "light"}>
+<div class="practice-app" class:light={theme === "light"} class:playing={isPlaying} class:recording={recording==="recording"}>
 <header class="app-header"><a class="app-mark" href="#practice" title="Return to the practice lane" aria-label="Practice home">P</a><div class="header-stats"><span title="Accuracy on your last completed pass">{@render uiIcon("target")} {accuracy === null ? "—" : Math.round(accuracy * 100) + "%"}</span><span title="Mastery stars for the last pass">{@render uiIcon("medal")} {starOptions[stars]}</span><span title="Best recorded accuracy">{@render uiIcon("trend")} {Math.round(bestScore * 100)}</span></div><div class="header-actions"><button class="settings-toggle" type="button" onclick={openSettings} title="Open appearance settings" aria-label="Settings">{@render uiIcon("gear")}</button></div></header>
 <main id="practice" class="practice-layout">
-<dialog bind:this={settingsDialog} class="settings-modal" aria-labelledby="settings-title" onclose={() => showSettings = false}><section class="settings-panel"><div class="settings-heading"><strong id="settings-title">Settings</strong><button type="button" class="settings-close" onclick={closeSettings} title="Close settings" aria-label="Close settings">×</button></div><button type="button" title="Switch between dark and light appearance" onclick={() => {theme = theme === "dark" ? "light" : "dark"; persist();}}>{theme === "dark" ? "☼ Light theme" : "☾ Dark theme"}</button><a class="styleguide-link" href="/uistyleguide" title="Open the shared UI components page">UI styleguide</a></section></dialog>
-<section role="group" aria-label="Exercise picker and upcoming queue" class="session-bar"><div class="picker-tools"><div class="segmented"><button type="button" title="Build a scale exercise" class:segment-active={scaleType} onclick={selectScaleMode}>Scale</button><button type="button" title="Build a chord exercise" class:segment-active={!scaleType} onclick={selectChordMode}>Chord</button></div><select bind:value={selectedRoot} aria-label="Root" title="Choose the exercise root note">{#each ROOT_NAMES as root, index}<option value={index}>{root}</option>{/each}</select>{#if scaleType}<select bind:value={selectedScale} aria-label="Scale" title="Choose the scale type">{#each scales as scale}<option value={scale}>{scale}</option>{/each}</select>{:else}<select bind:value={selectedQuality} aria-label="Chord" title="Choose the chord quality">{#each qualities as quality}<option value={quality}>{CHORD_TYPES[quality].name}</option>{/each}</select>{/if}<button type="button" title="Add this exercise to the queue" onclick={addSelected}>{@render uiIcon("add")}</button><button type="button" title="Add four random scales and chords" onclick={addRandomExercises}>{@render uiIcon("random")}<span>Random</span></button><button type="button" title="Download this routine as JSON" onclick={exportSession} aria-label="Export">{@render uiIcon("export")}</button><button type="button" title="Load a routine from a JSON file" onclick={() => importInput?.click()} aria-label="Import">{@render uiIcon("import")}</button><input bind:this={importInput} class="sr-only" type="file" accept="application/json,.json" onchange={importSession}/></div><div class="queue-overview"><button class="routine-toggle" type="button" title="Open the exercise queue and browse electives" onclick={openRoutine} aria-haspopup="dialog" aria-expanded={showRoutine}><span>Routine</span></button><div class="current-exercise" aria-label="Currently selected exercise"><span class="queue-section-label">NOW</span><span class="current-queue-number">{currentItem?.type === "scale" ? "Scale" : currentItem?.type === "chord" ? "Chord" : "—"}</span><strong>{currentItem ? itemTitle(currentItem) : "No exercise selected"}</strong></div><div class="upcoming-queue" role="group" aria-label="Next five exercises"><span class="queue-section-label">UP NEXT</span>{#each upcomingItems as item, offset (item.id)}<button type="button" title={`Load ${itemTitle(item)}`} onclick={() => chooseQueueItem(selectedIndex + offset + 1)}>{itemTitle(item)}</button>{:else}<span class="queue-empty">{queue.length === 0 ? "Queue is empty. Add an exercise with + or Browse an elective." : "No exercises after the current one."}</span>{/each}</div></div></section>
-<dialog id="routine-dialog" bind:this={routineDialog} class="routine-modal" aria-labelledby="routine-title" onclose={() => showRoutine = false}><section class="routine-panel"><div class="routine-heading"><strong id="routine-title">Your routine</strong><button type="button" title="Edit and reorder your exercise queue" onclick={() => {sessionTab="queue";showElectives=false;}}>Queue</button><button type="button" title="Find and add an elective exercise" onclick={() => {sessionTab="electives";showElectives=true;}}>Browse</button><button type="button" title="Close the routine panel" onclick={closeRoutine} aria-label="Close routine" class="routine-close">×</button></div>{#if showElectives || sessionTab === "electives"}<input title="Filter the exercise library by name" bind:value={searchText} placeholder="Search electives"/><div class="filter-row">{#each ["All","Genres","Techniques","Ear Training"] as filter}<button type="button" title="Filter electives by category" class:filter-active={activeFilter===filter} onclick={() => activeFilter=filter}>{filter}</button>{/each}</div><div class="elective-grid">{#each filteredElectives as elective}<button type="button" title="Add this elective to your queue" onclick={() => addElective(elective.id)}><strong>{elective.title}</strong><small>{elective.description}</small></button>{/each}</div>{:else}{#if queue.length === 0}<p class="routine-empty">Your queue is empty. Add a scale, chord, or elective.</p>{:else}{#each queue as item,index}<div class="routine-item"><button type="button" title="Load this exercise into the practice lane" onclick={() => chooseQueueItem(index)}>{index+1}. {itemTitle(item)}</button><button type="button" title="Move this exercise earlier" onclick={() => moveQueueItem(index,-1)} disabled={index===0}>↑</button><button type="button" title="Move this exercise later" onclick={() => moveQueueItem(index,1)} disabled={index===queue.length-1}>↓</button><button type="button" title="Remove this exercise from the queue" onclick={() => removeQueueItem(index)}>×</button></div>{/each}{/if}{/if}<div class="routine-actions"><button type="button" title="Restart the current practice pass" onclick={resetPass}>↺ Restart</button><button type="button" title="Move to the next exercise" onclick={skipItem}>↠ Skip</button><button type="button" title="Play a synthesized reference for this exercise" onclick={hearExercise}>♫ Hear it</button><button type="button" title="Pause between notes until you play each one" class:option-active={waitMode} onclick={() => waitMode=!waitMode}>Ⅱ Wait mode</button></div></section></dialog>
-<section role="group" aria-label="Practice lane" class="lane-panel"><div class="lane-heading"><h1>{currentItem ? itemTitle(currentItem) : "Practice lane"}</h1><span class="ready-indicator"><i></i>{isPlaying ? "PLAYING" : "READY"}</span></div><div class="lane-options"><label>Range <select title="Choose how many notes the practice lane reveals" bind:value={stage} onchange={rebuildPass}><option value={1}>Root anchors</option><option value={2}>First positions</option><option value={3}>Full scale</option></select></label><label>Labels <select title="Choose note labels shown on the lane" bind:value={labelMode}>{#each labelOptions as option}<option value={option.value}>{option.label}</option>{/each}</select></label><label>View <select title="Color notes by scale degree or fret position" bind:value={colorMode}><option value="deg">Scale degrees</option><option value="pos">Fret position</option></select></label><span class="lane-legend"><i class="legend-root"></i>Root <i class="legend-tone"></i>Scale degrees</span></div><div class="highway-wrap"><canvas title="Tap a note as it reaches the line to score it" bind:this={highwayCanvas} class="highway-canvas" role="button" tabindex="0" aria-label="Practice timeline on the six guitar strings; tap notes to score" onclick={handleTap} onkeydown={(event) => {if(event.key==="Enter"||event.key===" "){const i=results.findIndex((r)=>r===0);if(i>=0)scoreEvent(i,"tap");}}}></canvas></div><div class="lane-position"><span class="timing-readout" class:timing-perfect={lastFeedbackTone==="perfect"} class:timing-early={lastFeedbackTone==="early"} class:timing-late={lastFeedbackTone==="late"} class:timing-miss={lastFeedbackTone==="miss"} aria-live="polite">{lastFeedback}</span><span>{Math.floor(currentBeatUi)+1} / {Math.max(1,totalBeats)}</span></div><canvas title="Drag along the timeline to seek" bind:this={rollCanvas} class="roll-canvas" role="slider" tabindex="0" aria-label="Seek timeline" aria-valuemin="0" aria-valuemax={totalBeats} aria-valuenow={Math.round(currentBeatUi)} onpointerdown={scrubTimeline}></canvas></section>
-<div class="bottom-controls"><section role="group" aria-label="Playback controls" class="player-panel"><button class="play-button" title={isPlaying ? "Pause practice playback" : "Start practice playback"} onclick={togglePlayback} aria-label={isPlaying?"Pause":"Play"}>{#if isPlaying}{@render uiIcon("pause")}{:else}{@render uiIcon("play")}{/if}</button><button type="button" class="transport-icon" title="Previous exercise" onclick={previousItem}>{@render uiIcon("previous")}</button><button type="button" class="transport-icon" title="Next exercise" onclick={skipItem}>{@render uiIcon("next")}</button><button type="button" class="transport-icon" title="Stop and reset this pass" onclick={resetPass}>{@render uiIcon("stop")}</button><div class="speed-presets">{#each [{label:"0.5×",value:50},{label:"0.75×",value:75},{label:"1.5×",value:150},{label:"2×",value:200}] as preset}<button type="button" title="Set playback speed to {preset.label}" class:speed-active={speed === preset.value} onclick={() => {speed=preset.value;persist();}}>{preset.label}</button>{/each}</div><label class="speed-slider"><input title="Adjust playback speed" type="range" min="25" max="200" step="5" bind:value={speed} oninput={persist} aria-label="Speed"/><output>{speed}%</output></label><div class="audio-bars" aria-hidden="true">{#each Array(18) as _}<i></i>{/each}</div><button title={loopEnabled ? "Turn looping off" : "Repeat the current exercise"} class:option-active={loopEnabled} onclick={()=>loopEnabled=!loopEnabled}>{@render uiIcon("loop")}<span>Loop</span></button><button title={clickEnabled ? "Turn the metronome off" : "Turn the metronome on"} class:option-active={clickEnabled} onclick={()=>clickEnabled=!clickEnabled} aria-label="Toggle metronome">{@render uiIcon("metronome")}</button><div class="loop-markers"><button type="button" title="Set the loop start at the current beat" onclick={setLoopStart}>A {loopStartBeat === null ? "—" : Math.floor(loopStartBeat)}</button><button type="button" title="Set the loop end at the current beat" onclick={setLoopEnd}>B {loopEndBeat === null ? "—" : Math.floor(loopEndBeat)}</button></div></section><section role="group" aria-label="Microphone controls" class="mic-panel">
+<dialog bind:this={settingsDialog} class="settings-modal" aria-labelledby="settings-title" onclose={() => showSettings = false}><section class="settings-panel"><div class="settings-heading"><strong id="settings-title">Settings</strong><button type="button" class="settings-close" onclick={closeSettings} title="Close settings" aria-label="Close settings">×</button></div><button type="button" title="Switch between dark and light appearance" onclick={() => {theme = theme === "dark" ? "light" : "dark"; persist();}}>{theme === "dark" ? "☼ Light theme" : "☾ Dark theme"}</button>
+  <Button variant="outlined" onclick={()=>{ countIn=!countIn; }}>Count-in · {countIn ? "on" : "off"}</Button>
+  <Button variant="outlined" onclick={()=>{ guitarSound=!guitarSound; scheduleCues(); }}>Guitar sound · {guitarSound ? "on" : "off"}</Button>
+  <Button variant="outlined" onclick={()=>{ drums=!drums; scheduleCues(); }}>Drums · {drums ? "on" : "off"}</Button>
+  <Button variant="outlined" onclick={()=>{ gap=!gap; scheduleCues(); }}>Silent alternate loops · {gap ? "on" : "off"}</Button>
+  <strong>Input and private takes</strong>
+  <span role="status">{micMessage}</span>
+  <Button variant="secondary" onclick={toggleMic}>{micStatus==="listening" || micStatus==="calibrating" ? "Disconnect input" : "Connect and calibrate input"}</Button>
+  {#if micStatus==="listening"}
+    <TextField id="input-delay" label="Measured round-trip delay (ms)" disabled={isPlaying} bind:value={delayText} placeholder="Unknown" hint="Pause to enter your measured value (0–1000). Mute click and drums to score. Wait mode can check pitch without delay." />
+    <span>{measuredDelay(delayText)===null || clickEnabled || drums || guitarSound ? "Play along · monitor only" : "Play along · timing enabled"}</span>
+    <Button variant="secondary" disabled={recording==="finishing" || takeUrls.length>=2} onclick={toggleRecording}>{recording==="recording" ? "Stop recording" : recording==="finishing" ? "Finishing…" : "Record private take"}</Button>
+  {/if}
+  <small>Up to two takes, 2 minutes each. Held in this tab until you delete them or reload. Excluded from export.</small>
+  {#if recording==="error"}<span role="status">Recording unavailable. You can keep practising.</span>{/if}
+  {#if review}<Button onclick={stopReview}>Stop listening</Button>{/if}
+  {#each takeUrls as url,index (url)}
+    <Button variant="outlined" onclick={()=>reviewTake(url)}>Listen to take {index+1}</Button>
+    <Button variant="outlined" onclick={()=>{stopReview(); takes.delete(url);}}>Delete take {index+1}</Button>
+  {/each}
+  <a class="styleguide-link" href="/uistyleguide" title="Open the shared UI components page">UI styleguide</a></section></dialog>
+<section role="group" aria-label="Exercise picker and upcoming queue" class="session-bar"><div class="picker-tools"><div class="segmented" role="group" aria-label="Practice type">
+  <button type="button" aria-pressed={!song && scaleType} class:segment-active={!song && scaleType} onclick={selectScaleMode}>Scale</button>
+  <button type="button" aria-pressed={!song && !scaleType} class:segment-active={!song && !scaleType} onclick={selectChordMode}>Chord</button>
+  <button type="button" aria-pressed={!!song} class:segment-active={!!song} onclick={() => selectSong(lastSong)}>Song</button>
+</div>
+{#if song}
+  <select aria-label="Song" title="Choose a song to practice" value={song.id} onchange={(event) => {
+    const selected = HIGHWAY_SONGS.find((item) => item.id === event.currentTarget.value);
+    if (selected) selectSong(selected);
+  }}>
+    {#each HIGHWAY_SONGS as example (example.id)}
+      <option value={example.id}>{example.title} · ♩ {example.bpm}</option>
+    {/each}
+  </select>
+{:else}
+  <select bind:value={selectedRoot} aria-label="Root" title="Choose the exercise root note">{#each ROOT_NAMES as root, index}<option value={index}>{root}</option>{/each}</select>{#if scaleType}<select bind:value={selectedScale} aria-label="Scale" title="Choose the scale type">{#each scales as scale}<option value={scale}>{scale}</option>{/each}</select>{:else}<select bind:value={selectedQuality} aria-label="Chord" title="Choose the chord quality">{#each qualities as quality}<option value={quality}>{CHORD_TYPES[quality].name}</option>{/each}</select>{/if}<button type="button" title="Add this exercise to the queue" onclick={addSelected}>{@render uiIcon("add")}</button><button type="button" title="Add four random scales and chords" onclick={addRandomExercises}>{@render uiIcon("random")}<span>Random</span></button>
+{/if}
+<button type="button" title="Download this routine as JSON" onclick={exportSession} aria-label="Export">{@render uiIcon("export")}</button><button type="button" title="Load a routine from a JSON file" onclick={() => importInput?.click()} aria-label="Import">{@render uiIcon("import")}</button><input bind:this={importInput} class="sr-only" type="file" accept="application/json,.json" onchange={importSession}/></div><div class="queue-overview"><button class="routine-toggle" type="button" title="Open the exercise queue and browse electives" onclick={openRoutine} aria-haspopup="dialog" aria-expanded={showRoutine}><span>Routine</span></button><div class="current-exercise" aria-label="Currently selected exercise"><span class="queue-section-label">NOW</span><span class="current-queue-number">{song ? "Song" : currentItem?.type === "scale" ? "Scale" : currentItem?.type === "chord" ? "Chord" : "—"}</span><strong>{song?.title ?? (currentItem ? itemTitle(currentItem) : "No exercise selected")}</strong></div><div class="upcoming-queue" role="group" aria-label="Next five exercises"><span class="queue-section-label">UP NEXT</span>{#each upcomingItems as item, offset (item.id)}<button type="button" title={`Load ${itemTitle(item)}`} onclick={() => chooseQueueItem(selectedIndex + offset + 1)}>{itemTitle(item)}</button>{:else}<span class="queue-empty">{queue.length === 0 ? "Queue is empty. Add an exercise with + or Browse an elective." : "No exercises after the current one."}</span>{/each}</div></div></section>
+<dialog id="routine-dialog" bind:this={routineDialog} class="routine-modal" aria-labelledby="routine-title" onclose={() => showRoutine = false}><section class="routine-panel"><div class="routine-heading"><strong id="routine-title">Your routine</strong><button type="button" title="Edit and reorder your exercise queue" onclick={() => {sessionTab="queue";showElectives=false;}}>Queue</button><button type="button" title="Find and add an elective exercise" onclick={() => {sessionTab="electives";showElectives=true;}}>Browse</button><button type="button" title="Close the routine panel" onclick={closeRoutine} aria-label="Close routine" class="routine-close">×</button></div>{#if showElectives || sessionTab === "electives"}<input title="Filter the exercise library by name" bind:value={searchText} placeholder="Search electives"/><div class="filter-row">{#each ["All","Genres","Techniques","Ear Training"] as filter}<button type="button" title="Filter electives by category" class:filter-active={activeFilter===filter} onclick={() => activeFilter=filter}>{filter}</button>{/each}</div><div class="elective-grid">{#each filteredElectives as elective}<button type="button" title="Add this elective to your queue" onclick={() => addElective(elective.id)}><strong>{elective.title}</strong><small>{elective.description}</small></button>{/each}</div>{:else}{#if queue.length === 0}<p class="routine-empty">Your queue is empty. Add a scale, chord, or elective.</p>{:else}{#each queue as item,index}<div class="routine-item"><button type="button" title="Load this exercise into the practice lane" onclick={() => chooseQueueItem(index)}>{index+1}. {itemTitle(item)}</button><button type="button" title="Move this exercise earlier" onclick={() => moveQueueItem(index,-1)} disabled={index===0}>↑</button><button type="button" title="Move this exercise later" onclick={() => moveQueueItem(index,1)} disabled={index===queue.length-1}>↓</button><button type="button" title="Remove this exercise from the queue" onclick={() => removeQueueItem(index)}>×</button></div>{/each}{/if}{/if}<div class="routine-actions"><button type="button" title="Restart the current practice pass" onclick={resetPass}>↺ Restart</button><button type="button" title="Move to the next exercise" onclick={skipItem}>↠ Skip</button><button type="button" title="Play a synthesized reference for this exercise" onclick={hearExercise}>♫ Hear it</button><button type="button" title="Pause between notes until you play each one" class:option-active={waitMode} onclick={toggleWait}>Ⅱ Wait mode</button></div></section></dialog>
+<section role="group" aria-label="Practice lane" class="lane-panel"><div class="lane-heading"><h1>{song?.title ?? (currentItem ? itemTitle(currentItem) : "Play to try Ode to Joy")}</h1><span class="ready-indicator"><i></i>{recording==="recording" ? "● REC" : isPlaying ? "PLAYING" : "READY"}</span></div><div class="lane-options"><label>Range <select title="Choose how many notes the practice lane reveals" disabled={!!song} value={stage} onchange={(e)=>{stage=Number(e.currentTarget.value) as ScaffoldingStage; rebuildPass();}}><option value={1}>Root anchors</option><option value={2}>First positions</option><option value={3}>Full scale</option></select></label><label>Labels <select title="Choose note labels shown on the lane" bind:value={labelMode}>{#each labelOptions as option}<option value={option.value}>{option.label}</option>{/each}</select></label><label>View <select title="Color notes by scale degree or fret position" bind:value={colorMode}><option value="deg">Scale degrees</option><option value="pos">Fret position</option></select></label><span class="lane-legend"><i class="legend-root"></i>Root <i class="legend-tone"></i>Scale degrees</span></div><div class="highway-wrap"><canvas title="Tap a note as it reaches the line to score it" bind:this={highwayCanvas} class="highway-canvas" role="button" tabindex="0" aria-label="Practice timeline on the six guitar strings; tap notes to score" onclick={handleTap} onkeydown={(event) => {if(event.key==="Enter"||event.key===" "){event.preventDefault(); const i=nextPending();if(i>=0)scoreEvent(i,"tap");}}}></canvas></div><div class="lane-position"><span class="timing-readout" class:timing-perfect={lastFeedbackTone==="perfect"} class:timing-early={lastFeedbackTone==="early"} class:timing-late={lastFeedbackTone==="late"} class:timing-miss={lastFeedbackTone==="miss"} aria-live="polite">{lastFeedback}</span><span>{Math.min(Math.floor(currentBeatUi)+1, Math.max(1,totalBeats))} / {Math.max(1,totalBeats)}</span></div><canvas title="Drag along the timeline to seek" bind:this={rollCanvas} class="roll-canvas" role="slider" tabindex="0" aria-label="Seek timeline" aria-valuemin="0" aria-valuemax={totalBeats} aria-valuenow={currentBeatUi} onpointerdown={scrubTimeline} onpointermove={scrubTimeline} onkeydown={seekKey}></canvas></section>
+<div class="bottom-controls"><section role="group" aria-label="Playback controls" class="player-panel"><button class="play-button" title={isPlaying ? "Pause practice playback" : "Start practice playback"} onclick={togglePlayback} aria-label={isPlaying?"Pause":"Play"}>{#if isPlaying}{@render uiIcon("pause")}{:else}{@render uiIcon("play")}{/if}</button><button type="button" class="transport-icon" title="Previous exercise" onclick={previousItem}>{@render uiIcon("previous")}</button><button type="button" class="transport-icon" title="Next exercise" onclick={skipItem}>{@render uiIcon("next")}</button><button type="button" class="transport-icon" title="Stop and reset this pass" onclick={resetPass}>{@render uiIcon("stop")}</button><div class="speed-presets">{#each [{label:"0.5×",value:50},{label:"0.75×",value:75},{label:"1.5×",value:150},{label:"2×",value:200}] as preset}<button type="button" title="Set playback speed to {preset.label}" class:speed-active={speed === preset.value} onclick={()=>changeSpeed(preset.value)}>{preset.label}</button>{/each}</div><label class="speed-slider"><input title="Adjust playback speed" type="range" min="25" max="200" step="5" value={speed} oninput={(e)=>changeSpeed(e.currentTarget.valueAsNumber)} aria-label="Speed"/><output>{speed}%</output></label><div class="audio-bars" aria-hidden="true">{#each Array(18) as _}<i></i>{/each}</div><button title={loopEnabled ? "Turn looping off" : "Repeat the current exercise"} class:option-active={loopEnabled} onclick={toggleLoop}>{@render uiIcon("loop")}<span>Loop</span></button><button title={clickEnabled ? "Turn the metronome off" : "Turn the metronome on"} class:option-active={clickEnabled} onclick={()=>{clickEnabled=!clickEnabled; scheduleCues();}} aria-label="Toggle metronome">{@render uiIcon("metronome")}</button><div class="loop-markers"><button type="button" title="Set the loop start at the current beat" onclick={setLoopStart}>A {loopStartBeat === null ? "—" : Math.floor(loopStartBeat)}</button><button type="button" title="Set the loop end at the current beat" onclick={setLoopEnd}>B {loopEndBeat === null ? "—" : Math.floor(loopEndBeat)}</button></div></section><section role="group" aria-label="Microphone controls" class="mic-panel">
+  {#if recording==="recording"}<Button onclick={()=>takes.stop()}>Stop REC</Button>{/if}
   <button type="button" class="mic-icon-button" class:mic-on={micStatus==="listening"} class:mic-hearing={(micStatus==="listening" || micStatus==="calibrating") && micLevel > 0} onclick={toggleMic} aria-label={micStatus==="off" || micStatus==="error" ? "Start microphone" : "Stop microphone"} title={micPitchClarity===null ? `Input ${micLevel}/10 · no pitch detected · ${micMessage}` : `Input ${micLevel}/10 · pitch clarity ${micPitchClarity}/10 · ${micMessage}`}><span class="mic-symbol">{@render uiIcon("mic")}</span></button>
   <div class="mic-thermometer" role="meter" aria-valuemin="0" aria-valuemax="10" aria-valuenow={micPitchClarity ?? micLevel} aria-valuetext={micPitchClarity===null ? `Input level ${micLevel} of 10` : `Pitch clarity ${micPitchClarity} of 10`} aria-label="Microphone input and pitch clarity">
     <span class="mic-thermometer-stem"><span class="mic-thermometer-fill" style={`height:${(micPitchClarity ?? micLevel) * 10}%`}></span><span class="mic-thermometer-ticks" aria-hidden="true"></span></span>
@@ -941,4 +1282,31 @@ $effect(() => {
 @media(min-width:1101px){.player-panel{grid-column:span 10}.mic-panel{grid-column:span 2}}
 @media(max-width:520px) and (orientation:portrait){.mic-panel{min-height:76px}}
 @keyframes mic-sound-pulse{from{transform:scale(.93);box-shadow:0 0 0 0 #4caf7544}to{transform:scale(1.06);box-shadow:0 0 0 5px #4caf7500}}
-@media(prefers-reduced-motion:reduce){.timing-readout,.mic-thermometer-fill{transition:none}.mic-panel>button.mic-hearing .mic-symbol{animation:none}}</style>
+@media(prefers-reduced-motion:reduce){.timing-readout,.mic-thermometer-fill{transition:none}.mic-panel>button.mic-hearing .mic-symbol{animation:none}}
+  .recording .mic-panel { gap:var(--space-1); }
+  .recording .mic-panel>button.mic-icon-button { min-width:38px; width:38px; }
+@media (orientation:landscape) and (max-height:540px) {
+  .practice-app { padding:var(--space-1); }
+  .practice-layout { gap:var(--space-1); }
+  .app-header { min-height:32px; padding:0; }
+  .session-bar { padding:var(--space-1); gap:var(--space-1); }
+  .playing .picker-tools { display:none; }
+  .picker-tools select,.picker-tools>button { min-height:28px; height:28px; }
+  .lane-panel { padding:var(--space-1); gap:0; grid-template-rows:auto minmax(0,1fr) auto 20px; grid-template-columns:minmax(0,1fr) auto; }
+  .lane-heading { overflow:hidden; }
+  .lane-heading h1 { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .lane-options { max-width:68vw; }
+  .highway-wrap,.lane-position,.roll-canvas { grid-column:1/-1; }
+  .lane-heading,.lane-options { min-height:22px; }
+  .lane-position { padding-top:0; }
+  .player-panel,.mic-panel { min-height:46px; padding:var(--space-1); gap:var(--space-1); }
+  .mic-panel>button.mic-icon-button { min-height:38px; min-width:38px; height:38px; width:38px; }
+  .mic-thermometer { height:38px; }
+  .mic-thermometer-stem { height:28px; }
+  .mic-thermometer-bulb { width:16px; height:16px; }
+  .audio-bars,.lane-legend { display:none; }
+  .player-panel { overflow-x:auto; }
+  .speed-slider output { position:static; padding:0; border:0; }
+  .speed-slider input { width:100%; min-width:0; }
+}
+</style>

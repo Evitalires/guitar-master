@@ -1,5 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import {
+  CHORD_CHEVRON_CYCLE_MS,
+  chordChevronDirection,
+  chordChevronPhase,
   hitLinePress,
   hitPressAmount,
 } from "../src/renderer/highway-primitives";
@@ -38,6 +41,45 @@ describe("hit press animation", () => {
       const previous = release[index - 1] ?? 0;
       const current = release[index] ?? 0;
       expect(current).toBeLessThanOrEqual(previous);
+    }
+  });
+});
+
+describe("chord slab chevrons", () => {
+  it("points opposite to the strum label", () => {
+    expect(chordChevronDirection("up")).toBe("down");
+    expect(chordChevronDirection("down")).toBe("up");
+    expect(chordChevronDirection()).toBe("down");
+  });
+
+  it("reuses the ChordSlab visual language for Mock Loop strum slabs", async () => {
+    const primitives = await Bun.file(
+      new URL("../src/renderer/highway-primitives.ts", import.meta.url),
+    ).text();
+    const start = primitives.indexOf("function drawStrumFace");
+    const end = primitives.indexOf("export function drawChordSlab");
+    const face = primitives.slice(start, end);
+
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    expect(face).toContain("slabDepth(strum)");
+    expect(face).toContain("CHORD_SLAB_TONES");
+    expect(face).toContain("chordLabelBox");
+    expect(face).toContain("pointsUp ? mirrorZ - z : z");
+    expect(face).not.toContain("fillText(String(fret)");
+    expect(face).toContain('ctx.fillText("PM"');
+    expect(face).not.toContain('"down" ?');
+  });
+
+  it("loops a soft normalized flow phase", () => {
+    expect(chordChevronPhase(0)).toBe(0);
+    expect(chordChevronPhase(CHORD_CHEVRON_CYCLE_MS / 2)).toBeCloseTo(0.5, 6);
+    expect(chordChevronPhase(CHORD_CHEVRON_CYCLE_MS)).toBe(0);
+    expect(chordChevronPhase(-CHORD_CHEVRON_CYCLE_MS / 4)).toBeCloseTo(0.75, 6);
+    for (let ms = 0; ms <= CHORD_CHEVRON_CYCLE_MS; ms += 120) {
+      const phase = chordChevronPhase(ms);
+      expect(phase).toBeGreaterThanOrEqual(0);
+      expect(phase).toBeLessThan(1);
     }
   });
 });

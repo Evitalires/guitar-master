@@ -11,6 +11,35 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 Archivo documental del 14 de diciembre de 2026 · [Conversación de diseño y Fase 0](archive/design-conversation/README.md). Se preservaron 33 mensajes, ocho citas y la imagen de referencia sin cambiar la fase activa.
 
+El 16 de diciembre, Astra 6.3 contrastó la evaluación del proyecto con la implementación. El [roadmap](phase-0/roadmap.md) enlaza 15 [tickets por fase](phase-0/tickets.md) con criterios de aceptación y dependencias.
+
+El usuario aprobó la enmienda a ADR-012 y autorizó ejecutar los tickets pendientes hasta la fase 6. Se comprobó el selector Staff pitch, la continuidad temporal y la preferencia guardada. El [registro de validación](phase-2-6-validation.md) recoge la evidencia y los criterios pendientes.
+
+- **2026-12-17 · Grabado B2 aislado y correcciones responsive**
+  - Enmienda ADR-011 aprobada en `docs/decisions.md` §6. B2 implementado solo en `src/engraving/` con glifos Bravura/SMuFL, proyección temporal compartida, políticas `full`/`compact`/`minimal` y reproducción ligada a `PlaybackClock`; no se integró en producción.
+  - `tests/engraving-b2.test.ts` pasa 21 pruebas (6982 aserciones); evidencia de evaluación B2, colisiones, error ruidoso y producción en `docs/engraving-evidence/measurements.json`. `tests/visual/techniques.html` pasa 31 comparaciones.
+  - Producción corrige deformación no uniforme y composición vertical (`RhythmNotationView`), apila Mock Loop por debajo de 814 px (`StyleguideView`) y conserva el reparto 120/240; medido en 1440/1152/844/667/390/553 con 0 anotaciones recortadas.
+  - Verificación global con `bun run check`, `bun test` (315 pruebas) y `bun run build`. Pendiente la aprobación visual explícita de B2 antes de integrar y la validación física/acústica de Fase 6.
+
+- **2026-12-16 · Investigación de grabado musical**
+  - Medición en Chrome headless (1440×900 y 553×320) de A/B/C/Astage sobre los cuatro fixtures canónicos: deformación no uniforme de 17,08–39,70 %, cabezas de proporción 1,33 frente a 1,18 de Bravura y anclaje fijo pulso→x.
+  - Prototipos aislados en `tests/visual/` con contornos Bravura/SMuFL propios y referencia VexFlow; capturas y `measurements.json` en `docs/engraving-evidence/`. Sin cambios en producción ni en `package.json`; assets de evaluación ignorados en Biome.
+  - Informe [engraving-investigation.md](engraving-investigation.md) con comparativa y recomendación de la estrategia B (contornos Bravura/SMuFL) más propuesta de enmienda a ADR-011 sin aplicar.
+  - Verificación global con `bun run check`, 294 pruebas y `bun run build`. Pendiente la aprobación visual y de la enmienda antes de integrar.
+
+- **2026-12-14 · Fase 6 · Aplicación y audio real**
+  - Práctica con cinco melodías en **Song**, junto a Scale y Chord, transporte y cola existentes, calibración de ruido, compensación manual de latencia y grabación privada opcional en memoria.
+  - Edge comprobó cuatro ventanas y fallos con entrada virtual. La evaluación omite entradas inciertas. [Mediciones y límites](phase-6.md).
+  - Revisión aplicada a la evaluación de acordes, los impulsos de ruido, el cambio automático de velocidad y la máscara de cuenta previa. Verificación global con `bun run check`, 258 pruebas y `bun run build`.
+  - Pendientes las pruebas acústicas y de rendimiento en equipo físico y la aprobación visual.
+  - Mock Loop comparte barras y pulsos entre pentagrama y TAB. Las pastillas muestran la duración escrita y el retorno A/B se marca por separado. Cinco pruebas cubren compases, anacrusa, ligaduras, silencios y movimiento reducido. Verificación global con 263 pruebas y build. Pendiente revisión visual.
+  - TechniquePill comparte el cuerpo y los símbolos entre la guía y Mock Loop. Pasaron 31 comparaciones visuales en tres tamaños, con acierto, fallo, duraciones distintas y seis cuerdas simultáneas. [Regresión visual](../tests/visual/README.md). Pendiente la comparación auditiva con Songsterr.
+  - 2026-12-15 · Guía: restaurado el aspecto aprobado de **Articulation & technique visuals** con extrusión 3D tipo NotePill, estados default/hit/missed/ghost y demostración interactiva en la sección 05.
+  - 2026-12-15 · Guía: la insignia de técnica y el conector quedaron dentro de la píldora con letra mayor (14px) y la marca de palm mute pasó de `P.M.` a `M`.
+  - Notas de 3D Highway sin brillo: `drawNotePill` perdió el glint superior y las píldoras de técnica usan caras planas sin gradiente. Verificación global con `bun run check`, 275 pruebas y `bun run build`.
+  - 2026-12-15 · Guía: los especímenes Full, Power y Dead rake de **ChordSlab & FretboardPlane** comparten la geometría de `Cmaj7` (chevrones anchos, bisel y etiqueta ajustada) y el slab cubre solo las cuerdas del voicing (G5: E-A-D; C: A-e; dead rake: las seis). Down dibuja chevrones hacia arriba y Up hacia abajo; Hit usa escala verde, Missed roja, y Active/Hit anima el flujo direccional de chevrones respetando movimiento reducido.
+  - Pendiente la revisión visual de la nueva demo interactiva y del contraste de las caras 3D.
+
 - **2026-12-14 · Fase 5 · Transiciones**
   - Las etiquetas y ayudas cambian durante la reproducción. Los cambios de composición esperan al compás o retorno como aproximación a los límites de frase.
   - Edge comprobó la continuidad de evento, recorrido y vuelta, la pausa y el movimiento reducido. El intervalo mediano de 17,24 ms superó el presupuesto de 16,67 ms. [Evidencia](phase-5.md).
@@ -22,26 +51,5 @@ Archivo documental del 14 de diciembre de 2026 · [Conversación de diseño y Fa
   - Tiempo inyectado para 406 selecciones A/B y 120 ataques. [Mediciones y guion manual](phase-4.md).
   - Corregidos el inicio con audio suspendido, la reanudación fuera de fase y la recuperación durante la cuenta previa. Verificación global con `bun run check`, 241 pruebas y `bun run build`.
   - Pendientes la comprobación acústica, la revisión física, el rendimiento sostenido y la aprobación visual.
-
-- **2026-12-14 · Fase 3 · Escritura y técnica**
-  - El usuario autorizó avanzar después de revisar las mejoras de Mock Loop.
-  - Normalización de cuerdas, grafías y digitación. Proyección exacta de grupos, silencios, tresillos y ligaduras. Dos muestras SVG monofónicas en la guía. [Evidencia](phase-3.md).
-  - Revisión independiente aplicada a la validación de cuerda, la grafía de ligaduras, los becuadros y la separación de barras. Verificación con `bun run check`, 231 pruebas y `bun run build`.
-  - Pendientes la aprobación visual de los glifos, la prueba física en paisaje y la medición sostenida de Mock Loop.
-  - El usuario autorizó el avance a Player Lab. Punto de partida en el commit `385680b`.
-
-- **2026-12-14 · Fase 2 · Fundamentos de Mock Loop**
-  - La guía sincroniza los ataques por evento y vuelta, actualiza sus grados y conserva las ayudas al cambiar de vista. Staff añade Fingering para mostrar la cuerda y el traste escritos.
-  - El pentagrama anticipa el retorno del bucle. En movimiento reducido, el pentagrama y TAB avanzan juntos al ataque. La composición apilada mantiene accesible el transporte.
-  - En Edge se midieron 120 ataques en dos vueltas y 120 combinaciones de tamaño, canción y vista. [Resultados](phase-2.md) y [diagnóstico anterior](mock-loop-audit.md).
-  - La revisión independiente detectó dos límites de precisión. Las regresiones cubren un ataque único al acabar la cuenta previa y al retornar en una vuelta posterior. Verificación global con `bun run check`, 216 pruebas y `bun run build`.
-  - Fase abierta. Pendientes el rendimiento sostenido y la aprobación visual en dispositivo físico.
-
-- **2026-12-14 · Cierre de Fase 1 · Tiempo**
-  - Tresillos, ocurrencias por evento, recorrido y vuelta, y desfase calibrado cubiertos mediante TDD con tiempo simulado.
-  - La revisión independiente detectó dos límites de bucle. Las regresiones cubren el retorno con origen fraccionario y una longitud inferior a una negra.
-  - Verificación final con check, 211 pruebas, regresiones de cinco canciones y build.
-  - La siguiente fase es Fundamentos. La medición y aprobación visual de Mock Loop siguen pendientes.
-
 
 

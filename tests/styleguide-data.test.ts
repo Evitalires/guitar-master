@@ -92,7 +92,13 @@ describe("styleguide mock data", () => {
     expect(articulations).toEqual(expected as typeof articulations);
     for (const technique of HIGHWAY_TECHNIQUES) {
       expect(technique.description.length).toBeGreaterThan(10);
-      for (const note of [technique.from, technique.to]) {
+      const single = ["vibrato", "harmonic", "palm-mute"].includes(
+        technique.articulation,
+      );
+      expect(technique.to === undefined).toBe(single);
+      for (const note of technique.to
+        ? [technique.from, technique.to]
+        : [technique.from]) {
         expect(note.label).toMatch(/^\d+$/);
         expect(note.tone).toMatch(/^(amber|green|blue|purple|teal|slate)$/);
       }

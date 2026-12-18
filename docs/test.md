@@ -20,7 +20,11 @@ Ninguna tarea o fase se considera terminada hasta cumplir **todos** los puntos a
      - Algoritmo de repetición espaciada (SRS: `masteryScore`, intervalos, `dueDate` y badge `DUE`).
 3. **Build de Producción (Obligatorio al cerrar fase):**
    - `bun run build` genera `dist/` sin errores, emitiendo correctamente los chunks de `AudioWorklet` y Web Worker.
-4. **Pruebas End-to-End (E2E) Obligatorias (por flujo principal en navegador):**
+4. **Cumplimiento de UI y Design System (Obligatorio en todo cambio de UI):**
+   - **Cero literales hex** en `src/ui/components/` y en las vistas de feature (`.svelte`). Los colores provienen solo de `theme.css` (`var(--token)`) o, en Canvas 2D, de `src/renderer/palette.ts` (`PALETTE.*`).
+   - `src/ui/StyleguideView.svelte` incluye y demuestra **todas** las primitivas exportadas por `src/ui/components/`, con sus variantes y estados; los cambios de props/variantes se reflejan en el styleguide en la misma tarea.
+   - Pasan `bunx svelte-check`, `bunx biome check .` y `bun test` (incluyendo `tests/ui-components.test.ts` y `tests/palette.test.ts`).
+5. **Pruebas End-to-End (E2E) Obligatorias (por flujo principal en navegador):**
    - **Arranque y aislamiento:** La app carga sin errores de consola y con `crossOriginIsolated === true` (headers COOP/COEP activos para `SharedArrayBuffer`).
    - **Playback y Timeline 60fps:** `Play`, `Count-in`, `Click`, `Loop`, `Reset`, `Speed (25%–200%)`, `Play along` vs `Wait mode`, tap sobre notas/acordes y scrub en el timeline roll funcionan sin congelar la UI.
    - **Audio & Micrófono:** Calibración de 2s, detección monofónica (MPM) y polifónica (FFT Chroma) en Web Worker sin bloquear el renderizado.

@@ -1,24 +1,29 @@
 <script lang="ts">
 import { onDestroy, onMount, untrack } from "svelte";
+import { BRIDGE_SAMPLES } from "../audio/clean-guitar";
 import { LabBacking } from "../audio/lab-backing";
 import { pitchClassName } from "../engine/notation";
+import { articulationLabel } from "../engine/technique";
 import type { LabelMode, ScaleName } from "../engine/types";
 import {
   type NotePillInterval,
   type NotePillState,
-  TIMING_FEEDBACK_COPY,
   type TimingFeedbackTone,
 } from "../renderer/highway-primitives";
 import {
   type CameraMove,
+  MAX_EXTRUSION,
   cameraAt,
-  flatCamera,
 } from "../renderer/highway-projection";
 import {
+  EM_STUDY,
+  GESTURE_STUDY,
   HIGHWAY_SONGS,
   type HighwaySong,
-  getHighwaySong,
+  STUDY_SHAPES,
+  VOICE_STUDY,
   latestAttack,
+  songAttacks,
   songHighwayScene,
   withDegreeRoot,
 } from "../renderer/highway-songs";
@@ -26,7 +31,6 @@ import {
   HIGHWAY_VIEW_MODES,
   type HighwayViewMode,
   type LabView,
-  highwayLabelModeFor,
   transitionWindow,
   viewChange,
 } from "../renderer/lab-transitions";
@@ -35,9 +39,11 @@ import {
   type LabScenario,
   labPulses,
   labSnapshot,
+  loopBoundary,
   loopSection,
 } from "../renderer/player-lab";
 import { songRhythmChart } from "../renderer/rhythm-chart";
+import { landings } from "../renderer/tempo-ball";
 import ABLoopBrackets from "./components/ABLoopBrackets.svelte";
 import ArticulationBadge from "./components/ArticulationBadge.svelte";
 import Button from "./components/Button.svelte";
@@ -59,6 +65,7 @@ import FourDimensionBadge from "./components/FourDimensionBadge.svelte";
 import FretboardDiagram from "./components/FretboardDiagram.svelte";
 import HighwayCanvas from "./components/HighwayCanvas.svelte";
 import HighwayTechniqueSpecimen from "./components/HighwayTechniqueSpecimen.svelte";
+import HighwayTechniqueTransition from "./components/HighwayTechniqueTransition.svelte";
 import IconBadge from "./components/IconBadge.svelte";
 import InputGainMeter from "./components/InputGainMeter.svelte";
 import IntervalLegend from "./components/IntervalLegend.svelte";
@@ -91,6 +98,7 @@ import Tooltip from "./components/Tooltip.svelte";
 import TopNav from "./components/TopNav.svelte";
 import TransportBar from "./components/TransportBar.svelte";
 import MusicSymbolsLexicon from "./components/notation/MusicSymbolsLexicon.svelte";
+import type { StaffPitch } from "./components/staff";
 import type {
   FilterGroupData,
   FilterOption,
@@ -143,7 +151,7 @@ import {
   THEORY_SCALES,
   staffPhrase,
 } from "./styleguide-practice";
-import { FIGURES, PHRASE } from "./styleguide-writing";
+import { FIGURES, PHRASE, WRITING_STUDY } from "./styleguide-writing";
 
 type PreviewColorMode = "degree" | "layers";
 type PreviewLabelMode = "degree" | "name" | "finger";
@@ -179,13 +187,65 @@ const PREVIEW_ROOTS: readonly {
 
 const HIGHWAY_VIEW_OPTIONS: readonly FilterOption[] = [
   { id: "tab", label: "TAB" },
-  { id: "notes", label: "Notes" },
-  { id: "tab-notes", label: "TAB + Notes" },
   { id: "standard-tab", label: "Staff + TAB" },
   { id: "standard-fret", label: "Staff + Fret" },
   { id: "standard", label: "Staff" },
 ];
 
+const labSongs = [
+  ...HIGHWAY_SONGS,
+  EM_STUDY,
+  GESTURE_STUDY,
+  WRITING_STUDY,
+  VOICE_STUDY,
+];
+const pitchKey = "guitar-master.staff-pitch";
+let staffPitch = $state<StaffPitch>("guitar");
+let pitchStorageUnavailable = $state(false);
+onMount(() => {
+  try {
+    if (localStorage.getItem(pitchKey) === "concert") staffPitch = "concert";
+  } catch {
+    pitchStorageUnavailable = true;
+  }
+});
+function selectPitch(value: string) {
+  staffPitch = value === "concert" ? "concert" : "guitar";
+  try {
+    localStorage.setItem(pitchKey, staffPitch);
+    pitchStorageUnavailable = false;
+  } catch {
+    pitchStorageUnavailable = true;
+  }
+}
+const slabVariants = ["C", "G5", "dead"] as const;
+const slabDirections = ["down", "up"] as const;
+const slabStates = ["upcoming", "active", "hit", "missed"] as const;
+let slabVariant = $state<(typeof slabVariants)[number]>("C");
+let showDiagrams = $state(true);
+let loadedSamples = $state<number>();
+function audition(beat: number) {
+  guitarSound = true;
+  seekMockLoop(beat + loopA);
+  if (!highwayPlaying) void toggleMockLoop();
+}
+function attackOptions(song: HighwaySong) {
+  return songAttacks(song)
+    .filter((note, i, notes) => note.beat !== notes[i - 1]?.beat)
+    .map((n) => ({
+      id: n.id,
+      beat: n.beat,
+      title:
+        "midi" in n
+          ? n.strum
+            ? n.chord
+            : n.noteName + n.octave
+          : "Dead strum",
+    }));
+}
+function getHighwaySong(id: string) {
+  return labSongs.find((song) => song.id === id) ?? HIGHWAY_SONGS[0];
+}
 const INITIAL_HIGHWAY_SONG: HighwaySong = HIGHWAY_SONGS[0];
 
 function isHighwayViewMode(value: string): value is HighwayViewMode {
@@ -261,8 +321,15 @@ let lastAction = $state("");
 
 let highwayPitch = $state(0.18);
 let highwayVanishingY = $state(0.18);
-let combinedHorizon = $state(0.25);
-let combinedStaffPercent = $state(30);
+let stageWidth = $state(814);
+// Below the 814 px design width, scaling the whole stage would push the staff
+// gap under the legibility floor. Stack full-width views at 1:1 instead.
+const stageStacked = $derived(stageWidth < 814);
+let tabLabel = $state<"fret" | "fret-above" | "fret-note">("fret");
+let guitarSound = $state(true);
+let tempoBall = $state(true);
+let mirror = $state(false);
+let follow = $state<"notes" | "beat">("notes");
 let highwayExtrusion = $state(7);
 let highwayPlaying = $state(false);
 let restartCount = $state(0);
@@ -276,7 +343,7 @@ let notationLayers = $state({
   lyrics: false,
   nav: false,
 });
-let viewportHeight = $state(720);
+
 let figureLayers = $state({
   chords: false,
   fretboards: false,
@@ -307,6 +374,7 @@ let click = $state(true);
 let drums = $state(false);
 let gap = $state(false);
 let scenario = $state<LabScenario>("on-time");
+let feedbackOpen = $state(false);
 let recoveryStart = $state(0);
 let cueLabel = $state<HTMLSpanElement>();
 let diagnostics = $state<HTMLParagraphElement>();
@@ -319,8 +387,7 @@ onDestroy(() => {
   backing.close();
 });
 let highwayShowHitLine = $state(true);
-let highwayShowJumpArc = $state(false);
-let highwayShowTimingBadge = $state(false);
+
 let highwayShowInlays = $state(true);
 let highwayFeedbackTone = $state<TimingFeedbackTone>("perfect");
 
@@ -343,10 +410,9 @@ const highwaySong: HighwaySong = $derived(
 const requestedView: LabView = $derived({
   mode: requestedMode,
   pitch: highwayPitch,
-  vanishingY:
-    requestedMode === "standard-tab" ? combinedHorizon : highwayVanishingY,
+  vanishingY: highwayVanishingY,
   extrusion: highwayExtrusion,
-  staffPercent: combinedStaffPercent,
+  staffPercent: 35,
 });
 let shown = $state.raw<LabView>(untrack(() => requestedView));
 let cameraMove = $state.raw<CameraMove>();
@@ -359,19 +425,32 @@ const hasHighway = $derived(
   highwayViewMode !== "standard" && highwayViewMode !== "standard-fret",
 );
 const effectiveHorizon = $derived(shown.vanishingY);
-const compactLoop = $derived(viewportHeight <= 540);
-// Leave the transport, folded layer controls and a complete staff visible.
-const instrumentHeight = $derived(
-  compactLoop ? Math.max(112, Math.min(200, viewportHeight - 258)) : 240,
-);
-const highwayScene = $derived(
-  songHighwayScene(
-    highwaySong,
-    highwayLabelModeFor(highwayViewMode),
-    previewColorMode,
-  ),
-);
+const hasStaff = $derived(highwayViewMode.startsWith("standard"));
+const layers = ["chords", "counts", "strums", "lyrics", "fingering"] as const;
 const highwayRhythmChart = $derived(songRhythmChart(sourceSong));
+const highwayScene = $derived(
+  songHighwayScene(highwaySong, tabLabel, previewColorMode, highwayRhythmChart),
+);
+// The optional simulation uses the diagnostic panel's exact observation.
+const techniqueFeedback = $derived.by(() => {
+  if (!feedbackOpen || !highwayScene.techniques?.length) return undefined;
+  const material = sourceSong;
+  const simulation = scenario;
+  const rejoin = recoveryStart;
+  return (now: number) => {
+    const frame = labSnapshot(material, mockClock, now, simulation, rejoin);
+    if (!frame.attack) return;
+    const { observed, eventId, midi } = frame.attack;
+    if (observed && observed.absoluteBeat > frame.absoluteBeat) return;
+    return {
+      eventId,
+      state: observed?.midi === midi ? ("hit" as const) : ("missed" as const),
+    };
+  };
+});
+const targets = $derived(
+  tempoBall ? landings(highwayRhythmChart, follow) : undefined,
+);
 const pulses = $derived(labPulses(highwayRhythmChart));
 const tempoGlyph = $derived(tempoUnit === 1 ? "♩" : "♩.");
 const highwayTimeSignature = $derived(
@@ -388,7 +467,7 @@ const highwayFilterGroups: readonly FilterGroupData[] = $derived([
     id: "song",
     label: "Song",
     value: highwaySong.id,
-    options: HIGHWAY_SONGS.map((song) => ({
+    options: labSongs.map((song) => ({
       id: song.id,
       label: song.title,
     })),
@@ -406,7 +485,15 @@ $effect(() => {
   if (highwayPlaying) {
     const begin = pendingStart ?? mockClock.loopAt(now).absoluteBeat;
     pendingStart = undefined;
-    return backing.run(mockClock, pulses, mix, begin);
+    return backing.run(
+      mockClock,
+      pulses,
+      mix,
+      begin,
+      undefined,
+      guitarSound ? sourceSong.notes : [],
+      guitarSound ? sourceSong.rakes : [],
+    );
   }
 });
 
@@ -443,7 +530,6 @@ $effect(() => {
   shown = from;
   cameraMove = undefined;
   let timer: number;
-  let fade: Animation | undefined;
 
   const apply = () => {
     const startMs = performance.now();
@@ -475,37 +561,12 @@ $effect(() => {
       return;
     }
 
-    // Fade through the flat plane. Never turn a string into a pitch line
-    // or put two sets of moving targets on top of one another.
-    const half = durationMs / 2;
-    fade = element.animate(
-      [{ opacity: 1 }, { opacity: 0.45 }, { opacity: 1 }],
-      { duration: durationMs, easing: "ease-in-out" },
-    );
-    cameraMove = { from, to: flatCamera(from), startMs, durationMs: half };
-    timer = window.setTimeout(() => {
-      if (performance.now() >= startMs + durationMs) {
-        // Background tab or long task. Recheck the next target before remounting.
-        from = { ...from, ...flatCamera(from) };
-        shown = from;
-        finish();
-        apply();
-        return;
-      }
-      shown = target;
-      cameraMove = {
-        from: flatCamera(target),
-        to: target,
-        startMs: startMs + half,
-        durationMs: half,
-      };
-      timer = window.setTimeout(finish, half);
-    }, half);
+    // The two fixed slots do not need a camera move when a layer changes.
+    shown = target;
   };
   apply();
   return () => {
     window.clearTimeout(timer);
-    fade?.cancel();
   };
 });
 
@@ -546,10 +607,10 @@ $effect(() => {
       const identity = `Run ${traversal} · Lap ${lap + 1} · ${attack?.eventId ?? "Count-in"}`;
       const frameQ = (origin + beat).toFixed(3);
       const predicted = attack
-        ? `Target q ${origin + attack.target - lap * material.loopBeats} · MIDI ${attack.midi}`
+        ? `Target q ${origin + attack.target - lap * material.loopBeats} · ${attack.midi === null ? "Dead strum" : `MIDI ${attack.midi}`}`
         : label;
       const result = observed
-        ? `Simulated q ${(origin + observed.absoluteBeat - lap * material.loopBeats).toFixed(3)} · MIDI ${observed.midi} · ${observed.offsetMs > 0 ? "+" : ""}${observed.offsetMs} ms`
+        ? `Simulated q ${(origin + observed.absoluteBeat - lap * material.loopBeats).toFixed(3)} · ${observed.midi === null ? "Dead strum" : `MIDI ${observed.midi}`} · ${observed.offsetMs > 0 ? "+" : ""}${observed.offsetMs} ms`
         : attack
           ? "Simulated silence"
           : "Waiting for entry";
@@ -569,6 +630,7 @@ async function toggleMockLoop(): Promise<void> {
     let enabled = false;
     try {
       enabled = await backing.enable();
+      loadedSamples = backing.sampleCount;
     } catch {
       // The simulation can still run in silence.
     }
@@ -837,6 +899,42 @@ const highwayPillStates: readonly {
   },
 ];
 
+const techniquePillStates: readonly {
+  readonly id: NotePillState;
+  readonly label: string;
+  readonly hint: string;
+}[] = [
+  {
+    id: "default",
+    label: "Default",
+    hint: "Raised pill with the full 7px extrusion depth under the dual-tone face.",
+  },
+  {
+    id: "hit",
+    label: "Hit / Active",
+    hint: "Pressed at the hit line: green outline, light border, and most of the extrusion sinks while the base stays planted.",
+  },
+  {
+    id: "missed",
+    label: "Missed",
+    hint: "Missed notes tint danger red with the amber bevel and soften to 85% opacity.",
+  },
+  {
+    id: "ghost",
+    label: "Ghost",
+    hint: "Ghost notes keep their tones at 45% opacity so they recede behind active notes.",
+  },
+];
+
+const techniquePillDemo = HIGHWAY_TECHNIQUES.find(
+  (technique) => technique.articulation === "slide",
+);
+let techniquePillState = $state<NotePillState>("default");
+const techniquePillHint = $derived(
+  techniquePillStates.find((state) => state.id === techniquePillState)?.hint ??
+    "",
+);
+
 const highwayFeedbackTones: readonly {
   readonly id: TimingFeedbackTone;
   readonly label: string;
@@ -925,12 +1023,21 @@ function report(action: string, title: string): void {
   lastAction = `${action}: ${title}`;
 }
 </script>
+          {#snippet pitchControl()}
+            <label class="sg-control">Staff pitch
+              <select value={staffPitch} onchange={(event)=>selectPitch(event.currentTarget.value)}>
+                <option value="guitar">Guitar notation</option>
+                <option value="concert">Concert pitch</option>
+              </select>
+            </label>
+            {#if pitchStorageUnavailable}<span role="status">Staff pitch applies to this session only.</span>{/if}
+          {/snippet}
 
 <svelte:head>
   <title>UI Styleguide · Guitar Master</title>
 </svelte:head>
 
-<svelte:window bind:innerHeight={viewportHeight} />
+
 
 <main class="styleguide" aria-labelledby="sg-title">
   <div class="sg-shell">
@@ -1110,6 +1217,19 @@ function report(action: string, title: string): void {
             </div>
           </div>
 
+          <h3 class="sg-subhead">Degree faces &amp; extrusion</h3>
+          <p class="sg-readout">Each degree keeps its hue on the darker edge. Numbers identify pitch function independently of feedback.</p>
+          <label class="sg-control">
+            Notes &amp; slabs · extrusion limit 0–{MAX_EXTRUSION}px · {highwayExtrusion}px
+            <input type="range" min="0" max={MAX_EXTRUSION} step="1" bind:value={highwayExtrusion} aria-label="Degree and chord extrusion height"/>
+          </label>
+          <div class="sg-degrees" style:--relief={`${highwayExtrusion}px`}>
+            {#each ["root","second","third","fourth","fifth","sixth","seventh"] as degree,i}
+              <span style:--face={`var(--fret-degree-${i+1})`}
+                style:--edge={`var(--highway-note-${degree}-extrusion)`}>{i+1}</span>
+            {/each}
+            <span class="sg-slab-token" style:--face="var(--highway-chord-fill)" style:--edge="var(--highway-chord-bevel)">C ↓</span>
+          </div>
           <h3 class="sg-subhead">Foundation tokens · type, spacing, radii &amp; semantics</h3>
           <div class="sg-foundation-grid">
             <div class="sg-sample">
@@ -1942,7 +2062,7 @@ function report(action: string, title: string): void {
 
           <h3 class="sg-subhead">Articulation &amp; technique visuals</h3>
           <p class="sg-readout">
-            Note-to-note transitions in standard TAB notation: / slide, H hammer-on, P pull-off, b bend, ~ vibrato, T tap, ◇ harmonic, P.M. mute and tr trill — one dual-tone pill per technique.
+            A single pill shows the fret you play. When a gesture connects two pitches, the second half shows the destination.
           </p>
           <div class="sg-highway-techniques">
             {#each HIGHWAY_TECHNIQUES as technique (technique.articulation)}
@@ -1954,6 +2074,40 @@ function report(action: string, title: string): void {
               />
             {/each}
           </div>
+
+          <h3 class="sg-subhead">Technique pill 3D states · interactive</h3>
+          <p class="sg-readout">
+            One technique pill with the same 3D extrusion and states as the 3D Highway NotePill: default, hit/active, missed and ghost.
+          </p>
+          {#if techniquePillDemo?.to}
+            <div class="sg-technique-demo">
+              <div class="sg-highway-sample sg-technique-preview">
+                <div class="sg-sample-head">
+                  <h4>{articulationLabel(techniquePillDemo.articulation)} · {techniquePillDemo.from.label} → {techniquePillDemo.to.label}</h4>
+                  <span class="sg-mono">state · {techniquePillState}</span>
+                </div>
+                <HighwayTechniqueTransition
+                  articulation={techniquePillDemo.articulation}
+                  from={techniquePillDemo.from}
+                  to={techniquePillDemo.to}
+                  state={techniquePillState}
+                />
+              </div>
+              <div class="sg-technique-state-panel">
+                <div class="sg-row" role="group" aria-label="Technique pill state">
+                  {#each techniquePillStates as option (option.id)}
+                    <Button
+                      variant={techniquePillState === option.id ? "secondary" : "outlined"}
+                      onclick={() => (techniquePillState = option.id)}
+                    >
+                      {option.label}
+                    </Button>
+                  {/each}
+                </div>
+                <p class="sg-readout">{techniquePillHint}</p>
+              </div>
+            </div>
+          {/if}
 
           <h3 class="sg-subhead">Phrase fingering &amp; sound quality</h3>
           <div class="sg-foundation-grid">
@@ -2044,20 +2198,27 @@ function report(action: string, title: string): void {
           <h3 class="sg-subhead">MusicSymbolsLexicon · atomic symbol reference</h3>
           <MusicSymbolsLexicon />
 
+
           <h3 class="sg-subhead">Writing &amp; technique · isolated figures</h3>
+          {@render pitchControl()}
           <p class="sg-note">
             Fingering shows string and fret above the left-hand finger. Open e and B at fret 5 sound the same E4.
             A zero below the position means open. A blank leaves the finger unspecified. X means muted and parentheses mark a stroke without contact.
           </p>
-          <RhythmNotationView chart={FIGURES} playing={false} showFingeringControl bind:visible={figureLayers} />
+          <RhythmNotationView {staffPitch} chart={FIGURES} playing={false} showFingeringControl bind:visible={figureLayers} />
 
           <h3 class="sg-subhead">Writing &amp; technique · phrase</h3>
           <p class="sg-note">
             Read D♭, D natural and E in one beat. Hold fret 5 on the B string across the bar without picking again.
             Compare the next E with the tied E, then hide Fingering or Suggested picking independently.
           </p>
-          <RhythmNotationView chart={PHRASE} playing={false} showFingeringControl bind:visible={phraseLayers} />
+          <RhythmNotationView {staffPitch} chart={PHRASE} playing={false} showFingeringControl bind:visible={phraseLayers} />
 
+          <h3 class="sg-subhead">Voices, strokes and technique ranges</h3>
+          <p class="sg-note">Read the close second, two Em strokes, then separate bass and upper voice. Compare links between attacks with changes inside one sustained note. PM ends at the vertical tick.</p>
+          {#each [VOICE_STUDY,loopSection(EM_STUDY,4,7),loopSection(EM_STUDY,16,20),loopSection(GESTURE_STUDY,16,24)] as excerpt (excerpt.id+excerpt.notes[0]?.id)}
+            <RhythmNotationView {staffPitch} chart={songRhythmChart(excerpt)} playing={false} showFingeringControl />
+          {/each}
           <h3 class="sg-subhead">RhythmNotationView · note values &amp; strum staff</h3>
           <div class="sg-top-gap">
             <RhythmNotationView />
@@ -2102,14 +2263,15 @@ function report(action: string, title: string): void {
           </div>
 
           <h3 class="sg-subhead">StaffNotationView</h3>
+          {@render pitchControl()}
           <StaffNotationView
-            events={staffPhrase}
+            {staffPitch} events={staffPhrase}
             ariaLabel="C major phrase with rests, beamed eighths and TAB"
             showTab
             rhythmic
           />
           <p class="sg-readout">
-            Staff C4 · E4 · G4 · A4 · C5 — TAB 1 · 0 · 3 · 5 · 13 (two 4/4 measures)
+            Sounding C4 · E4 · G4 · A4 · C5 — TAB 1 · 0 · 3 · 5 · 13 (two 4/4 measures)
           </p>
 
           <h3 class="sg-subhead">MusicalNumberTranslator</h3>
@@ -2492,7 +2654,7 @@ function report(action: string, title: string): void {
                   <span class="sg-mono">{pill.stringName} · {pill.interval}</span>
                 </div>
                 <HighwayCanvas
-                  mode="pill"
+                  mode="pill" extrusion={highwayExtrusion}
                   interval={pill.interval}
                   stringIndex={pill.stringIndex}
                   pillLabel={pill.label}
@@ -2515,7 +2677,7 @@ function report(action: string, title: string): void {
                   <span class="sg-mono">state · {sample.state}</span>
                 </div>
                 <HighwayCanvas
-                  mode="pill"
+                  mode="pill" extrusion={highwayExtrusion}
                   interval={sample.interval}
                   pillState={sample.state}
                   stringIndex={sample.stringIndex}
@@ -2528,6 +2690,28 @@ function report(action: string, title: string): void {
           </div>
 
           <h3 class="sg-subhead">ChordSlab &amp; FretboardPlane</h3>
+          <p class="sg-readout">Full, power and dead-rake chords use a rounded face, raised edge and flowing chevrons. Amber marks pending chords, green marks hits and red marks misses. Down strum draws upward chevrons and up strum draws downward chevrons.</p>
+          <div class="sg-row">
+            {#each slabVariants as variant}
+              <Button variant={slabVariant===variant?"secondary":"outlined"} onclick={()=>slabVariant=variant}>
+                {variant==="C"?"Full · C":variant==="G5"?"Power · G5":"Dead rake · ×"}
+              </Button>
+            {/each}
+          </div>
+          {#each slabDirections as direction}
+            <div class="sg-highway-quad">
+              {#each slabStates as state}
+                <div class="sg-highway-sample">
+                  <div class="sg-sample-head"><PickingBadge {direction}/><span class="sg-mono">{state}</span></div>
+                  <HighwayCanvas mode="chord" height={182} vanishingY={0.11}
+                    slab={{strum:{...STUDY_SHAPES[slabVariant],direction},state}}
+                    chordLabel={slabVariant==="dead"?"×":slabVariant}
+                    extrusion={highwayExtrusion}
+                    ariaLabel={`${slabVariant} · ${direction} · ${state}`}/>
+                </div>
+              {/each}
+            </div>
+          {/each}
           <div class="sg-highway-duo">
             <div class="sg-highway-sample">
               <div class="sg-sample-head">
@@ -2535,7 +2719,7 @@ function report(action: string, title: string): void {
                 <span class="sg-mono">chevrons · bevel · fitted label</span>
               </div>
               <HighwayCanvas
-                mode="chord"
+                mode="chord" extrusion={highwayExtrusion}
                 chordLabel="Cmaj7"
                 height={230}
                 ariaLabel="Chord slab with chevrons, bevel, and fitted label"
@@ -2617,205 +2801,116 @@ function report(action: string, title: string): void {
                   {highwayPlaying ? "Pause" : "Play"}
                 </Button>
                 <Button variant="outlined" onclick={restartMockLoop}>Restart</Button>
+                <label><input type="checkbox" bind:checked={guitarSound}/> Guitar sound</label>
               </div>
               {#key restartCount}
-              <div class="sg-highway-stage" bind:this={stage} data-view={highwayViewMode}
-                data-transition={waiting ? "waiting" : cameraMove ? "moving" : "idle"}
-                style:--neck-limit={`${instrumentHeight}px`}>
-                {#if highwayViewMode === "standard"}
-                  <div class="sg-song-board">
-                    <RhythmNotationView
-                      compact
-                      showFingeringControl
-                      bind:visible={notationLayers}
-                      chart={highwayRhythmChart}
-                      clock={mockClock}
-                      tempo={highwayTempo}
-                      {tempoUnit}
-                      playing={highwayPlaying}
-                      ariaLabel={`${highwaySong.title} standard notation only`}
-                    />
+              <div class="sg-highway-stage" class:is-stacked={stageStacked} bind:clientWidth={stageWidth} bind:this={stage} data-view={highwayViewMode}
+                data-transition={waiting ? "waiting" : cameraMove ? "moving" : "idle"}>
+                <div class="sg-design" class:is-stacked={stageStacked} style:transform={stageStacked ? undefined : `scale(${stageWidth/814})`}>
+                  <div class="sg-score">
+                    {#if hasStaff}
+                      <RhythmNotationView {staffPitch} compact stageOnly showFingeringControl
+                        bind:visible={notationLayers} chartMaxHeight={stageStacked ? undefined : highwayViewMode === "standard" ? 240 : 120}
+                        chart={highwayRhythmChart} clock={mockClock}
+                        targets={!combinedTab || mirror ? targets : undefined}
+                        tempo={highwayTempo} {tempoUnit} playing={highwayPlaying}
+                        ariaLabel={`${highwaySong.title} standard notation`}/>
+                    {/if}
                   </div>
-                {:else if highwayViewMode === "standard-tab"}
-                  <div class="sg-song-board">
-                    <RhythmNotationView
-                      compact
-                      bind:visible={notationLayers}
-                      chartMaxHeight={viewportHeight * shown.staffPercent / 100}
-                      chart={highwayRhythmChart}
-                      clock={mockClock}
-                      tempo={highwayTempo}
-                      {tempoUnit}
-                      playing={highwayPlaying}
-                      ariaLabel={`${highwaySong.title} standard notation above the tab highway`}
-                    >
-                      {#snippet instrument()}
-                        <HighwayCanvas
-                          mode="scene"
-                          height={instrumentHeight}
-                          pitch={shown.pitch}
-                          vanishingY={shown.vanishingY}
-                          extrusion={shown.extrusion}
-                          {cameraMove}
-                          playing={highwayPlaying}
-                          clock={mockClock}
-                          showHitLine={highwayShowHitLine}
-                          showJumpArc={highwayShowJumpArc}
-                          showTimingBadge={false}
-                          showInlays={highwayShowInlays}
-                          scene={highwayScene}
-                          ariaLabel={`${highwaySong.title} scrolling tab highway below the staff`}
-                        />
-                      {/snippet}
-                    </RhythmNotationView>
+                  <div class="sg-instrument">
+                    {#if hasHighway}
+                      <HighwayCanvas mode="scene" height={240} pitch={shown.pitch}
+                        vanishingY={shown.vanishingY} extrusion={shown.extrusion}
+                        {cameraMove} {targets} playing={highwayPlaying} clock={mockClock}
+                        showHitLine={highwayShowHitLine} showJumpArc={false}
+                        showTimingBadge={false} showInlays={highwayShowInlays}
+                        scene={highwayScene} {techniqueFeedback} anchorTabAtStart diagrams={!hasStaff&&showDiagrams}
+                        ariaLabel={`${highwaySong.title} scrolling tab highway`}/>
+                    {:else if highwayViewMode === "standard-fret"}
+                      <SongFretboard song={highwaySong} clock={mockClock}
+                        playing={highwayPlaying} colorMode={previewColorMode}
+                        labelMode={previewLabelMode === "finger" ? "name" : previewLabelMode}
+                        ariaLabel={`${highwaySong.title} fretboard revealed on the beat`}/>
+                    {/if}
                   </div>
-                {:else if highwayViewMode === "standard-fret"}
-                  <div class="sg-song-board">
-                    <RhythmNotationView
-                      compact
-                      bind:visible={notationLayers}
-                      chart={highwayRhythmChart}
-                      clock={mockClock}
-                      tempo={highwayTempo}
-                      {tempoUnit}
-                      playing={highwayPlaying}
-                      ariaLabel={`${highwaySong.title} standard notation above the fretboard`}
-                    >
-                      {#snippet instrument()}
-                        <SongFretboard
-                          song={highwaySong}
-                          clock={mockClock}
-                          playing={highwayPlaying}
-                          colorMode={previewColorMode}
-                          labelMode={previewLabelMode === "finger" ? "name" : previewLabelMode}
-                          ariaLabel={`${highwaySong.title} static fretboard with notes revealed on the beat`}
-                        />
-                      {/snippet}
-                    </RhythmNotationView>
-                  </div>
-                {:else}
-                  <HighwayCanvas
-                    mode="scene"
-                    height={compactLoop ? 220 : 300}
-                    pitch={shown.pitch}
-                    vanishingY={shown.vanishingY}
-                    extrusion={shown.extrusion}
-                    {cameraMove}
-                    playing={highwayPlaying}
-                    clock={mockClock}
-                    showHitLine={highwayShowHitLine}
-                    showJumpArc={highwayShowJumpArc}
-                    showTimingBadge={false}
-                    showInlays={highwayShowInlays}
-                    scene={highwayScene}
-                    ariaLabel={`${highwaySong.title} ${highwayViewMode} highway loop`}
-                  />
-                {/if}
+                </div>
               </div>
               {/key}
-              {#if hasHighway && highwayShowTimingBadge}
-                <p class="sg-readout">Simulated preset · {TIMING_FEEDBACK_COPY[highwayFeedbackTone].label}</p>
+              {#if sourceSong.id===GESTURE_STUDY.id || sourceSong.id===EM_STUDY.id}
+                <p class="sg-readout">{hasStaff?"Switch to TAB for moving chord diagrams.":"Select a moving chord to inspect its fingering."} ↓ bass to treble · ↑ treble to bass · × dead rake · PM pitched palm mute.</p>
+              {/if}
+              {#if sourceSong.id===GESTURE_STUDY.id}
+                <details class="sg-highway-settings">
+                  <summary>Technique guide · select an attack to listen</summary>
+                  <div class="sg-gesture-list">
+                    {#each sourceSong.notes.filter(n=>n.gesture) as note (note.id)}
+                      {@const example=HIGHWAY_TECHNIQUES.find(t=>t.articulation===note.gesture?.articulation)}
+                      {#if example}
+                        <button type="button" onclick={()=>audition(note.beat)}>
+                          <ArticulationBadge articulation={example.articulation}/>
+                          <span>q {note.beat+loopA} · {example.description}</span>
+                        </button>
+                      {/if}
+                    {/each}
+                    {#each sourceSong.rakes??[] as rake (rake.id)}
+                      <button type="button" onclick={()=>audition(rake.beat)}>
+                        <PickingBadge direction={rake.strum.direction}/><span>q {rake.beat+loopA} · × Dead strum. Loosen the fretting hand and brush all six strings for a dry chuck.</span>
+                      </button>
+                    {/each}
+                  </div>
+                </details>
               {/if}
             </div>
 
             <details class="sg-highway-settings">
-              <summary>Player Lab · playback &amp; simulated attacks</summary>
-              <p class="sg-readout" bind:this={diagnostics}></p>
+              <summary>Tuning Sandbox</summary>
               <p class="sg-readout">
-                q = written quarter notes · Frame = first sample after attack or control change.
-                Simulation only · no microphone, scores or history.
-                {#if soundUnavailable}Audio unavailable. The clock continues silently.{/if}
+                Clean electric · <a href="https://github.com/freepats/electric-guitar-FSBS-clean/tree/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91">FreePats FSBS bridge</a> · CC0 1.0
+                {#if loadedSamples!==undefined} · {loadedSamples}/{BRIDGE_SAMPLES.length} samples{loadedSamples<BRIDGE_SAMPLES.length?" · synthesized fallback for missing samples":""}{/if}
               </p>
-              <p class="sg-readout">
-                Labels change in place. During playback, a new layout waits for a bar or loop start.
-                Pause to switch immediately. {reducedMotion ? "Reduced motion · no fade." : ""}
-              </p>
-              <div class="sg-highway-controls">
-                <label class="sg-control">
-                  A · included
-                  <select value={loopA} onchange={(event) => {
-                    loopA = Number(event.currentTarget.value);
-                    restartMockLoop();
-                  }}>
-                    {#each fullSong.notes.filter(note => note.beat < loopB) as note (note.id)}
-                      <option value={note.beat}>q {note.beat} · {note.noteName}{note.octave}</option>
-                    {/each}
-                  </select>
-                </label>
-                <label class="sg-control">
-                  B · excluded
-                  <select value={loopB} onchange={(event) => {
-                    loopB = Number(event.currentTarget.value);
-                    restartMockLoop();
-                  }}>
-                    {#each fullSong.notes.filter(note => note.beat > loopA) as note (note.id)}
-                      <option value={note.beat}>q {note.beat} · {note.noteName}{note.octave}</option>
-                    {/each}
-                    <option value={fullSong.loopBeats}>q {fullSong.loopBeats} · End</option>
-                  </select>
-                </label>
-                <label class="sg-control">
-                  Seek to attack
-                  <select onchange={(event) => {
-                    seekMockLoop(Number(event.currentTarget.value));
-                    event.currentTarget.selectedIndex = 0;
-                  }}>
-                    <option value="" disabled selected>Choose position</option>
-                    {#each sourceSong.notes as note (note.id)}
-                      <option value={note.beat + loopA}>q {note.beat + loopA} · {note.noteName}{note.octave}</option>
-                    {/each}
-                  </select>
-                </label>
-                <label class="sg-control">
-                  Speed · {playbackSpeed}%
-                  <input type="range" min="25" max="200" step="5" bind:value={playbackSpeed} />
-                </label>
-                <label class="sg-control">
-                  Tempo unit
-                  <select bind:value={tempoUnit}>
-                    <option value={1}>Quarter</option>
-                    <option value={1.5}>Dotted quarter</option>
-                  </select>
-                </label>
-                <label class="sg-control">
-                  Simulated attack
-                  <select bind:value={scenario} onchange={() => {
-                    recoveryStart = mockClock.loopAt(performance.now()).absoluteBeat;
-                  }}>
-                    <option value="on-time">On time</option>
-                    <option value="early">Early · −50 ms</option>
-                    <option value="late">Late · +50 ms</option>
-                    <option value="silent">Silence</option>
-                    <option value="wrong">Wrong pitch · +1 semitone</option>
-                    <option value="recover">Rejoin on next downbeat</option>
-                  </select>
-                  {#if scenario === "recover" && sourceSong.pickup >= sourceSong.loopBeats}
-                    No downbeat in this loop.
-                  {/if}
-                </label>
-                <label><input type="checkbox" checked={countIn} onchange={(event) => {
-                  countIn = event.currentTarget.checked;
-                  if (!highwayPlaying && mockClock.positionAt(performance.now()) <= 0) restartMockLoop();
-                }} /> Count-in on restart</label>
-                <label><input type="checkbox" bind:checked={click} /> Click</label>
-                <label><input type="checkbox" bind:checked={drums} /> Synth drums</label>
-                <label><input type="checkbox" bind:checked={gap} /> Mute every second lap</label>
-                <Button variant="outlined" onclick={() => {
-                  loopA = 0;
-                  loopB = fullSong.loopBeats;
-                  restartMockLoop();
-                }}>Full song</Button>
-              </div>
-            </details>
-            <details class="sg-highway-settings">
-              <summary>Tuning sandbox</summary>
               <p class="sg-readout">
                 {highwaySong.title} · {highwaySong.loopBeats} quarter notes per loop
+                {#if sourceSong.id===EM_STUDY.id}
+                  · H hammer-on · P pull-off · PM palm mute · alternate down/up on eighths
+                {/if}
+                {#if hasStaff && notationLayers.fingering && sourceSong.notes.some(n=>n.chordId)}
+                  · Chord frets run from low E to high e. A dot means the string is omitted.
+                {/if}
                 {#if hasHighway}
                   · Tilt {shown.pitch.toFixed(2)} · Horizon {Math.round(effectiveHorizon * 100)}%
                 {/if}
               </p>
               <div class="sg-highway-controls">
+                {#if !hasStaff && highwayScene.chords.some(c=>c.diagram)}
+                  <label><input type="checkbox" bind:checked={showDiagrams}/> Chord diagrams</label>
+                {/if}
+                <label><input type="checkbox" bind:checked={tempoBall}/> Tempo ball</label>
+                {#if tempoBall}
+                  <label class="sg-control">Follow
+                    <select bind:value={follow}>
+                      <option value="notes">Follow notes</option>
+                      <option value="beat">Follow beat</option>
+                    </select>
+                  </label>
+                  {#if combinedTab}<label><input type="checkbox" bind:checked={mirror}/> Mirror on staff</label>{/if}
+                {/if}
+                {#if hasHighway}
+                  <label class="sg-control">TAB labels
+                    <select bind:value={tabLabel}>
+                      <option value="fret">Fret</option>
+                      <option value="fret-above">Fret + note above</option>
+                      <option value="fret-note">Fret + note inside</option>
+                    </select>
+                  </label>
+                {/if}
+                {#if hasStaff}
+                  {@render pitchControl()}
+                  {#each layers as layer}
+                    {#if (layer !== "lyrics" || sourceSong.notes.some(note=>note.syllable))}
+                      <label><input type="checkbox" bind:checked={notationLayers[layer]}/> {layer==="strums"?"Picking":layer==="fingering"?"String & fret":layer}</label>
+                    {/if}
+                  {/each}
+                {/if}
                 {#if highwayViewMode !== "standard"}
                   <label class="sg-control">
                     <span>Degree reference</span>
@@ -2869,7 +2964,6 @@ function report(action: string, title: string): void {
                   />
                 </label>
   
-                {#if !combinedTab}
                 <label class="sg-control">
                   <span class="sg-control-head">
                     <span class="sg-label">Vanishing Point Y</span>
@@ -2878,23 +2972,22 @@ function report(action: string, title: string): void {
                   <input
                     type="range"
                     min="0.12"
-                    max="0.5"
+                    max="0.26"
                     step="0.01"
                     bind:value={highwayVanishingY}
                     aria-label="Vanishing point vertical position"
                   />
                 </label>
   
-                {/if}
                 <label class="sg-control">
                   <span class="sg-control-head">
-                    <span class="sg-label">Pill Extrusion</span>
+                    <span class="sg-label">Pill Extrusion · notes &amp; slabs · 0–8px</span>
                     <span class="sg-mono">{highwayExtrusion}px</span>
                   </span>
                   <input
                     type="range"
                     min="0"
-                    max="28"
+                    max={MAX_EXTRUSION}
                     step="1"
                     bind:value={highwayExtrusion}
                     aria-label="Pill extrusion height"
@@ -2917,22 +3010,6 @@ function report(action: string, title: string): void {
                   />
                 </label>
   
-                {#if combinedTab}
-                <label class="sg-control">
-                  <span class="sg-control-head">
-                    <span class="sg-label">Staff + TAB horizon</span>
-                    <span class="sg-mono">{Math.round(combinedHorizon * 100)}%</span>
-                  </span>
-                  <input type="range" min="0.18" max="0.35" step="0.01" bind:value={combinedHorizon} />
-                </label>
-                <label class="sg-control">
-                  <span class="sg-control-head">
-                    <span class="sg-label">Staff + TAB score height limit</span>
-                    <span class="sg-mono">{combinedStaffPercent}%</span>
-                  </span>
-                  <input type="range" min="24" max="42" step="1" bind:value={combinedStaffPercent} />
-                </label>
-                {/if}
                 {#if hasHighway}
                 <div class="sg-highway-toggles">
                   <Button
@@ -2942,27 +3019,105 @@ function report(action: string, title: string): void {
                     Hit-line: {highwayShowHitLine ? "On" : "Off"}
                   </Button>
                   <Button
-                    variant={highwayShowJumpArc ? "secondary" : "outlined"}
-                    onclick={() => (highwayShowJumpArc = !highwayShowJumpArc)}
-                  >
-                    Jump arc: {highwayShowJumpArc ? "On" : "Off"}
-                  </Button>
-                  <Button
                     variant={highwayShowInlays ? "secondary" : "outlined"}
                     onclick={() => (highwayShowInlays = !highwayShowInlays)}
                   >
                     Inlays: {highwayShowInlays ? "On" : "Off"}
                   </Button>
-                  <Button
-                    variant={highwayShowTimingBadge ? "secondary" : "outlined"}
-                    onclick={() => (highwayShowTimingBadge = !highwayShowTimingBadge)}
-                  >
-                    Simulated feedback: {highwayShowTimingBadge ? "On" : "Off"}
-                  </Button>
                 </div>
                 {/if}
               </div>
             </details>
+            <details class="sg-highway-settings" bind:open={feedbackOpen}>
+              <summary>Playback &amp; feedback preview</summary>
+              <p class="sg-readout" bind:this={diagnostics}></p>
+              <p class="sg-readout">
+                q = written quarter notes · Frame = first sample after attack or control change.
+                Simulated attacks show how timing and pitch feedback would look. No microphone, scores or history.
+                {#if soundUnavailable}Audio unavailable. The clock continues silently.{/if}
+              </p>
+              <p class="sg-readout">
+                Labels change in place. During playback, a new layout waits for a bar or loop start.
+                Pause to switch immediately. {reducedMotion ? "Reduced motion · stationary cue." : ""}
+              </p>
+              <div class="sg-highway-controls">
+                <label class="sg-control">
+                  A · included
+                  <select value={loopA} onchange={(event) => {
+                    loopA = Number(event.currentTarget.value);
+                    restartMockLoop();
+                  }}>
+                    {#each attackOptions(fullSong).filter(note=>loopBoundary(fullSong,note.beat) && note.beat < loopB) as note (note.id)}
+                      <option value={note.beat}>q {note.beat} · {note.title}</option>
+                    {/each}
+                  </select>
+                </label>
+                <label class="sg-control">
+                  B · excluded
+                  <select value={loopB} onchange={(event) => {
+                    loopB = Number(event.currentTarget.value);
+                    restartMockLoop();
+                  }}>
+                    {#each attackOptions(fullSong).filter(note=>loopBoundary(fullSong,note.beat) && note.beat > loopA) as note (note.id)}
+                      <option value={note.beat}>q {note.beat} · {note.title}</option>
+                    {/each}
+                    <option value={fullSong.loopBeats}>q {fullSong.loopBeats} · End</option>
+                  </select>
+                </label>
+                <label class="sg-control">
+                  Seek to attack
+                  <select onchange={(event) => {
+                    seekMockLoop(Number(event.currentTarget.value));
+                    event.currentTarget.selectedIndex = 0;
+                  }}>
+                    <option value="" disabled selected>Choose position</option>
+                    {#each attackOptions(sourceSong) as note (note.id)}
+                      <option value={note.beat + loopA}>q {note.beat + loopA} · {note.title}</option>
+                    {/each}
+                  </select>
+                </label>
+                <label class="sg-control">
+                  Speed · {playbackSpeed}%
+                  <input type="range" min="25" max="200" step="5" bind:value={playbackSpeed} />
+                </label>
+                <label class="sg-control">
+                  Tempo unit
+                  <select bind:value={tempoUnit}>
+                    <option value={1}>Quarter</option>
+                    <option value={1.5}>Dotted quarter</option>
+                  </select>
+                </label>
+                <label class="sg-control">
+                  Simulated attack
+                  <select bind:value={scenario} onchange={() => {
+                    recoveryStart = mockClock.loopAt(performance.now()).absoluteBeat;
+                  }}>
+                    <option value="on-time">On time</option>
+                    <option value="early">Early · −50 ms</option>
+                    <option value="late">Late · +50 ms</option>
+                    <option value="silent">Silence</option>
+                    <option value="wrong">Wrong pitch · +1 semitone</option>
+                    <option value="recover">Rejoin on next downbeat</option>
+                  </select>
+                  {#if scenario === "recover" && sourceSong.pickup >= sourceSong.loopBeats}
+                    No downbeat in this loop.
+                  {/if}
+                </label>
+                <label><input type="checkbox" checked={countIn} onchange={(event) => {
+                  countIn = event.currentTarget.checked;
+                  if (!highwayPlaying && mockClock.positionAt(performance.now()) <= 0) restartMockLoop();
+                }} /> Count-in on restart</label>
+                <label><input type="checkbox" bind:checked={click} /> Click</label>
+                <label><input type="checkbox" bind:checked={drums} /> Synth drums</label>
+                <label><input type="checkbox" bind:checked={gap} /> Mute every second lap</label>
+                <Button variant="outlined" onclick={() => {
+                  loopA = 0;
+                  loopB = fullSong.loopBeats;
+                  restartMockLoop();
+                }}>Full song</Button>
+              </div>
+            </details>
+
           </div>
         </section>
       </div>
@@ -3558,6 +3713,37 @@ function report(action: string, title: string): void {
     gap: 16px;
   }
 
+  .sg-technique-demo {
+    display: grid;
+    grid-template-columns: minmax(min(100%, 220px), 280px) minmax(0, 1fr);
+    gap: 16px;
+    margin-top: 12px;
+  }
+
+  .sg-technique-preview {
+    align-content: start;
+  }
+
+  .sg-technique-state-panel {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    background: var(--bg-canvas);
+  }
+
+  .sg-technique-state-panel .sg-readout {
+    margin: 0;
+  }
+
+  @media (max-width: 640px) {
+    .sg-technique-demo {
+      grid-template-columns: 1fr;
+    }
+  }
+
   .sg-highway-duo {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
@@ -3572,7 +3758,7 @@ function report(action: string, title: string): void {
   }
 
   .sg-highway-sandbox {
-    --mock-space: 10px;
+    --mock-space: var(--space-2);
     --mock-control-height: 38px;
     /* Keep the last example anchored even when switching from a shorter view. */
     scroll-margin-top: 112px;
@@ -3580,21 +3766,20 @@ function report(action: string, title: string): void {
     align-content: start;
     min-width: 0;
     display: grid;
-    gap: 14px;
+    gap: var(--space-3);
   }
 
   .sg-highway-sample {
     display: grid;
-    gap: 10px;
+    gap: var(--space-2);
     min-width: 0;
-    padding: 12px;
+    padding: var(--space-3);
     border: 1px solid var(--border-subtle);
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     background: var(--bg-canvas);
   }
 
-  .sg-highway-sandbox .sg-highway-sample,
-  .sg-highway-sandbox .sg-song-board {
+  .sg-highway-sandbox .sg-highway-sample {
     gap: var(--mock-space);
   }
 
@@ -3608,12 +3793,12 @@ function report(action: string, title: string): void {
 
   .sg-mock-header h4 {
     margin: 0;
-    font: 600 16px/1.25 var(--font-display);
+    font: 600 var(--text-body)/1.25 var(--font-display);
   }
 
   .sg-mock-meter {
     color: var(--text-muted);
-    font: 12px/1.25 var(--font-mono);
+    font: var(--text-caption)/1.25 var(--font-mono);
   }
 
   .sg-mock-toolbar label {
@@ -3622,16 +3807,16 @@ function report(action: string, title: string): void {
     gap: var(--mock-space);
     min-width: 0;
     color: var(--text-muted);
-    font: 500 13px/1.25 var(--font-body);
+    font: 500 var(--text-label)/1.25 var(--font-body);
   }
 
   .sg-highway-settings select,
   .sg-mock-toolbar select {
     min-width: 0;
     min-height: var(--mock-control-height);
-    padding-inline: 8px;
+    padding-inline: var(--space-2);
     border: 1px solid var(--border-subtle);
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: var(--bg-elevated);
     color: var(--text-primary);
     font: inherit;
@@ -3646,8 +3831,11 @@ function report(action: string, title: string): void {
 
   .sg-highway-sandbox .sg-highway-stage {
     background: var(--bg-canvas);
-    width: min(100%, 840px);
-    margin-inline: auto;
+    width: min(100%, 814px, max(320px, calc((100dvh - 112px) * 814 / 360)));
+    aspect-ratio:814/360;
+    position:relative;
+    overflow:hidden;
+    margin-inline:auto;
   }
 
   @media (max-height: 680px), (max-width: 1090px) {
@@ -3677,40 +3865,62 @@ function report(action: string, title: string): void {
 
   @media (max-height: 540px) {
     .sg-highway-sandbox {
-      --mock-space: 6px;
+      --mock-space: var(--space-1);
     }
 
     .sg-highway-sandbox .sg-highway-sample {
-      padding: 5px;
+      padding: var(--space-1);
     }
   }
 
-  .sg-highway-stage {
-    display: grid;
-    gap: 10px;
-    min-width: 0;
+  .sg-design {
+    position:absolute;
+    inset:0 auto auto 0;
+    transform-origin:top left;
+    display:grid;
+    grid-template-rows:120px 240px;
+    width:814px;
+    height:360px;
+    --neck-limit:240px;
   }
-
-  .sg-song-board {
-    display: grid;
-    gap: 10px;
-    width: min(100%, 840px);
-    margin-inline: auto;
-    min-width: 0;
+  .sg-score,.sg-instrument { min-width:0; overflow:hidden; }
+  .sg-highway-stage[data-view="standard"] .sg-score { grid-row:2; }
+  .sg-highway-stage[data-view="standard"] .sg-instrument { display:none; }
+  .sg-highway-stage[data-view="tab"] .sg-instrument {overflow:visible;}
+  .sg-highway-stage.is-stacked {
+    aspect-ratio:auto;
+    overflow:hidden;
   }
-
-  .sg-highway-sample .sg-readout {
-    margin: 0;
+  .sg-highway-stage.is-stacked .sg-design {
+    position:static;
+    transform:none;
+    width:100%;
+    height:auto;
+    grid-template-rows:auto 240px;
   }
+  .sg-highway-stage.is-stacked[data-view="standard"] .sg-design {
+    grid-template-rows:0 auto;
+  }
+  .sg-gesture-list {display:grid;gap:var(--space-1);}
+  .sg-gesture-list button {display:flex;align-items:center;gap:var(--space-3);padding:var(--space-2);text-align:left;color:var(--text-primary);background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:var(--radius-md);cursor:pointer;}
+  .sg-gesture-list button:hover {border-color:var(--ui-accent);}
+  .sg-readout a {color:var(--ui-accent);}
+  .sg-instrument :global(.highway-canvas) {border:0; border-radius:var(--radius-md);}
+  .sg-highway-sandbox :is(summary,input,select,button):focus-visible {box-shadow:var(--focus-ring);}
+  .sg-highway-sandbox input {accent-color:var(--ui-accent);}
+  .sg-highway-sandbox .sg-highway-controls label {font:500 var(--text-label)/1.4 var(--font-body);}
+  .sg-highway-sandbox :is(input,select,button):disabled {color:var(--text-muted);cursor:not-allowed;}
+  .sg-highway-sandbox summary:focus-visible {border-radius:var(--radius-sm);}
+  .sg-highway-sandbox label:has(input:checked) {color:var(--feedback-active);}
 
   .sg-highway-controls {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
     align-items: end;
-    gap: 14px;
-    padding: 14px;
+    gap: var(--space-3);
+    padding: var(--space-3);
     border: 1px solid var(--border-subtle);
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     background: var(--bg-canvas);
   }
 
@@ -3788,6 +3998,18 @@ function report(action: string, title: string): void {
   }
 
   .sg-type-scale,
+  .sg-degrees { display:flex; flex-wrap:wrap; gap:var(--space-3); padding-block:var(--space-2) var(--space-4); }
+  .sg-degrees span {
+    background:var(--face);
+    box-shadow:0 var(--relief) var(--edge);
+    border-radius:var(--radius-full);
+    padding:var(--space-2) var(--space-5);
+    color:var(--highway-pill-ink);
+    -webkit-text-stroke:2px var(--highway-pill-outline);
+    paint-order:stroke fill;
+    font:700 var(--text-body)/1 var(--font-mono);
+  }
+  .sg-degrees .sg-slab-token {border-radius:var(--radius-md);}
   .sg-token-bars {
     display: grid;
     gap: var(--space-2);

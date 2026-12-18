@@ -1,0 +1,240 @@
+{
+  "created": "2026-12-17",
+  "status": "B2 isolated; integration requires explicit visual approval",
+  "folders": [
+    {
+      "folder": "01-notation-sheets",
+      "count": 8,
+      "files": [
+        {
+          "name": "em-compact.png",
+          "bytes": 9929,
+          "width": 537,
+          "height": 117,
+          "format": "PNG"
+        },
+        {
+          "name": "em-desktop.png",
+          "bytes": 12458,
+          "width": 1408,
+          "height": 185,
+          "format": "PNG"
+        },
+        {
+          "name": "figures-compact.png",
+          "bytes": 9435,
+          "width": 537,
+          "height": 141,
+          "format": "PNG"
+        },
+        {
+          "name": "figures-desktop.png",
+          "bytes": 11084,
+          "width": 1408,
+          "height": 141,
+          "format": "PNG"
+        },
+        {
+          "name": "phrase-compact.png",
+          "bytes": 11164,
+          "width": 537,
+          "height": 149,
+          "format": "PNG"
+        },
+        {
+          "name": "phrase-desktop.png",
+          "bytes": 14726,
+          "width": 1408,
+          "height": 186,
+          "format": "PNG"
+        },
+        {
+          "name": "voices-compact.png",
+          "bytes": 7071,
+          "width": 537,
+          "height": 136,
+          "format": "PNG"
+        },
+        {
+          "name": "voices-desktop.png",
+          "bytes": 15508,
+          "width": 1408,
+          "height": 224,
+          "format": "PNG"
+        }
+      ]
+    },
+    {
+      "folder": "02-clock-stages",
+      "count": 8,
+      "files": [
+        {
+          "name": "em-120.png",
+          "bytes": 10238,
+          "width": 537,
+          "height": 140,
+          "format": "PNG"
+        },
+        {
+          "name": "em-240.png",
+          "bytes": 13430,
+          "width": 537,
+          "height": 260,
+          "format": "PNG"
+        },
+        {
+          "name": "figures-120.png",
+          "bytes": 15306,
+          "width": 537,
+          "height": 140,
+          "format": "PNG"
+        },
+        {
+          "name": "figures-240.png",
+          "bytes": 16929,
+          "width": 537,
+          "height": 260,
+          "format": "PNG"
+        },
+        {
+          "name": "phrase-120.png",
+          "bytes": 10250,
+          "width": 537,
+          "height": 140,
+          "format": "PNG"
+        },
+        {
+          "name": "phrase-240.png",
+          "bytes": 16688,
+          "width": 537,
+          "height": 260,
+          "format": "PNG"
+        },
+        {
+          "name": "voices-120.png",
+          "bytes": 7244,
+          "width": 537,
+          "height": 140,
+          "format": "PNG"
+        },
+        {
+          "name": "voices-240.png",
+          "bytes": 9917,
+          "width": 537,
+          "height": 260,
+          "format": "PNG"
+        }
+      ]
+    },
+    {
+      "folder": "03-edge-cases",
+      "count": 2,
+      "files": [
+        {
+          "name": "collision.png",
+          "bytes": 21655,
+          "width": 1408,
+          "height": 291,
+          "format": "PNG"
+        },
+        {
+          "name": "unsupported.png",
+          "bytes": 31903,
+          "width": 1440,
+          "height": 157,
+          "format": "PNG"
+        }
+      ]
+    },
+    {
+      "folder": "04-production-mock-loop",
+      "count": 6,
+      "files": [
+        {
+          "name": "ode-to-joy-1152.png",
+          "bytes": 36456,
+          "width": 776,
+          "height": 389,
+          "format": "PNG"
+        },
+        {
+          "name": "ode-to-joy-1440.png",
+          "bytes": 38439,
+          "width": 814,
+          "height": 360,
+          "format": "PNG"
+        },
+        {
+          "name": "ode-to-joy-390.png",
+          "bytes": 16994,
+          "width": 294,
+          "height": 389,
+          "format": "PNG"
+        },
+        {
+          "name": "ode-to-joy-553.png",
+          "bytes": 22923,
+          "width": 461,
+          "height": 389,
+          "format": "PNG"
+        },
+        {
+          "name": "ode-to-joy-667.png",
+          "bytes": 29072,
+          "width": 566,
+          "height": 389,
+          "format": "PNG"
+        },
+        {
+          "name": "ode-to-joy-844.png",
+          "bytes": 31141,
+          "width": 629,
+          "height": 389,
+          "format": "PNG"
+        }
+      ]
+    },
+    {
+      "folder": "05-techniques-and-portrait",
+      "count": 2,
+      "files": [
+        {
+          "name": "notation-specimens-390.png",
+          "bytes": 65607,
+          "width": 390,
+          "height": 1400,
+          "format": "PNG"
+        },
+        {
+          "name": "techniques-pass.png",
+          "bytes": 86497,
+          "width": 1440,
+          "height": 1016,
+          "format": "PNG"
+        }
+      ]
+    },
+    {
+      "folder": "06-b2-clock-playback",
+      "count": 2,
+      "files": [
+        {
+          "name": "b2-clock-playback-phrase-240.gif",
+          "bytes": 4537850,
+          "width": 537,
+          "height": 260,
+          "format": "GIF",
+          "frames": 108
+        },
+        {
+          "name": "b2-clock-playback-phrase-240.webp",
+          "bytes": 612778,
+          "width": 537,
+          "height": 260,
+          "format": "WEBP",
+          "frames": 108
+        }
+      ]
+    }
+  ]
+}

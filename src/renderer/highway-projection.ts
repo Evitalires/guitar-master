@@ -11,6 +11,35 @@
  *   right-to-left infinite loop, never depth travel.
  */
 
+import {
+  type RhythmChart,
+  type RhythmChartEvent,
+  measurePulses,
+} from "./rhythm-chart";
+
+/** The barline must clear the ledger and any leading accidental. */
+export function chartBarlineX(
+  x: number,
+  event?: RhythmChartEvent,
+  previousGlyphRight = Number.NEGATIVE_INFINITY,
+  stacked = false,
+) {
+  // Reserve both accidental columns and a displaced second in either pitch mode.
+  const preferred =
+    x - (stacked ? 44 : event?.accidental || event?.natural ? 24 : 12);
+  return Math.min(x - 7, Math.max(preferred, previousGlyphRight + 1));
+}
+
+export function stackedAccidentals(
+  events: readonly RhythmChartEvent[],
+  beat: number,
+) {
+  return (
+    events.filter((e) => e.beat === beat && (e.natural || e.accidental))
+      .length > 1
+  );
+}
+
 export interface ScreenPoint {
   readonly x: number;
   readonly y: number;
@@ -73,6 +102,47 @@ export interface ProjectedTravelSpan {
 export const SONG_BEAT_WIDTH = 80;
 export const SONG_START_X = 84;
 export const SONG_GUTTER = 26;
+
+/** CSS positions in one untranslated staff lap. Only barlines reserve ink
+ * clearance. Attacks, pulse guides and note lengths always use written time. */
+export function songGrid(chart: RhythmChart) {
+  const { pickup, beatsPerBar, loopBeats, events } = chart;
+  const at = (beat: number) => SONG_START_X + beat * SONG_BEAT_WIDTH;
+  let index = 0;
+  const barline = (beat: number) => {
+    while (
+      index < events.length &&
+      (events[index]?.beat ?? Number.POSITIVE_INFINITY) < beat
+    )
+      index++;
+    const previous = events[index - 1];
+    const earlier = previous?.beat ?? (events.at(-1)?.beat ?? 0) - loopBeats;
+    return chartBarlineX(
+      at(beat),
+      events[index]?.beat === beat ? events[index] : undefined,
+      at(earlier) + 9,
+      stackedAccidentals(events, beat),
+    );
+  };
+  const seamX = barline(0);
+  const bars: { beat: number; x: number }[] = [];
+  const pulses: { beat: number; x: number }[] = [];
+  const inlays: number[] = [];
+  for (const { beat, downbeat } of measurePulses(chart)) {
+    if (downbeat) {
+      bars.push({ beat, x: barline(beat) });
+      const middle = beat + beatsPerBar / 2;
+      if (middle < loopBeats) inlays.push(at(middle));
+    } else {
+      pulses.push({ beat, x: at(beat) });
+    }
+  }
+  // If A isn't a downbeat the following lap won't draw a bar at B.
+  if (pickup > 0 && (loopBeats - pickup) % beatsPerBar === 0) {
+    bars.push({ beat: loopBeats, x: seamX + loopBeats * SONG_BEAT_WIDTH });
+  }
+  return { bars, pulses, inlays, seamX, section: chart.firstBar !== undefined };
+}
 
 /** One loop covers 3.4667 half-widths, so objects enter just off each edge. */
 export const HIGHWAY_TRAVEL_SPAN = 3.4667;
@@ -165,7 +235,11 @@ export function resolveHighwayProjection(
     vanishingY: clamp01(
       overrides.vanishingY ?? HIGHWAY_PROJECTION_DEFAULTS.vanishingY,
     ),
-    nearY: clamp01(overrides.nearY ?? HIGHWAY_PROJECTION_DEFAULTS.nearY),
+    // Reserve room for the low E face and its bevel in the song slot.
+    nearY: clamp01(
+      overrides.nearY ??
+        (overrides.songLoopBeats ? 0.91 : HIGHWAY_PROJECTION_DEFAULTS.nearY),
+    ),
     nearHalfWidth,
     farHalfWidth: Math.min(
       nearHalfWidth,
@@ -193,9 +267,22 @@ export function depthProgress(z: number, pitch: number): number {
   return depth / (depth + curve * (1 - depth));
 }
 
+/** Five gaps must each fit a fret face, edge and optional pitch above it.
+ * Apply perspective only to the height left after reserving those rows. */
+function laneProgress(z: number, config: HighwayProjectionConfig) {
+  const curved = depthProgress(z, config.pitch);
+  if (!config.songLoopBeats) return curved;
+  const span = config.height * (config.nearY - config.vanishingY);
+  return lerp(
+    clamp01(z),
+    curved,
+    span > 0 ? Math.max(0, 1 - (5 * 22) / span) : 0,
+  );
+}
+
 /** Scale factor at a lane, where 1 is the near plane. */
 export function depthScale(z: number, config: HighwayProjectionConfig): number {
-  const t = depthProgress(z, config.pitch);
+  const t = laneProgress(z, config);
   const halfWidth = lerp(config.nearHalfWidth, config.farHalfWidth, t);
   return halfWidth / Math.max(1e-6, config.nearHalfWidth);
 }
@@ -206,7 +293,7 @@ function projectUnclamped(
   config: HighwayProjectionConfig,
 ): ProjectedPoint {
   const depth = clamp01(z);
-  const t = depthProgress(depth, config.pitch);
+  const t = laneProgress(depth, config);
   const halfWidth =
     lerp(config.nearHalfWidth, config.farHalfWidth, t) * config.width;
   const centerX = lerp(config.width * 0.5, config.width * config.vanishingX, t);
@@ -288,6 +375,45 @@ export function chordLabelBox(
     maxWidth: containerWidth * 0.8,
     fontSize: planeHeight * 0.6,
     maxFontSize: planeHeight * 0.8,
+  };
+}
+
+export interface ChordDepthRange {
+  /** Near edge of the slab (low strings). */
+  readonly nearZ: number;
+  /** Far edge of the slab (high strings), never beyond 1. */
+  readonly farZ: number;
+}
+
+const CHORD_SLAB_MIN_Z = 0.015;
+const CHORD_SLAB_MAX_Z = 0.985;
+const CHORD_SLAB_STRING_PAD_Z = 0.075;
+
+/**
+ * Vertical depth span for a fretted chord shape. Unplayed (`null`) strings are
+ * left out, while open (`0`) and dead (`"x"`) strings are included, then a
+ * small margin is added so the slab clears the outermost played strings.
+ */
+export function chordShapeDepthRange(
+  frets: readonly (number | null | "x")[],
+  stringCount = Math.max(1, frets.length),
+): ChordDepthRange {
+  let near = Number.POSITIVE_INFINITY;
+  let far = Number.NEGATIVE_INFINITY;
+  frets.forEach((fret, index) => {
+    if (fret === null) {
+      return;
+    }
+    const z = stringDepth(index, stringCount);
+    near = Math.min(near, z);
+    far = Math.max(far, z);
+  });
+  if (!Number.isFinite(near) || !Number.isFinite(far)) {
+    return { nearZ: CHORD_SLAB_MIN_Z, farZ: CHORD_SLAB_MAX_Z };
+  }
+  return {
+    nearZ: Math.max(CHORD_SLAB_MIN_Z, near - CHORD_SLAB_STRING_PAD_Z),
+    farZ: Math.min(CHORD_SLAB_MAX_Z, far + CHORD_SLAB_STRING_PAD_Z),
   };
 }
 
@@ -457,4 +583,126 @@ export function projectParabolicArc(
     controlX,
     controlY,
   };
+}
+
+/** Horizontal room to the next independent attack, including the loop seam.
+ * A short sound followed by a rest can still use the full body. */
+export function techniqueRoom(
+  scene: import("./highway-mock").MockHighwayScene,
+  pill: import("./highway-mock").TechniquePill,
+  length: number,
+) {
+  let distance = HIGHWAY_TRAVEL_SPAN;
+  function consider(x: number) {
+    const delta = wrapTravel(x - pill.x, HIGHWAY_TRAVEL_SPAN);
+    if (delta > 1e-6) distance = Math.min(distance, delta);
+  }
+  for (const note of scene.notes) {
+    if (note.z === pill.z && note.gestureId !== pill.id) consider(note.x);
+  }
+  for (const chord of scene.chords) consider(chord.x - chord.length / 2);
+  const pixels = (distance / HIGHWAY_TRAVEL_SPAN) * length * SONG_BEAT_WIDTH;
+  return pixels - Math.min(6, pixels / 5);
+}
+
+/** Fit the entire relief and pressed outline between the two lane midpoints. */
+export function techniqueLane(config: HighwayProjectionConfig, z: number) {
+  const row = projectFretboardRow(z, config);
+  const index = Math.round(z * 5);
+  const above =
+    index === 5
+      ? 2 * row.y
+      : row.y - projectFretboardRow(stringDepth(index + 1), config).y;
+  const below =
+    index === 0
+      ? 2 * (config.height - row.y)
+      : projectFretboardRow(stringDepth(index - 1), config).y - row.y;
+  return {
+    y: row.y,
+    height: Math.max(0, Math.min(31 * row.scale, Math.min(above, below) - 4)),
+  };
+}
+
+export function techniqueFrame(
+  config: HighwayProjectionConfig,
+  z: number,
+  size: { width: number; height: number },
+  room: number,
+) {
+  const lane = techniqueLane(config, z);
+  const scale = Math.min(1, lane.height / size.height, room / size.width);
+  return {
+    scale,
+    top: lane.y - (size.height * scale) / 2,
+    width: size.width * scale,
+    height: size.height * scale,
+  };
+}
+
+/** Constrain the face and bevel together to the tightest string gap. The
+ * leading X is always musical time, independent of the selected annotation. */
+export function songPillSize(
+  config: HighwayProjectionConfig,
+  extrusion: number,
+  above: boolean,
+) {
+  let gap = Number.POSITIVE_INFINITY;
+  let previous = config.height * config.nearY;
+  for (let i = 1; i < 6; i++) {
+    const row = projectFretboardRow(stringDepth(i), config);
+    gap = Math.min(gap, previous - row.y);
+    previous = row.y;
+  }
+  const available = Math.max(
+    10,
+    Math.min(
+      2 * (config.height * (1 - config.nearY) - 1),
+      gap - (above ? 11 : 1),
+    ),
+  );
+  const depth = Math.min(
+    extrusionLimit(extrusion),
+    Math.max(0, available - 10),
+  );
+  return { height: Math.min(24, available - depth), extrusion: depth };
+}
+
+export const MAX_EXTRUSION = 8;
+export function extrusionLimit(value: number) {
+  return Number.isFinite(value)
+    ? Math.max(0, Math.min(MAX_EXTRUSION, value))
+    : 0;
+}
+
+/** Copies are ordered by lap then onset. Fade before the third enters so
+ * there are never three cards painted, even during the hand-off. */
+export function diagramFrames(
+  positions: readonly number[],
+  width: number,
+  reduced: boolean,
+  singleVoicing = false,
+) {
+  const entered: number[] = [];
+  let next = Number.POSITIVE_INFINITY;
+  for (const [index, x] of positions.entries()) {
+    if (x === undefined || x + 84 <= 0) continue;
+    if (x >= width) {
+      next = x;
+      break;
+    }
+    // A short A/B loop can contain just one grip. It should never stack
+    // identical diagrams on consecutive repetitions of that grip.
+    if (singleVoicing && x < 0) continue;
+    entered.push(index);
+    if (singleVoicing) break;
+  }
+  return entered.slice(-2).map((index, i) => {
+    const x = positions[index] ?? 0;
+    const fade =
+      i === 0 && entered.length >= 2 ? clamp01((next - width) / 18) : 1;
+    const opacity = reduced
+      ? 1
+      : Math.min(fade, clamp01((x + 84) / 24), clamp01((width - x) / 14));
+    return { index, x, opacity };
+  });
 }

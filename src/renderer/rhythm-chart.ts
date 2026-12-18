@@ -16,12 +16,44 @@ import {
 } from "../engine/notation";
 import { type LeftFinger, guitarPosition } from "../engine/technique";
 import type { PickDirection } from "../engine/types";
-import { type HighwaySong, notationValueForBeats } from "./highway-songs";
+import type { GuitarGesture } from "./highway-mock";
+import type { HighwaySong } from "./highway-songs";
+
+interface DurationSpec {
+  readonly beats: number;
+  readonly value: 1 | 2 | 4 | 8 | 16;
+  readonly dotted: boolean;
+}
+
+const DURATION_SPECS: readonly DurationSpec[] = [
+  { beats: 4, value: 1, dotted: false },
+  { beats: 3, value: 2, dotted: true },
+  { beats: 2, value: 2, dotted: false },
+  { beats: 1.5, value: 4, dotted: true },
+  { beats: 1, value: 4, dotted: false },
+  { beats: 0.75, value: 8, dotted: true },
+  { beats: 0.5, value: 8, dotted: false },
+  { beats: 0.375, value: 16, dotted: true },
+  { beats: 0.25, value: 16, dotted: false },
+];
+
+/** A single ordinary figure must describe the duration exactly. */
+export function notationValueForBeats(beats: number): {
+  readonly value: 1 | 2 | 4 | 8 | 16;
+  readonly dotted: boolean;
+} {
+  const spec = DURATION_SPECS.find((entry) => entry.beats === beats);
+  if (!spec)
+    throw new RangeError(`Unsupported single figure: ${beats} quarters`);
+  return { value: spec.value, dotted: spec.dotted };
+}
 
 export type RhythmChartKind = "note" | "mute" | "rest" | "ghost";
 export type RhythmChartStrum = "down" | "up" | "mute" | "ghost";
 
 interface WrittenTime {
+  readonly chordId?: string;
+  readonly technique?: string;
   readonly id: string;
   readonly voice?: string;
   readonly beat: number;
@@ -41,12 +73,18 @@ export type WrittenEvent = WrittenTime &
         readonly fret: number;
         readonly finger?: LeftFinger;
         readonly pick?: PickDirection;
+        readonly gesture?: GuitarGesture;
+        readonly clippedArrival?: boolean;
         readonly tieFrom?: string;
       }
     | { readonly kind: "rest" | "mute" | "ghost" }
   );
 
 export interface RhythmChartEvent {
+  readonly chordId?: string;
+  readonly gesture?: GuitarGesture;
+  readonly gestureFrom?: string;
+  readonly technique?: string;
   readonly voice: string;
   readonly attack: boolean;
   readonly tieFrom?: string;
@@ -104,6 +142,7 @@ export interface RhythmChart {
   readonly beatsPerBar: number;
   readonly pickup: number;
   readonly bars: number;
+  readonly firstBar?: number;
   /** Quarter-note beats in one full loop, pickup included. */
   readonly loopBeats: number;
   readonly events: readonly RhythmChartEvent[];
@@ -161,6 +200,7 @@ function projectVoice(
   const alterations = new Map<number, SpelledPitch["accidental"]>();
   let runStart = 0;
   let triplet: RhythmChartEvent[] = [];
+  let soundingAttack: string | undefined;
   function finishBeam() {
     if (events.length - runStart > 1) {
       const beam = events[runStart]?.id;
@@ -190,7 +230,11 @@ function projectVoice(
     const contiguous = previous && Math.abs(gap) < EPSILON && !newBar;
     const isTriplet = duration === 1 / 3;
     if (triplet.length && (!isTriplet || !contiguous))
-      throw new RangeError("Incomplete eighth triplet");
+      throw new RangeError(`Incomplete eighth triplet at ${triplet[0]?.id}`);
+    if (!isTriplet && !DURATION_SPECS.some((spec) => spec.beats === duration))
+      throw new RangeError(
+        `Unsupported single figure: ${duration} quarters at ${id}`,
+      );
     const figure = isTriplet
       ? { value: 8 as const, dotted: false }
       : notationValueForBeats(duration);
@@ -201,6 +245,8 @@ function projectVoice(
       duration,
       kind,
       ...figure,
+      technique: item.technique,
+      chordId: item.chordId,
       voice: item.voice ?? "melody",
       syllable: item.syllable || undefined,
       attack:
@@ -253,6 +299,22 @@ function projectVoice(
           previous.fret !== item.fret)
       )
         throw new RangeError(`Invalid tie at ${id}`);
+      const link = item.gesture?.fromId;
+      if (
+        link !== undefined &&
+        (!previous ||
+          soundingAttack !== link ||
+          !(previous.attack || previous.tieFrom !== undefined) ||
+          previous.string !== item.string ||
+          previous.fret === undefined ||
+          Math.abs(gap) >= EPSILON ||
+          !event.attack ||
+          item.gesture?.targetFret !== undefined ||
+          (item.gesture?.articulation === "hammer" &&
+            item.fret <= previous.fret) ||
+          (item.gesture?.articulation === "pull" && item.fret >= previous.fret))
+      )
+        throw new RangeError(`Invalid gesture at ${id}`);
       const accidental = event.attack
         ? measureAccidental(alterations, pitch)
         : undefined;
@@ -262,6 +324,8 @@ function projectVoice(
         stringNumber: position.number,
         fret: item.fret,
         finger: item.finger,
+        gesture: item.gesture,
+        gestureFrom: link,
         tieFrom: item.tieFrom,
         midi: item.midi,
         step: pitch.step,
@@ -269,7 +333,10 @@ function projectVoice(
         inferredSpelling,
         accidental: accidental ?? 0,
         natural: accidental === 0,
-        strum: event.attack ? (item.pick ?? strumFor(inBar)) : undefined,
+        strum:
+          event.attack && !link && !item.clippedArrival
+            ? (item.pick ?? strumFor(inBar))
+            : undefined,
         accent: event.attack && bar >= 0 && Math.abs(inBar) < EPSILON,
       };
     }
@@ -286,9 +353,11 @@ function projectVoice(
     )
       finishBeam();
     events.push(event);
+    if (event.kind === "note" && event.attack) soundingAttack = event.id;
     if (!eligible) runStart = events.length;
   }
-  if (triplet.length) throw new RangeError("Incomplete eighth triplet");
+  if (triplet.length)
+    throw new RangeError(`Incomplete eighth triplet at ${triplet[0]?.id}`);
   finishBeam();
   return events;
 }
@@ -384,7 +453,36 @@ export function songRhythmChart(
   const pulsesPerBar = Math.max(1, Math.round(beatsPerBar / pulse));
 
   const events = projectRhythmEvents(
-    song.notes.map((note) => ({ ...note, kind: "note" as const })),
+    [
+      ...song.notes.flatMap((note): WrittenEvent[] => {
+        const nextBar =
+          pickup +
+          (barForBeat(note.beat, pickup, beatsPerBar) + 1) * beatsPerBar;
+        const first = { ...note, kind: "note" as const };
+        if (note.beat + note.duration <= nextBar + EPSILON) return [first];
+        return [
+          { ...first, duration: nextBar - note.beat },
+          {
+            ...first,
+            id: note.continuationId ?? `${note.id}-tie`,
+            beat: nextBar,
+            duration: note.beat + note.duration - nextBar,
+            tieFrom: note.id,
+            syllable: "",
+            gesture: undefined,
+            technique: undefined,
+          },
+        ];
+      }),
+      ...(song.rakes ?? []).map(({ id, beat, duration, strum }) => ({
+        id,
+        beat,
+        duration,
+        kind: "mute" as const,
+        technique: strum.direction === "down" ? "× ↓" : "× ↑",
+      })),
+      ...(song.rests ?? []).map((rest) => ({ ...rest, kind: "rest" as const })),
+    ].sort((a, b) => a.beat - b.beat),
     { pickup, beatsPerBar, mainPulseOffsets },
   );
 
@@ -413,7 +511,14 @@ export function songRhythmChart(
     const aligned =
       Math.abs(inBar / pulse - Math.round(inBar / pulse)) < EPSILON;
     if (!aligned && Math.abs(inBar - Math.round(inBar)) > EPSILON) {
-      addCount(event.beat, countLabel(inBar, pulse));
+      addCount(
+        event.beat,
+        event.tuplet
+          ? inBar % 1 < 0.5
+            ? "tri"
+            : "let"
+          : countLabel(inBar, pulse),
+      );
     }
   }
 
@@ -434,10 +539,51 @@ export function songRhythmChart(
     beatsPerBar,
     pickup,
     bars: song.bars,
+    firstBar: song.firstBar,
     loopBeats: song.loopBeats,
     events,
     chords,
     countIn,
     counts: counts.sort((a, b) => a.beat - b.beat),
   };
+}
+
+/** Main beats in [A,B), including the tail of a bar that starts before A. */
+export function measurePulses(chart: RhythmChart) {
+  const pulses: { beat: number; count: string; downbeat: boolean }[] = [];
+  for (let bar = -1; bar < chart.bars; bar++) {
+    for (const offset of chart.mainPulseOffsets) {
+      const beat = chart.pickup + bar * chart.beatsPerBar + offset;
+      if (beat >= 0 && beat < chart.loopBeats) {
+        pulses.push({
+          beat,
+          count: String(1 + (offset * chart.timeSignature[1]) / 4),
+          downbeat: offset === 0,
+        });
+      }
+    }
+  }
+  return pulses;
+}
+
+/** Only explicit, validated ties extend the original attack, even across voices. */
+export function noteSpans(events: readonly RhythmChartEvent[]) {
+  type Span = { id: string; beat: number; duration: number };
+  const spans: Span[] = [];
+  const byFigure = new Map<string, Span>();
+  for (const event of events) {
+    if (event.kind !== "note") continue;
+    const { id, beat, duration, tieFrom } = event;
+    if (event.attack) {
+      const span = { id, beat, duration };
+      spans.push(span);
+      byFigure.set(id, span);
+    } else if (tieFrom !== undefined) {
+      const span = byFigure.get(tieFrom);
+      if (!span) throw new RangeError(`Missing tie source at ${id}`);
+      span.duration = beat + duration - span.beat;
+      byFigure.set(id, span);
+    }
+  }
+  return spans;
 }

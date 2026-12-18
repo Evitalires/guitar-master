@@ -122,3 +122,21 @@ Historial completo de fases y sesiones anteriores movido desde [docs/progress.md
 - Integración con `src/engine/`, `src/audio/`, `src/renderer/` y `src/storage/`; accesibilidad de teclado y preferencias de tema incluidas.
 - Verificado tras esta edición: `bunx tsc --noEmit`, `bunx svelte-check` (0 errores/advertencias), `bunx biome check src/App.svelte` y `bun run build` aprobados.
 - Verificación de la cola: `bun test` (33/33), `bunx tsc --noEmit`, `bunx svelte-check` (0 errores/advertencias), `bunx biome check` sobre los archivos modificados y `bun run build` aprobados. La prueba interactiva en navegador sigue pendiente.
+
+## Fase 2 — Fundamentos de Mock Loop
+
+- La guía sincroniza los ataques por evento y vuelta, actualiza sus grados y conserva las ayudas al cambiar de vista. Staff añade Fingering para mostrar la cuerda y el traste escritos.
+- El pentagrama anticipa el retorno del bucle. En movimiento reducido, el pentagrama y TAB avanzan juntos al ataque. La composición apilada mantiene accesible el transporte.
+- En Edge se midieron 120 ataques en dos vueltas y 120 combinaciones de tamaño, canción y vista. [Resultados](../phase-2.md) y [diagnóstico anterior](../mock-loop-audit.md).
+- La revisión independiente detectó dos límites de precisión. Las regresiones cubren un ataque único al acabar la cuenta previa y al retornar en una vuelta posterior. Verificación global con un run check, 216 pruebas y un run build.
+- Fase abierta. Pendientes el rendimiento sostenido y la aprobación visual en dispositivo físico.
+
+## Fase 3 — Escritura y técnica
+
+- **2026-12-14 · Fase 3 · Escritura y técnica**
+  - El usuario autorizó avanzar después de revisar las mejoras de Mock Loop.
+  - Normalización de cuerdas, grafías y digitación. Proyección exacta de grupos, silencios, tresillos y ligaduras. Dos muestras SVG monofónicas en la guía. [Evidencia](../phase-3.md).
+  - Revisión independiente aplicada a la validación de cuerda, la grafía de ligaduras, los becuadros y la separación de barras. Verificación con `bun run check`, 231 pruebas y `bun run build`.
+  - Pendientes la aprobación visual de los glifos, la prueba física en paisaje y la medición sostenida de Mock Loop.
+  - El usuario autorizó el avance a Player Lab. Punto de partida en el commit `385680b`.
+

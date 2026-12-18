@@ -35,6 +35,23 @@ const note = {
 } as const;
 const project = (events: WrittenEvent[]) => projectRhythmEvents(events, meter);
 
+it("links a hammer-on to its original attack across a tied barline", () => {
+  const events = project([
+    { ...note, beat: 2.5 },
+    { ...note, id: "tied", beat: 3, tieFrom: "a" },
+    {
+      ...note,
+      id: "hammer",
+      beat: 3.5,
+      fret: 3,
+      midi: 67,
+      gesture: { articulation: "hammer", fromId: "a" },
+    },
+  ]);
+  expect(events.at(-1)?.gestureFrom).toBe("a");
+  expect(events[1]?.attack).toBe(false);
+});
+
 it("uses only the written string when validating a guitar position", () => {
   const conflicting = { ...note, row: 0, string: 4, fret: 2, midi: 66 };
   expect(() => project([conflicting])).toThrow(/position/i);

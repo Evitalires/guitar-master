@@ -56,8 +56,17 @@
   --highway-chord-chevron: #fbbf24;
   --highway-chord-bevel: #92400e;
   --highway-chord-text: #f9fafb;
+  --highway-chord-hit-fill: #10b981;
+  --highway-chord-hit-chevron: #6ee7b7;
+  --highway-chord-hit-bevel: #065f46;
+  --highway-chord-miss-fill: #ef4444;
+  --highway-chord-miss-chevron: #fca5a5;
+  --highway-chord-miss-bevel: #991b1b;
 
   /* 3D highway: note pills synchronized with the 1–7 degree palette */
+  --highway-note-second-extrusion: #94510d;
+  --highway-note-fourth-extrusion: #2c5e1d;
+  --highway-note-sixth-extrusion: #10456d;
   --highway-note-root-top: #e8542b; /* degree 1 */
   --highway-note-root-extrusion: #9c3414;
   --highway-note-root-text: #1a0a03;
@@ -72,6 +81,8 @@
   --highway-note-seventh-text: #150a1c;
   --highway-note-blue-top: #38bdf8;
   --highway-note-blue-extrusion: #0284c7;
+  --highway-pill-ink: #ffffff;
+  --highway-pill-outline: #000000;
 
   /* Type families */
   --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;

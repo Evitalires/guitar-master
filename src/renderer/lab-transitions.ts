@@ -1,5 +1,9 @@
 import type { HighwayCamera } from "./highway-projection";
-import type { HighwayLabelMode, HighwaySong } from "./highway-songs";
+import {
+  type HighwayLabelMode,
+  type HighwaySong,
+  songAttacks,
+} from "./highway-songs";
 import type { PlaybackClock } from "./playback-clock";
 
 export const HIGHWAY_VIEW_MODES = [
@@ -68,14 +72,15 @@ export function transitionWindow(
   if (change === "layout" && q >= 0 && (q - boundary) * ms > BOUNDARY_MS) {
     return { waitMs: (nextBoundary - q) * ms, durationMs: 0 };
   }
-  const next = song.notes.find((note) => note.beat > q)?.beat ?? loopBeats;
+  const attacks = songAttacks(song);
+  const next = attacks.find((note) => note.beat > q)?.beat ?? loopBeats;
   const remaining = (next - q) * ms;
   if (remaining < PRE_ATTACK_MS) {
     // At very high rates even a whole note interval may not fit a move.
     // Cut just after an attack rather than deferring forever.
     const justHit =
       q >= 0 &&
-      song.notes.some(
+      attacks.some(
         (note) =>
           note.beat <= q &&
           (next - note.beat) * ms < PRE_ATTACK_MS &&

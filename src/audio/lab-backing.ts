@@ -1,3 +1,7 @@
+import { STANDARD_TUNING } from "../engine/technique";
+import type { TimelineEvent } from "../engine/types";
+import type { GuitarGesture, Strum } from "../renderer/highway-mock";
+import type { DeadStrum } from "../renderer/highway-songs";
 import type { PlaybackClock } from "../renderer/playback-clock";
 import {
   type LabMix,
@@ -5,14 +9,25 @@ import {
   type LabVoice,
   planPulses,
 } from "../renderer/player-lab";
+import {
+  type BridgeBank,
+  cleanString,
+  deadRake,
+  loadBridge,
+} from "./clean-guitar";
 
-/** Styleguide-only synthesis. Each run owns and cancels its queued sources. */
+/** Each run owns and cancels its queued sources. */
 export class LabBacking {
   private context?: AudioContext;
+  private samples?: BridgeBank;
+  get sampleCount() {
+    return this.samples?.size ?? 0;
+  }
 
   async enable(): Promise<boolean> {
     this.context ??= new AudioContext({ latencyHint: "interactive" });
     if (this.context.state !== "running") await this.context.resume();
+    this.samples = await loadBridge(this.context, this.samples);
     return this.context.state === "running";
   }
 
@@ -25,10 +40,26 @@ export class LabBacking {
     pulses: readonly LabPulse[],
     mix: LabMix,
     startBeat: number,
+    practice?: {
+      context: AudioContext;
+      loop: boolean;
+      onCue: (untilMs: number) => void;
+      onGuitarCue?: (untilMs: number) => void;
+    },
+    guitar: readonly GuitarAttack[] = [],
+    rakes: readonly DeadStrum[] = [],
   ) {
-    const context = this.context;
+    const context = practice?.context ?? this.context;
     if (!context || !clock.isPlaying()) return;
-    const queue = new LabQueue(clock, pulses, mix, startBeat);
+    const queue = new LabQueue(
+      clock,
+      pulses,
+      mix,
+      startBeat,
+      practice?.loop,
+      guitar,
+      rakes,
+    );
     let interrupted = context.state !== "running";
     const pump = () => {
       if (context.state !== "running") {
@@ -36,15 +67,36 @@ export class LabBacking {
         interrupted = true;
         return;
       }
-      const now = performance.now();
+      const audioNow = context.currentTime;
+      const now = practice ? audioNow * 1000 : performance.now();
       if (interrupted) {
         queue.restartAt(clock.loopAt(now).absoluteBeat);
         interrupted = false;
       }
-      const audioNow = context.currentTime;
-      queue.fill(now, (voice, delayMs) =>
-        playCue(context, voice, audioNow + delayMs / 1000),
-      );
+      queue.fill(now, (voice, delayMs, pluck, rake) => {
+        if (voice === "rake" && rake)
+          return deadRake(
+            context,
+            audioNow + delayMs / 1000,
+            rake.strum.direction,
+            (rake.duration * clock.millisecondsPerQuarter()) / 1000,
+          );
+        if (pluck) {
+          practice?.onGuitarCue?.(now + delayMs + pluck.durationMs);
+          if (!practice && this.samples)
+            return cleanString(
+              context,
+              this.samples,
+              pluck,
+              audioNow + delayMs / 1000,
+            );
+          return playString(context, pluck, audioNow + delayMs / 1000);
+        }
+        if (voice === "guitar" || voice === "rake")
+          throw new Error("Missing pluck");
+        practice?.onCue(now + delayMs + 100);
+        return playCue(context, voice, audioNow + delayMs / 1000);
+      });
     };
     context.addEventListener("statechange", pump);
     pump();
@@ -61,6 +113,7 @@ type CueSource = Pick<OscillatorNode, "stop" | "onended">;
 
 /** The timer and Web Audio are replaceable by injected time and fake sources. */
 export class LabQueue {
+  private resumeSustain = true;
   private readonly queued = new Set<CueSource>();
 
   constructor(
@@ -68,17 +121,29 @@ export class LabQueue {
     private readonly pulses: readonly LabPulse[],
     private readonly mix: LabMix,
     private cursor: number,
+    private readonly loop = true,
+    private readonly guitar: readonly GuitarAttack[] = [],
+    private readonly rakes: readonly DeadStrum[] = [],
   ) {}
 
   fill(
     now: number,
-    play: (voice: LabVoice, delayMs: number) => CueSource,
+    play: (
+      voice: LabVoice | "guitar" | "rake",
+      delayMs: number,
+      pluck?: Pluck,
+      rake?: DeadStrum,
+    ) => CueSource,
   ): void {
     if (!this.clock.isPlaying()) return;
     const ms = this.clock.millisecondsPerQuarter();
     const beat = this.clock.loopAt(now).absoluteBeat;
     // Drop stale cues if the page was throttled instead of replaying a burst.
-    const until = beat + 120 / ms;
+    const until = Math.min(
+      beat + 120 / ms,
+      this.loop ? Number.POSITIVE_INFINITY : this.clock.getLoopBeats(),
+    );
+    if (until <= this.cursor) return;
     const cues = planPulses(
       this.pulses,
       this.clock.getLoopBeats(),
@@ -94,6 +159,51 @@ export class LabQueue {
       this.queued.add(source);
       source.onended = () => this.queued.delete(source);
     }
+    const length = this.clock.getLoopBeats();
+    const from = Math.max(this.cursor, beat - 15 / ms);
+    for (
+      let lap = Math.max(0, Math.floor(from / length));
+      lap * length < until;
+      lap++
+    ) {
+      if (this.mix.gap && lap % 2) continue;
+      for (const rake of this.rakes) {
+        const q = lap * length + rake.beat;
+        if (q < from || q >= until) continue;
+        const source = play(
+          "rake",
+          Math.max(0, (q - beat) * ms),
+          undefined,
+          rake,
+        );
+        this.queued.add(source);
+        source.onended = () => this.queued.delete(source);
+      }
+      for (const note of this.guitar) {
+        const q = lap * length + note.beat;
+        const carry =
+          this.resumeSustain &&
+          q < from &&
+          q + note.duration > beat &&
+          (!note.palmMute || (beat - q) * ms < 130);
+        if ((!carry && q < from) || q >= until) continue;
+        const durationMs =
+          Math.min(
+            Math.min(note.duration, length - note.beat) * ms,
+            note.palmMute ? 130 : Number.POSITIVE_INFINITY,
+          ) - Math.max(0, (beat - q) * ms);
+        if (durationMs <= 0) continue;
+        const source = play("guitar", Math.max(0, (q - beat) * ms), {
+          ...note,
+          carry,
+          elapsedMs: Math.max(0, (beat - q) * ms),
+          durationMs,
+        });
+        this.queued.add(source);
+        source.onended = () => this.queued.delete(source);
+      }
+    }
+    this.resumeSustain = false;
     this.cursor = until;
   }
 
@@ -103,6 +213,7 @@ export class LabQueue {
   }
 
   restartAt(beat: number): void {
+    this.resumeSustain = true;
     this.cursor = beat;
   }
 }
@@ -125,5 +236,78 @@ function playCue(context: AudioContext, voice: LabVoice, at: number) {
   source.connect(envelope).connect(context.destination);
   source.start(at);
   source.stop(at + duration);
+  return source;
+}
+
+export interface GuitarAttack {
+  beat: number;
+  midi: number;
+  duration: number;
+  palmMute?: boolean;
+  strumMs?: number;
+  fret?: number;
+  gesture?: GuitarGesture;
+  strum?: Strum;
+}
+type Pluck = GuitarAttack & {
+  elapsedMs: number;
+  durationMs: number;
+  carry: boolean;
+};
+
+export function practiceGuitar(
+  events: readonly TimelineEvent[],
+  start: number,
+  end: number,
+): GuitarAttack[] {
+  return events.flatMap((event): GuitarAttack[] => {
+    if (event.beat < start || event.beat >= end) return [];
+    const time = {
+      beat: event.beat - start,
+      duration: Math.min(event.duration, end - event.beat),
+    };
+    return STANDARD_TUNING.flatMap((open, string) => {
+      const fret =
+        event.kind === "chord"
+          ? event.frets[string]
+          : string === 5 - event.row
+            ? event.fret
+            : null;
+      return fret == null ? [] : [{ ...time, midi: open + fret }];
+    });
+  });
+}
+
+// A bright pluck loses its upper partials faster than its fundamental.
+function playString(context: AudioContext, note: Pluck, start: number) {
+  const duration = note.durationMs / 1000;
+  const at =
+    start +
+    Math.min(duration / 3, (note.carry ? 0 : (note.strumMs ?? 0)) / 1000);
+  const end = start + duration;
+  const hz = 440 * 2 ** ((note.midi - 69) / 12);
+  const source = context.createOscillator();
+  source.type = "triangle";
+  source.frequency.setValueAtTime(hz * (note.carry ? 1 : 1.006), at);
+  source.frequency.setTargetAtTime(hz, at, 0.012);
+  const tone = context.createBiquadFilter();
+  tone.type = "lowpass";
+  tone.frequency.setValueAtTime(
+    hz * (note.carry || note.palmMute ? 3 : 12),
+    at,
+  );
+  tone.frequency.setTargetAtTime(hz * 1.4, at, 0.08);
+  const envelope = context.createGain();
+  const attack = at + Math.min(0.004, (end - at) / 4);
+  envelope.gain.setValueAtTime(0, at);
+  envelope.gain.linearRampToValueAtTime(note.carry ? 0.035 : 0.105, attack);
+  envelope.gain.exponentialRampToValueAtTime(
+    0.035,
+    attack + (end - attack) * 0.72,
+  );
+  envelope.gain.exponentialRampToValueAtTime(0.0001, end);
+  source.connect(tone).connect(envelope).connect(context.destination);
+  source.start(at);
+  source.stop(end);
   return source;
 }

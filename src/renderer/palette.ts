@@ -28,10 +28,21 @@ export interface CanvasPalette {
   readonly highwayChordChevron: HexColor;
   readonly highwayChordBevel: HexColor;
   readonly highwayChordText: HexColor;
+  readonly highwayPillInk: HexColor;
+  readonly highwayPillOutline: HexColor;
+  readonly highwayChordHitFill: HexColor;
+  readonly highwayChordHitChevron: HexColor;
+  readonly highwayChordHitBevel: HexColor;
+  readonly highwayChordMissFill: HexColor;
+  readonly highwayChordMissChevron: HexColor;
+  readonly highwayChordMissBevel: HexColor;
 
   /* 3D highway: note pills by interval */
+  readonly highwayNoteSecondExtrusion: HexColor;
   readonly highwayNoteSecondTop: HexColor;
+  readonly highwayNoteFourthExtrusion: HexColor;
   readonly highwayNoteFourthTop: HexColor;
+  readonly highwayNoteSixthExtrusion: HexColor;
   readonly highwayNoteSixthTop: HexColor;
   readonly highwayNoteRootTop: HexColor;
   readonly highwayNoteRootExtrusion: HexColor;
@@ -76,8 +87,19 @@ export const PALETTE = {
   highwayChordChevron: "#FBBF24",
   highwayChordBevel: "#92400E",
   highwayChordText: "#F9FAFB",
+  highwayPillInk: "#FFFFFF",
+  highwayPillOutline: "#000000",
+  highwayChordHitFill: "#10B981",
+  highwayChordHitChevron: "#6EE7B7",
+  highwayChordHitBevel: "#065F46",
+  highwayChordMissFill: "#EF4444",
+  highwayChordMissChevron: "#FCA5A5",
+  highwayChordMissBevel: "#991B1B",
+  highwayNoteSecondExtrusion: "#94510D",
   highwayNoteSecondTop: "#F08A1E",
+  highwayNoteFourthExtrusion: "#2C5E1D",
   highwayNoteFourthTop: "#4E9B36",
+  highwayNoteSixthExtrusion: "#10456D",
   highwayNoteSixthTop: "#1C73B5",
   highwayNoteRootTop: "#E8542B",
   highwayNoteRootExtrusion: "#9C3414",

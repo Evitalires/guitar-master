@@ -1,3 +1,4 @@
+import { type Landing, ballAt } from "./tempo-ball";
 /**
  * Canvas 2D primitives for the 3D highway prototype.
  *
@@ -14,6 +15,7 @@ import {
   HIGHWAY_NOTE_IN_CELL,
   type MockHighwayScene,
   type NoteInterval,
+  type Strum,
   collectHighwayJumpTargets,
   scrollHighwayScene,
 } from "./highway-mock";
@@ -22,8 +24,13 @@ import {
   HIGHWAY_HIT_LATERAL,
   HIGHWAY_TRAVEL_SPAN,
   type HighwayProjectionConfig,
+  SONG_BEAT_WIDTH,
+  SONG_GUTTER,
+  SONG_START_X,
   type ScreenPoint,
   chordLabelBox,
+  chordShapeDepthRange,
+  extrusionLimit,
   fretWireTravel,
   previewLaps,
   projectFretboardRow,
@@ -32,9 +39,11 @@ import {
   projectTravelRange,
   projectWorldPoint,
   resolveHighwayProjection,
+  songPillSize,
   songPillX,
   sortFarToNear,
   stringDepth,
+  techniqueLane,
 } from "./highway-projection";
 import { type HexColor, PALETTE } from "./palette";
 
@@ -53,6 +62,7 @@ export type TimingFeedbackTone = "perfect" | "early" | "late" | "miss";
 const CHORD_LABEL_REFERENCE = "Cmaj7";
 
 export interface FretboardPlaneOptions {
+  readonly grid?: MockHighwayScene["grid"];
   readonly projection: HighwayProjectionConfig;
   readonly stringCount?: number;
   readonly fretCount?: number;
@@ -64,7 +74,67 @@ export interface FretboardPlaneOptions {
   readonly showInlays?: boolean;
 }
 
+export type SlabState = "upcoming" | "active" | "hit" | "missed";
+export type SlabChevronDirection = "up" | "down";
+export interface SlabSpecimen {
+  strum: Strum;
+  state: SlabState;
+}
+
+/** One full chevron-flow cycle, in milliseconds. */
+export const CHORD_CHEVRON_CYCLE_MS = 1800;
+
+/**
+ * Chevron direction for a slab's strum badge. Up strums point down the neck
+ * and down strums point up, matching the styleguide's directional mapping.
+ */
+export function chordChevronDirection(
+  direction?: Strum["direction"],
+): SlabChevronDirection {
+  return direction === "down" ? "up" : "down";
+}
+
+/** Normalized 0..1 phase for the seamless chord chevron flow loop. */
+export function chordChevronPhase(timeMs: number): number {
+  const cycle = CHORD_CHEVRON_CYCLE_MS;
+  return (((timeMs % cycle) + cycle) % cycle) / cycle;
+}
+
+interface ChordSlabTone {
+  readonly fill: HexColor;
+  readonly chevron: HexColor;
+  readonly bevel: HexColor;
+  readonly text: HexColor;
+}
+
+const CHORD_SLAB_DEFAULT_TONE: ChordSlabTone = {
+  fill: PALETTE.highwayChordFill,
+  chevron: PALETTE.highwayChordChevron,
+  bevel: PALETTE.highwayChordBevel,
+  text: PALETTE.highwayChordText,
+};
+
+const CHORD_SLAB_TONES: Record<SlabState, ChordSlabTone> = {
+  upcoming: CHORD_SLAB_DEFAULT_TONE,
+  active: CHORD_SLAB_DEFAULT_TONE,
+  hit: {
+    fill: PALETTE.highwayChordHitFill,
+    chevron: PALETTE.highwayChordHitChevron,
+    bevel: PALETTE.highwayChordHitBevel,
+    text: PALETTE.highwayChordText,
+  },
+  missed: {
+    fill: PALETTE.highwayChordMissFill,
+    chevron: PALETTE.highwayChordMissChevron,
+    bevel: PALETTE.highwayChordMissBevel,
+    text: PALETTE.highwayChordText,
+  },
+};
+
 export interface ChordSlabOptions {
+  readonly slab?: SlabSpecimen;
+  readonly screenX?: number;
+  readonly durationWidth?: number;
   readonly projection: HighwayProjectionConfig;
   readonly label: string;
   /** Horizontal travel position of the slab center. */
@@ -73,6 +143,8 @@ export interface ChordSlabOptions {
   readonly length: number;
   readonly scroll?: number;
   readonly chevrons?: number;
+  /** Normalized 0..1 phase for the animated chevron flow. */
+  readonly chevronPhase?: number;
   /** Bevel thickness in pixels at the near plane. */
   readonly thickness?: number;
   /** Set to false when drawing a separate centered label per frame. */
@@ -80,7 +152,11 @@ export interface ChordSlabOptions {
 }
 
 export interface NotePillOptions {
+  readonly above?: string;
+  /** Exact time span in CSS pixels, independent of lane perspective. */
+  readonly durationWidth?: number;
   readonly screenX?: number;
+  readonly anchorAtStart?: boolean;
   readonly projection: HighwayProjectionConfig;
   readonly label: string;
   readonly interval: NotePillInterval;
@@ -103,10 +179,14 @@ export interface NotePillOptions {
 }
 
 export interface HighwaySceneOptions {
+  overlayGestures?: boolean;
+  nearY?: number;
+  ball?: { targets: readonly Landing[]; beat: number; reduced: boolean };
   readonly width: number;
   readonly height: number;
   readonly mode: HighwaySceneMode;
   readonly songLoopBeats?: number;
+  readonly anchorTabAtStart?: boolean;
   readonly pitch?: number;
   readonly farHalfWidth?: number;
   readonly vanishingY?: number;
@@ -122,6 +202,9 @@ export interface HighwaySceneOptions {
   readonly stringIndex?: number;
   readonly pillLabel?: string;
   readonly chordLabel?: string;
+  readonly slab?: SlabSpecimen;
+  /** Normalized 0..1 phase for the animated chord chevron flow. */
+  readonly chevronPhase?: number;
   readonly feedbackTone?: TimingFeedbackTone;
   readonly showHitLine?: boolean;
   readonly showJumpArc?: boolean;
@@ -140,17 +223,17 @@ interface PillTone {
 const PILL_TONES: Record<NotePillInterval, PillTone> = {
   second: {
     top: PALETTE.highwayNoteSecondTop,
-    extrusion: PALETTE.highwayChordBevel,
+    extrusion: PALETTE.highwayNoteSecondExtrusion,
     text: PALETTE.bgCanvas,
   },
   fourth: {
     top: PALETTE.highwayNoteFourthTop,
-    extrusion: PALETTE.borderSubtle,
+    extrusion: PALETTE.highwayNoteFourthExtrusion,
     text: PALETTE.bgCanvas,
   },
   sixth: {
     top: PALETTE.highwayNoteSixthTop,
-    extrusion: PALETTE.highwayNoteFifthExtrusion,
+    extrusion: PALETTE.highwayNoteSixthExtrusion,
     text: PALETTE.textPrimary,
   },
   root: {
@@ -209,15 +292,7 @@ function roundRectPath(
   const r = Math.max(0, Math.min(radius, w / 2, h / 2));
 
   ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.roundRect(x, y, w, h, r);
   ctx.closePath();
 }
 
@@ -279,6 +354,64 @@ function drawFretWires(
   return positions;
 }
 
+/** Use the same untranslated lap as the SVG, including its optical clearance. */
+function drawSongGrid(
+  ctx: CanvasRenderingContext2D,
+  grid: NonNullable<MockHighwayScene["grid"]>,
+  projection: HighwayProjectionConfig,
+  scroll: number,
+  inlays: boolean,
+): void {
+  const { width, songLoopBeats: length } = projection;
+  if (!length) return;
+  const top = projectFretboardRow(1, projection).y;
+  const bottom = projectFretboardRow(0, projection).y;
+  const line = (x: number) => {
+    if (x < -2 || x > width + 2) return;
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.lineTo(x, bottom);
+    ctx.stroke();
+  };
+  ctx.save();
+  for (const lap of previewLaps(length)) {
+    const offset = songPillX(0, scroll, length, lap) - SONG_START_X;
+    ctx.strokeStyle = PALETTE.textMuted;
+    ctx.globalAlpha = 0.36;
+    ctx.lineWidth = 1;
+    for (const pulse of grid.pulses) line(offset + pulse.x);
+    ctx.strokeStyle = PALETTE.textPrimary;
+    ctx.globalAlpha = 0.8;
+    ctx.lineWidth = 2;
+    for (const bar of grid.bars) line(offset + bar.x);
+    if (inlays) {
+      ctx.fillStyle = PALETTE.highwayFretMarker;
+      ctx.globalAlpha = 0.55;
+      for (const middle of grid.inlays) {
+        const x = offset + middle;
+        if (x < -5 || x > width + 5) continue;
+        ctx.beginPath();
+        ctx.ellipse(x, (top + bottom) / 2, 5, 3.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    const seam = offset + grid.seamX;
+    if (grid.section && seam >= -16 && seam <= width + 16) {
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = PALETTE.colorPrimary;
+      ctx.setLineDash([4, 3]);
+      line(seam);
+      ctx.setLineDash([]);
+      ctx.fillStyle = PALETTE.colorPrimary;
+      ctx.font = "700 10px monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillText(lap ? "B│A" : "A", seam, 2);
+    }
+  }
+  ctx.restore();
+}
+
 /** Draws the perspective fretboard surface, fret wires, and tapered strings. */
 export function drawFretboardPlane(
   ctx: CanvasRenderingContext2D,
@@ -308,11 +441,20 @@ export function drawFretboardPlane(
 
   const scroll = options.scroll ?? 0;
   const gridTravel =
-    options.showFretWires === false
+    options.showFretWires === false || projection.songLoopBeats
       ? []
       : drawFretWires(ctx, projection, 1, fretCount, scroll);
 
-  if (options.showFretWires !== false && options.showInlays !== false) {
+  if (options.grid && options.showFretWires !== false) {
+    drawSongGrid(
+      ctx,
+      options.grid,
+      projection,
+      scroll,
+      options.showInlays !== false,
+    );
+  }
+  if (gridTravel.length && options.showInlays !== false) {
     const cellStep = projection.travelSpan / fretCount;
     const singleCells = [2, 4, 6];
     const drawInlay = (travel: number, z: number): void => {
@@ -398,12 +540,212 @@ export function drawFretboardPlane(
   ctx.restore();
 }
 
-/** Draws a scrolling chord slab with chevrons, a center label and a bevel. */
+/**
+ * Draws a timed song-loop chord slab using the same ChordSlab language as the
+ * static specimens: perspective trapezoid, bevel, wide direction chevrons and
+ * a fitted centered label. The timing slot (`screenX` + `durationWidth`) stays
+ * exact at the near edge.
+ */
+/** Round the projected corners without changing the slab's musical bounds. */
+function chordPillPath(
+  ctx: CanvasRenderingContext2D,
+  corners: readonly [ScreenPoint, ScreenPoint, ScreenPoint, ScreenPoint],
+  depth = 0,
+) {
+  const toward = (from: ScreenPoint, to: ScreenPoint) => {
+    const distance = Math.hypot(to.x - from.x, to.y - from.y);
+    const fraction = distance > 0 ? Math.min(0.24, 19 / distance) : 0;
+    return {
+      x: from.x + (to.x - from.x) * fraction,
+      y: from.y + (to.y - from.y) * fraction + depth,
+    };
+  };
+  ctx.beginPath();
+  for (const [index, corner] of corners.entries()) {
+    const previous = corners[(index + 3) % 4] ?? corner;
+    const next = corners[(index + 1) % 4] ?? corner;
+    const entry = toward(corner, previous);
+    const exit = toward(corner, next);
+    if (index === 0) ctx.moveTo(entry.x, entry.y);
+    else ctx.lineTo(entry.x, entry.y);
+    ctx.quadraticCurveTo(corner.x, corner.y + depth, exit.x, exit.y);
+  }
+  ctx.closePath();
+}
+
+function paintChordPill(
+  ctx: CanvasRenderingContext2D,
+  corners: readonly [ScreenPoint, ScreenPoint, ScreenPoint, ScreenPoint],
+  bevel: number,
+  tone: ChordSlabTone,
+) {
+  const [near, , , far] = corners;
+  if (bevel > 0) {
+    chordPillPath(ctx, corners, bevel);
+    ctx.fillStyle = tone.bevel;
+    ctx.fill();
+  }
+  const face = ctx.createLinearGradient(0, far.y, 0, near.y);
+  face.addColorStop(0, tone.chevron);
+  face.addColorStop(0.17, tone.fill);
+  face.addColorStop(0.8, tone.fill);
+  face.addColorStop(1, tone.bevel);
+  chordPillPath(ctx, corners);
+  ctx.fillStyle = face;
+  ctx.fill();
+}
+
+function slabDepth(strum?: Strum) {
+  return strum?.kind === "power"
+    ? chordShapeDepthRange(strum.frets)
+    : { nearZ: 0, farZ: 1 };
+}
+
+function drawPillText(
+  ctx: CanvasRenderingContext2D,
+  label: string,
+  x: number,
+  y: number,
+  maxWidth?: number,
+) {
+  ctx.strokeStyle = PALETTE.highwayPillOutline;
+  ctx.fillStyle = PALETTE.highwayPillInk;
+  ctx.lineWidth = 2;
+  ctx.lineJoin = "round";
+  ctx.strokeText(label, x, y, maxWidth);
+  ctx.fillText(label, x, y, maxWidth);
+}
+
+function drawStrumFace(
+  ctx: CanvasRenderingContext2D,
+  options: ChordSlabOptions,
+  { strum, state }: SlabSpecimen,
+) {
+  const { projection } = options;
+  const width = options.durationWidth ?? Math.min(138, projection.width * 0.56);
+  const x = options.screenX ?? (projection.width - width) / 2;
+  const { nearZ, farZ } = slabDepth(strum);
+  const nearRow = projectFretboardRow(nearZ, projection);
+  const nearScale = Math.max(1e-6, nearRow.scale);
+  const bevel = extrusionLimit(options.thickness ?? 7) * nearScale;
+  const tone = CHORD_SLAB_TONES[state];
+  const pointsUp = chordChevronDirection(strum.direction) === "up";
+  const rawPhase = options.chevronPhase ?? 0;
+  const phase = Math.min(1, Math.max(0, rawPhase));
+  const point = (u: number, z: number): ScreenPoint => {
+    const row = projectFretboardRow(z, projection);
+    return {
+      x: x + u * width,
+      y: row.y,
+    };
+  };
+
+  const nearLeft = point(0, nearZ);
+  const nearRight = point(1, nearZ);
+  const farLeft = point(0, farZ);
+  const farRight = point(1, farZ);
+  const chevronCount = Math.max(1, Math.floor(options.chevrons ?? 4));
+
+  ctx.save();
+
+  const corners = [nearLeft, nearRight, farRight, farLeft] as const;
+  paintChordPill(ctx, corners, bevel, tone);
+
+  ctx.save();
+  chordPillPath(ctx, corners);
+  ctx.clip();
+
+  const bandHeight = (farZ - nearZ) / chevronCount;
+  const apexOffset = bandHeight * 0.36;
+  const period = bandHeight * 2;
+  const zShift = phase * period * (pointsUp ? 1 : -1);
+  ctx.globalAlpha = 0.8;
+  ctx.fillStyle = tone.chevron;
+  for (let index = -2; index <= chevronCount + 4; index += 2) {
+    const upperZ = farZ - index * bandHeight + zShift;
+    const lowerZ = upperZ - bandHeight;
+    const upperApexZ = upperZ - apexOffset;
+    const lowerApexZ = lowerZ - apexOffset;
+    const mirrorZ = upperZ + lowerApexZ;
+    const at = (u: number, z: number): ScreenPoint =>
+      point(u, pointsUp ? mirrorZ - z : z);
+
+    fillPolygon(ctx, [
+      at(0, upperZ),
+      at(0.5, upperApexZ),
+      at(1, upperZ),
+      at(1, lowerZ),
+      at(0.5, lowerApexZ),
+      at(0, lowerZ),
+    ]);
+  }
+  ctx.restore();
+  ctx.globalAlpha = 1;
+
+  ctx.strokeStyle = tone.chevron;
+  ctx.lineWidth = Math.max(1.2, 2.4 * nearScale);
+  chordPillPath(ctx, corners);
+  ctx.stroke();
+
+  if (options.showLabel !== false) {
+    const midZ = (nearZ + farZ) / 2;
+    const midLeft = point(0, midZ);
+    const midRight = point(1, midZ);
+    const slabWidth = Math.max(0, midRight.x - midLeft.x);
+    const slabCenterX = (midLeft.x + midRight.x) / 2;
+    const slabHeight = Math.max(1, nearLeft.y - farLeft.y);
+    const slabCenterY = (nearLeft.y + farLeft.y) / 2;
+    if (slabWidth >= 24) {
+      const box = chordLabelBox(projection, slabWidth, slabCenterX);
+      const baseFontSize = box.fontSize;
+      ctx.font = `700 ${baseFontSize}px "Space Grotesk", system-ui, sans-serif`;
+      const measured = ctx.measureText(options.label).width;
+      let fontSize =
+        measured > box.maxWidth && measured > 0
+          ? baseFontSize * (box.maxWidth / measured)
+          : baseFontSize;
+      if (options.label.length < CHORD_LABEL_REFERENCE.length) {
+        const referenceWidth = ctx.measureText(CHORD_LABEL_REFERENCE).width;
+        if (referenceWidth > 0) {
+          fontSize = Math.min(
+            fontSize,
+            baseFontSize * Math.min(1, box.maxWidth / referenceWidth),
+          );
+        }
+      }
+      fontSize = Math.max(
+        11,
+        Math.min(fontSize, box.maxFontSize, slabHeight * 0.65),
+      );
+      ctx.font = `700 ${fontSize}px "Space Grotesk", system-ui, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      drawPillText(ctx, options.label, slabCenterX, slabCenterY);
+    }
+    if (strum.palmMute) {
+      ctx.textAlign = "center";
+      ctx.font = '700 10px "JetBrains Mono", monospace';
+      ctx.fillText("PM", slabCenterX, farLeft.y - 6);
+    }
+  }
+
+  ctx.restore();
+}
+
 export function drawChordSlab(
   ctx: CanvasRenderingContext2D,
   options: ChordSlabOptions,
 ): void {
   const { projection } = options;
+  // Song-loop slabs keep their timing-width layout; static specimens use the
+  // same perspective geometry as the Cmaj7 ChordSlab example.
+  if (
+    options.slab &&
+    (options.screenX !== undefined || options.durationWidth !== undefined)
+  ) {
+    drawStrumFace(ctx, options, options.slab);
+    return;
+  }
   const travel = Number.isFinite(options.travel) ? options.travel : 0;
   const length = Math.max(0, options.length);
   if (length < 0.005) {
@@ -411,11 +753,14 @@ export function drawChordSlab(
   }
 
   const scroll = options.scroll ?? 0;
-  const chevronCount = Math.max(1, Math.floor(options.chevrons ?? 5));
-  const nearZ = 0.015;
-  const farZ = 0.985;
+  const chevronCount = Math.max(1, Math.floor(options.chevrons ?? 4));
+  const { nearZ, farZ } = slabDepth(options.slab?.strum);
   const nearScale = projectFretboardRow(0, projection).scale;
-  const bevel = Math.max(2, (options.thickness ?? 9) * nearScale);
+  const bevel = extrusionLimit(options.thickness ?? 7) * nearScale;
+  const tone = CHORD_SLAB_TONES[options.slab?.state ?? "upcoming"];
+  const pointsUp =
+    chordChevronDirection(options.slab?.strum.direction) === "up";
+  const phase = Math.min(1, Math.max(0, options.chevronPhase ?? 0));
 
   ctx.save();
 
@@ -438,62 +783,57 @@ export function drawChordSlab(
     const farRight = projectWorldPoint({ x: right, z: farZ }, projection);
     const farLeft = projectWorldPoint({ x: left, z: farZ }, projection);
 
-    ctx.globalAlpha = 0.32;
-    ctx.fillStyle = PALETTE.bgCanvas;
-    ctx.fillRect(nearLeft.x, nearLeft.y, nearRight.x - nearLeft.x, bevel * 1.6);
-    ctx.globalAlpha = 1;
-
-    ctx.fillStyle = PALETTE.highwayChordBevel;
-    fillPolygon(ctx, [
-      { x: nearLeft.x, y: nearLeft.y },
-      { x: nearRight.x, y: nearRight.y },
-      { x: nearRight.x, y: nearRight.y + bevel },
-      { x: nearLeft.x, y: nearLeft.y + bevel },
-    ]);
-
-    ctx.globalAlpha = 0.9;
-    ctx.fillStyle = PALETTE.highwayChordFill;
-    fillPolygon(ctx, [nearLeft, nearRight, farRight, farLeft]);
+    const corners = [nearLeft, nearRight, farRight, farLeft] as const;
+    paintChordPill(ctx, corners, bevel, tone);
 
     const bandHeight = (farZ - nearZ) / chevronCount;
     const apexOffset = bandHeight * 0.36;
-    ctx.globalAlpha = 0.8;
-    ctx.fillStyle = PALETTE.highwayChordChevron;
+    const period = bandHeight * 2;
+    const zShift = phase * period * (pointsUp ? 1 : -1);
     const point = (lateral: number, z: number): ScreenPoint =>
       projectWorldPoint({ x: lateral, z }, projection);
 
-    for (let index = 0; index < chevronCount; index += 2) {
-      const upperZ = farZ - index * bandHeight;
-      const lowerZ = Math.max(nearZ, upperZ - bandHeight);
-      const upperApexZ = Math.max(lowerZ, upperZ - apexOffset);
-      const lowerApexZ = Math.max(nearZ, lowerZ - apexOffset);
+    ctx.save();
+    chordPillPath(ctx, corners);
+    ctx.clip();
+    ctx.globalAlpha = 0.8;
+    ctx.fillStyle = tone.chevron;
+    for (let index = -2; index <= chevronCount + 4; index += 2) {
+      const upperZ = farZ - index * bandHeight + zShift;
+      const lowerZ = upperZ - bandHeight;
+      const upperApexZ = upperZ - apexOffset;
+      const lowerApexZ = lowerZ - apexOffset;
+      // Flipping within the band keeps upward chevrons inside the same depth
+      // strip, so the flow loop stays seamless in either direction.
+      const mirrorZ = upperZ + lowerApexZ;
+      const at = (lateral: number, z: number): ScreenPoint =>
+        point(lateral, pointsUp ? mirrorZ - z : z);
 
       fillPolygon(ctx, [
-        point(left, upperZ),
-        point(center, upperApexZ),
-        point(right, upperZ),
-        point(right, lowerZ),
-        point(center, lowerApexZ),
-        point(left, lowerZ),
+        at(left, upperZ),
+        at(center, upperApexZ),
+        at(right, upperZ),
+        at(right, lowerZ),
+        at(center, lowerApexZ),
+        at(left, lowerZ),
       ]);
     }
+    ctx.restore();
     ctx.globalAlpha = 1;
 
-    ctx.strokeStyle = PALETTE.highwayChordBevel;
+    ctx.strokeStyle = tone.chevron;
     ctx.lineWidth = Math.max(1.2, 2.4 * nearScale);
-    ctx.beginPath();
-    ctx.moveTo(nearLeft.x, nearLeft.y);
-    ctx.lineTo(nearRight.x, nearRight.y);
-    ctx.lineTo(farRight.x, farRight.y);
-    ctx.lineTo(farLeft.x, farLeft.y);
-    ctx.closePath();
+    chordPillPath(ctx, corners);
     ctx.stroke();
 
     if (options.showLabel !== false) {
-      const midLeft = projectWorldPoint({ x: left, z: 0.5 }, projection);
-      const midRight = projectWorldPoint({ x: right, z: 0.5 }, projection);
+      const midZ = (nearZ + farZ) / 2;
+      const midLeft = projectWorldPoint({ x: left, z: midZ }, projection);
+      const midRight = projectWorldPoint({ x: right, z: midZ }, projection);
       const slabWidth = Math.max(0, midRight.x - midLeft.x);
       const slabCenterX = (midLeft.x + midRight.x) / 2;
+      const slabHeight = Math.max(1, nearLeft.y - farLeft.y);
+      const slabCenterY = (nearLeft.y + farLeft.y) / 2;
       if (slabWidth >= 24) {
         const box = chordLabelBox(projection, slabWidth, slabCenterX);
         const baseFontSize = box.fontSize;
@@ -515,15 +855,14 @@ export function drawChordSlab(
             );
           }
         }
-        fontSize = Math.max(11, Math.min(fontSize, box.maxFontSize));
+        fontSize = Math.max(
+          11,
+          Math.min(fontSize, box.maxFontSize, slabHeight * 0.65),
+        );
         ctx.font = `700 ${fontSize}px "Space Grotesk", system-ui, sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.lineWidth = Math.max(1.5, fontSize * 0.045);
-        ctx.strokeStyle = PALETTE.highwayChordBevel;
-        ctx.strokeText(options.label, box.centerX, box.centerY);
-        ctx.fillStyle = PALETTE.highwayChordText;
-        ctx.fillText(options.label, box.centerX, box.centerY);
+        drawPillText(ctx, options.label, slabCenterX, slabCenterY);
       }
     }
   }
@@ -689,11 +1028,7 @@ export function drawCenteredChordLabel(
   ctx.font = `700 ${fontSize}px "Space Grotesk", system-ui, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.lineWidth = Math.max(2, fontSize * 0.035);
-  ctx.strokeStyle = PALETTE.highwayChordBevel;
-  ctx.strokeText(label, box.centerX, box.centerY);
-  ctx.fillStyle = PALETTE.highwayChordText;
-  ctx.fillText(label, box.centerX, box.centerY);
+  drawPillText(ctx, label, box.centerX, box.centerY);
   ctx.restore();
 }
 
@@ -750,9 +1085,10 @@ export function drawNotePill(
   }
 
   const scale = Math.max(0.08, point.scale);
-  const width = Math.max(12, (options.width ?? 62) * scale);
+  const width =
+    options.durationWidth ?? Math.max(12, (options.width ?? 62) * scale);
   const height = Math.max(9, (options.height ?? 30) * scale);
-  const extrusion = Math.max(0, (options.extrusion ?? 7) * scale);
+  const extrusion = extrusionLimit(options.extrusion ?? 7) * scale;
   // Full capsule, matching the articulation & technique pills (height / 2).
   const radius = height / 2;
   const state = options.state ?? "default";
@@ -770,8 +1106,12 @@ export function drawNotePill(
       : options.layer
         ? LAYER_TONES[options.layer]
         : PILL_TONES[options.interval];
-  const centerX = options.screenX ?? point.x;
-  const topX = centerX - width / 2;
+  const anchorX = options.screenX ?? point.x;
+  const topX =
+    options.anchorAtStart || options.durationWidth !== undefined
+      ? anchorX
+      : anchorX - width / 2;
+  const centerX = topX + width / 2;
   // The extruded capsule is centered on the string lane; its base stays put
   // while the top face sinks as the press grows.
   const raisedTopY = point.y - extrusion / 2 - height / 2;
@@ -820,22 +1160,37 @@ export function drawNotePill(
   ctx.lineWidth = Math.max(1, (isHit ? 2 : 1.4) * scale);
   ctx.stroke();
 
-  // The pressed face swallows most of the top glint, just like a button.
-  ctx.globalAlpha = 0.22 * (1 - 0.6 * press);
-  ctx.strokeStyle = PALETTE.textPrimary;
-  ctx.lineWidth = Math.max(0.8, 1.4 * scale);
-  ctx.beginPath();
-  ctx.moveTo(topX + radius, topY + 1.5);
-  ctx.lineTo(topX + width - radius, topY + 1.5);
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-
   const fontSize = Math.max(8, Math.min(24, Math.round(height * 0.54)));
-  ctx.fillStyle = tone.text;
   ctx.font = `700 ${fontSize}px "Space Grotesk", system-ui, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(options.label, centerX, topY + height / 2 + 1);
+  const labelY = topY + height / 2 + 1;
+  if (options.above) {
+    ctx.save();
+    ctx.font = '700 10px "Space Grotesk", system-ui, sans-serif';
+    drawPillText(
+      ctx,
+      options.above,
+      topX + Math.min(width / 2, 14),
+      topY - 6,
+      width - 2,
+    );
+    ctx.restore();
+  }
+  if (options.durationWidth === undefined) {
+    drawPillText(ctx, options.label, centerX, labelY);
+  } else {
+    const labelWidth = Math.min(width, options.label.length > 1 ? 40 : 28);
+    const labelX = topX + labelWidth / 2;
+    if (width < 32 && options.label.includes("·")) {
+      ctx.font = '700 10px "Space Grotesk", system-ui, sans-serif';
+      const [fret, pitch] = options.label.split("·");
+      drawPillText(ctx, fret ?? "", labelX, labelY - 5, width - 4);
+      drawPillText(ctx, pitch ?? "", labelX, labelY + 5, width - 4);
+    } else {
+      drawPillText(ctx, options.label, labelX, labelY, labelWidth - 6);
+    }
+  }
 
   ctx.restore();
 }
@@ -853,6 +1208,7 @@ export function drawHighwayScene(
     height: options.height,
     pitch: options.pitch,
     farHalfWidth: options.farHalfWidth,
+    nearY: options.nearY,
     songLoopBeats: options.songLoopBeats,
     vanishingY: options.vanishingY,
   });
@@ -892,6 +1248,7 @@ export function drawHighwayScene(
   const scroll = options.scroll ?? 0;
   drawFretboardPlane(ctx, {
     projection,
+    grid: options.scene?.grid,
     scroll,
     showFretWires: options.showFretWires ?? options.mode !== "pill",
     showInlays: options.showInlays ?? true,
@@ -901,6 +1258,9 @@ export function drawHighwayScene(
     drawChordSlab(ctx, {
       projection,
       label: options.chordLabel ?? "Cmaj7",
+      slab: options.slab,
+      chevronPhase: options.chevronPhase,
+      thickness: options.extrusion,
       travel: 0,
       length: (HIGHWAY_TRAVEL_SPAN / HIGHWAY_FRET_COUNT) * 2.2,
       chevrons: 4,
@@ -998,20 +1358,24 @@ export function drawHighwayScene(
     options.scroll ?? 0,
   );
   for (const chord of sortFarToNear(scene.chords)) {
+    if (chord.strum) continue;
     drawChordSlab(ctx, {
       projection,
       label: chord.label,
+      thickness: options.extrusion,
       travel: chord.x,
       length: chord.length,
       scroll: 0,
       chevrons: 4,
+      chevronPhase: options.chevronPhase,
       showLabel: true,
     });
   }
 
   // Re-stroke the wires over the slabs so each note stays visibly framed
   // between `[fret] [space] [note] [small space] [fret]`.
-  drawFretWires(ctx, projection, 0.45, HIGHWAY_FRET_COUNT, scroll);
+  if (!options.songLoopBeats && options.showFretWires !== false)
+    drawFretWires(ctx, projection, 0.45, HIGHWAY_FRET_COUNT, scroll);
 
   const showHitLine = options.showHitLine ?? true;
   if (showHitLine) {
@@ -1093,36 +1457,128 @@ export function drawHighwayScene(
 
   const length = options.songLoopBeats;
   const notes = length && options.scene ? options.scene.notes : scene.notes;
+  const size = length
+    ? songPillSize(projection, options.extrusion ?? 7, Boolean(notes[0]?.above))
+    : undefined;
   const laps = length ? previewLaps(length) : [0];
+  if (length && options.scene) {
+    for (const chord of options.scene.chords) {
+      if (!chord.strum || !chord.duration) continue;
+      const onset = chord.x - chord.length / 2;
+      const durationWidth = chord.duration * SONG_BEAT_WIDTH;
+      for (const lap of laps) {
+        const screenX = songPillX(onset, scroll, length, lap);
+        if (screenX + durationWidth < 0 || screenX >= width) continue;
+        const delta = SONG_START_X - SONG_GUTTER - screenX;
+        const state: SlabState =
+          delta >= -1e-6 && delta < durationWidth - 1e-6
+            ? "active"
+            : "upcoming";
+        drawChordSlab(ctx, {
+          projection,
+          travel: chord.x,
+          length: chord.length,
+          screenX,
+          durationWidth,
+          thickness: options.extrusion,
+          label: chord.label,
+          slab: { strum: chord.strum, state },
+          chevronPhase: options.chevronPhase,
+        });
+      }
+    }
+  }
   for (const note of sortFarToNear(notes)) {
+    if (note.slabId || (note.gestureId && options.overlayGestures)) continue;
     for (const lap of laps) {
       const screenX = length
         ? songPillX(note.x, scroll, length, lap)
         : undefined;
-      if (screenX !== undefined && (screenX < -32 || screenX > width + 32))
+      const durationWidth =
+        length && note.duration !== undefined
+          ? note.duration * SONG_BEAT_WIDTH
+          : undefined;
+      if (
+        screenX !== undefined &&
+        (screenX + (durationWidth ?? 32) < -1 || screenX > width + 32)
+      )
         continue;
       const press = options.songLoopBeats ? 0 : hitLinePress(note.x);
       const isHit = press > 0;
       drawNotePill(ctx, {
         screenX,
+        durationWidth,
+        anchorAtStart: options.anchorTabAtStart,
         projection,
         label: note.label,
+        above: note.above,
         interval: note.interval,
         layer: note.layer,
         state: isHit ? "hit" : "default",
         travel: note.x,
         z: note.z,
         scroll: 0,
-        extrusion: options.extrusion ?? 7,
+        extrusion: size?.extrusion ?? options.extrusion ?? 7,
         // Wider pills keep `fret·note` labels legible at the near plane.
         width: options.songLoopBeats
           ? note.label.length > 1
             ? 40
             : 34
           : Math.max(62, 34 + note.label.length * 11),
-        height: options.songLoopBeats ? 24 : undefined,
+        height: size?.height,
         press: isHit ? press : undefined,
       });
+    }
+  }
+
+  const ball = options.ball;
+  if (ball && length && size) {
+    const point = ballAt(
+      ball.targets,
+      ball.beat,
+      length,
+      ({ string, beat }) => {
+        const slab = options.scene?.chords.find((chord) => chord.beat === beat);
+        if (slab?.strum) {
+          const { farZ } = slabDepth(slab.strum);
+          return Math.max(
+            7,
+            projectFretboardRow(farZ, projection).y -
+              extrusionLimit(options.extrusion ?? 7) -
+              4,
+          );
+        }
+        if (string === undefined) return 22;
+        const row = projectFretboardRow(stringDepth(string), projection);
+        const normal =
+          Math.max(9, size.height * row.scale) + size.extrusion * row.scale;
+        const technique =
+          options.overlayGestures &&
+          options.scene?.techniques?.some((pill) => {
+            const offset = beat - (pill.x / HIGHWAY_TRAVEL_SPAN) * length;
+            return (
+              pill.z === row.depth &&
+              offset >= -1e-6 &&
+              offset < pill.duration - 1e-6
+            );
+          });
+        const height = technique
+          ? techniqueLane(projection, row.depth).height
+          : normal;
+        return Math.max(7, row.y - height / 2 - 5);
+      },
+      ball.reduced,
+    );
+    if (point) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(SONG_START_X - SONG_GUTTER, point.y, 5, 0, Math.PI * 2);
+      ctx.fillStyle = PALETTE.colorPrimary;
+      ctx.strokeStyle = PALETTE.bgCanvas;
+      ctx.lineWidth = 2;
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
   }
 

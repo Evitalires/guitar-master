@@ -5,6 +5,7 @@ import {
   HIGHWAY_PROJECTION_DEFAULTS,
   HIGHWAY_TRAVEL_SPAN,
   chordLabelBox,
+  chordShapeDepthRange,
   depthProgress,
   depthScale,
   fretWireTravel,
@@ -161,6 +162,28 @@ describe("highway projection", () => {
     const custom = chordLabelBox(projection, 200, 320);
     expect(custom.centerX).toBe(320);
     expect(custom.maxWidth).toBeCloseTo(160, 6);
+  });
+
+  it("fits chord slab depth to the played strings", () => {
+    // G5 is a low-string power chord: low E, A and D only.
+    const power = chordShapeDepthRange([3, 5, 5, null, null, null]);
+    expect(power.nearZ).toBeCloseTo(0.015, 6);
+    expect(power.farZ).toBeCloseTo(0.475, 6);
+
+    // Open C spans A through high e, leaving the low E out.
+    const full = chordShapeDepthRange([null, 3, 2, 0, 1, 0]);
+    expect(full.nearZ).toBeCloseTo(0.125, 6);
+    expect(full.farZ).toBeCloseTo(0.985, 6);
+
+    // A dead rake brushes all six damped strings.
+    const dead = chordShapeDepthRange(["x", "x", "x", "x", "x", "x"]);
+    expect(dead).toEqual({ nearZ: 0.015, farZ: 0.985 });
+
+    // Empty shapes fall back to the full slab range.
+    expect(chordShapeDepthRange([null, null, null])).toEqual({
+      nearZ: 0.015,
+      farZ: 0.985,
+    });
   });
 
   it("aligns fret wires with note cell boundaries", () => {

@@ -8,7 +8,7 @@ interface Props {
   articulation: Articulation;
   description: string;
   from: TechniqueNote;
-  to: TechniqueNote;
+  to?: TechniqueNote;
 }
 
 let { articulation, description, from, to }: Props = $props();

@@ -1,55 +1,72 @@
-/** Lightweight Web Audio synthesizer for metronome clicks and reference tones. */
+import { STANDARD_TUNING_MIDI } from "../engine/theory";
+import type { TimelineEvent } from "../engine/types";
+
 export class ReferenceSynth {
-  private ctx: AudioContext | null = null;
+  private ctx?: AudioContext;
+  private readonly voices = new Set<OscillatorNode>();
 
   getContext(): AudioContext {
-    if (!this.ctx) {
-      this.ctx = new AudioContext({ latencyHint: "interactive" });
-    }
+    this.ctx ??= new AudioContext({ latencyHint: "interactive" });
     return this.ctx;
   }
 
-  async resume(): Promise<void> {
+  async resume(): Promise<AudioContext> {
     const ctx = this.getContext();
-    if (ctx.state === "suspended") {
-      await ctx.resume();
-    }
+    if (ctx.state !== "running") await ctx.resume();
+    if (ctx.state !== "running") throw new Error("Audio unavailable");
+    return ctx;
   }
 
-  playTone(
-    freqHz: number,
-    durationSec: number,
-    type: OscillatorType,
-    gainLevel: number,
-  ): void {
-    if (!Number.isFinite(freqHz) || freqHz <= 0) return;
-    try {
-      const ctx = this.getContext();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = type;
-      osc.frequency.value = freqHz;
-      gain.gain.value = gainLevel;
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-
-      const now = ctx.currentTime;
-      osc.start(now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
-      osc.stop(now + durationSec);
-    } catch {
-      // Ignore audio errors if browser blocks autoplay before gesture
-    }
+  stop() {
+    for (const voice of this.voices) voice.stop();
+    this.voices.clear();
   }
 
-  playMetronomeClick(isDownbeat: boolean): void {
-    this.playTone(isDownbeat ? 1500 : 1000, 0.05, "square", 0.08);
+  close() {
+    this.stop();
+    void this.ctx?.close();
   }
 
-  playPitchClasses(pitchClasses: readonly number[]): void {
-    for (const pc of pitchClasses) {
-      const freq = 220 * 2 ** (pc / 12);
-      this.playTone(freq, 0.5, "triangle", 0.12);
+  /** Schedule from one audio anchor. Returns the last expected end in ms. */
+  reference(
+    events: readonly TimelineEvent[],
+    from: number,
+    msPerQuarter: number,
+  ): number {
+    this.stop();
+    const ctx = this.getContext();
+    const anchor = ctx.currentTime;
+    let end = anchor;
+    for (const event of events) {
+      if (event.beat < from) continue;
+      const at = anchor + ((event.beat - from) * msPerQuarter) / 1000;
+      const until =
+        at +
+        Math.min(
+          (event.duration * msPerQuarter) / 1000,
+          event.kind === "chord" ? 0.48 : 0.32,
+        );
+      const midis =
+        event.kind === "note"
+          ? [(STANDARD_TUNING_MIDI[event.row] ?? 40) + event.fret]
+          : event.frets.flatMap((fret, i) =>
+              fret === null ? [] : [(STANDARD_TUNING_MIDI[5 - i] ?? 40) + fret],
+            );
+      for (const midi of midis) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.value = 440 * 2 ** ((midi - 69) / 12);
+        gain.gain.setValueAtTime(0.1, at);
+        gain.gain.exponentialRampToValueAtTime(0.001, until);
+        osc.connect(gain).connect(ctx.destination);
+        osc.onended = () => this.voices.delete(osc);
+        osc.start(at);
+        osc.stop(until);
+        this.voices.add(osc);
+      }
+      end = until;
     }
+    return end * 1000;
   }
 }

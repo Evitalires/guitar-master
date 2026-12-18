@@ -22,6 +22,10 @@ export interface HighwayRenderState {
   readonly totalBeats: number;
   readonly currentBeat: number;
   readonly loop: boolean;
+  readonly loopStart?: number;
+  readonly loopEnd?: number;
+  readonly beatsPerBar?: number;
+  readonly pickup?: number;
   readonly labelMode: LabelMode;
   readonly colorMode: ColorMode;
   readonly feedback: {
@@ -116,13 +120,15 @@ export function renderHighwayFrame(
   }
 
   // 2. Measure bar lines
-  const startMeasure = Math.floor(state.currentBeat / 4) - 1;
+  const bar = state.beatsPerBar ?? 4;
+  const pickup = state.pickup ?? 0;
+  const startMeasure = Math.floor((state.currentBeat - pickup) / bar) - 1;
   ctx.save();
   ctx.strokeStyle = PALETTE.colorSecondary;
   ctx.globalAlpha = 0.45;
   ctx.lineWidth = 2;
   for (let i = 0; i < 9; i++) {
-    const beat = (startMeasure + i) * 4;
+    const beat = pickup + (startMeasure + i) * bar;
     const x = HIT_X + (beat - state.currentBeat) * PIXELS_PER_BEAT;
     if (x < -40 || x > HIGHWAY_WIDTH + 40) continue;
     ctx.beginPath();
@@ -133,10 +139,12 @@ export function renderHighwayFrame(
   ctx.restore();
 
   // 3. Chord blocks & Note pills (current pass + wrapped loop pass)
-  const offsets =
-    state.loop && state.totalBeats > 0 ? [0, state.totalBeats] : [0];
+  const start = state.loopStart ?? 0;
+  const end = state.loopEnd ?? state.totalBeats;
+  const offsets = state.loop && end > start ? [0, end - start] : [0];
   for (const off of offsets) {
     state.events.forEach((ev, idx) => {
+      if (ev.beat < start || ev.beat >= end) return;
       const x = HIT_X + (ev.beat + off - state.currentBeat) * PIXELS_PER_BEAT;
       const w = ev.duration * PIXELS_PER_BEAT;
       if (x + w < -20 || x - 45 > HIGHWAY_WIDTH + 20) return;
@@ -282,11 +290,16 @@ function renderTrailAndBall(
   inkColor: string,
   muteColor: string,
 ): void {
-  const ev = state.events;
+  const start = state.loopStart ?? 0;
+  const end = state.loopEnd ?? state.totalBeats;
+  const ev =
+    start === 0 && end === state.totalBeats
+      ? state.events
+      : state.events.filter((event) => event.beat >= start && event.beat < end);
   const n = ev.length;
   if (n === 0) return;
 
-  const totalBeats = state.totalBeats;
+  const totalBeats = end - start;
   const getBeat = (k: number): number => {
     const item = ev[((k % n) + n) % n];
     return (item?.beat ?? 0) + Math.floor(k / n) * totalBeats;
@@ -351,9 +364,10 @@ function renderTrailAndBall(
   if (curIdx >= 0) {
     const tc = getBeat(curIdx);
     const elapsed = state.currentBeat - tc;
-    if (elapsed < 0.5) {
+    if (elapsed < 0.5 && (curIdx > 0 || state.loop)) {
       drawArc(curIdx - 1, 1, 0.55 * (1 - elapsed / 0.5));
     }
+    if (!state.loop && curIdx === n - 1) return;
     const span = getBeat(curIdx + 1) - tc;
     if (span > 0) {
       const prog = elapsed / span;

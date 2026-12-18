@@ -5,6 +5,8 @@ import {
   SONG_BEAT_WIDTH,
   SONG_START_X,
   previewLaps,
+  songGrid,
+  stackedAccidentals,
 } from "../../renderer/highway-projection";
 import { displayBeat } from "../../renderer/highway-songs";
 import type { PlaybackClock } from "../../renderer/playback-clock";
@@ -12,10 +14,22 @@ import type {
   RhythmChart,
   RhythmChartEvent,
 } from "../../renderer/rhythm-chart";
+import { type Landing, ballAt } from "../../renderer/tempo-ball";
+import { type Placement, engrave, techniqueRanges } from "./engraving";
 import { markProjection } from "./projection-marker";
-import { chartBarlineX, lyricRows, secondaryBeams } from "./staff";
+import {
+  type StaffPitch,
+  chartBarlineX,
+  lyricRows,
+  secondaryBeams,
+  staffMetrics,
+  writtenStep,
+} from "./staff";
 
 interface Props {
+  staffPitch?: StaffPitch;
+  stageOnly?: boolean;
+  targets?: readonly Landing[];
   ariaLabel?: string;
   compact?: boolean;
   /** Keep the instrument above expandable annotations during playback. */
@@ -45,6 +59,9 @@ let {
   tempo,
   tempoUnit = 1,
   compact = false,
+  staffPitch = "guitar",
+  stageOnly = false,
+  targets,
   instrument,
   showFingeringControl = false,
   visible = $bindable({
@@ -153,12 +170,13 @@ const STAFF_GAP = 6;
 const STAFF_BOTTOM = STAFF_TOP + 4 * STAFF_GAP;
 const SLASH_Y = STAFF_TOP + 2 * STAFF_GAP;
 const STEM_TOP = SLASH_Y - 26;
-const STEM_LENGTH = 26;
-const STEM_OFFSET = 5.4;
+const metrics = staffMetrics(STAFF_GAP);
+const STEM_LENGTH = metrics.stemLength;
+const STEM_OFFSET = metrics.stemOffset;
 /** Diatonic steps of the treble staff: E4 bottom, B4 middle, F5 top. */
 const CHART_BOTTOM_STEP = 30;
 const CHART_MIDDLE_STEP = 34;
-const CHART_TOP_STEP = 38;
+
 const BEAM_Y = STEM_TOP;
 const ACCENT_Y = 116;
 const TRIPLET_Y = STEM_TOP - 12;
@@ -184,22 +202,254 @@ const VIEW_HEIGHT = 248;
 const CHART_BEAT_WIDTH = SONG_BEAT_WIDTH;
 const CHART_START_X = SONG_START_X;
 // Keep horizontal time independent of the annotation rows.
-const chartTop = $derived(clock ? 102 : 28);
 const beatWidth = $derived(clock ? CHART_BEAT_WIDTH : 144);
+const placements = $derived(
+  engrave(
+    chart?.events ?? [],
+    staffPitch,
+    STAFF_GAP,
+    CHART_BOTTOM_STEP,
+    beatWidth,
+  ),
+);
+const ranges = $derived(techniqueRanges(chart?.events ?? []));
+const ink = $derived.by(() => {
+  let top = STAFF_TOP - 6;
+  let bottom = STAFF_BOTTOM + 6;
+  for (const p of placements.values()) {
+    const y =
+      p.step === undefined ? SLASH_Y + p.restOffset : chartStepY(p.step);
+    const tip =
+      p.endStep === undefined
+        ? y
+        : chartStepY(p.endStep) + (p.down ? 1 : -1) * STEM_LENGTH;
+    top = Math.min(top, y - (p.step === undefined ? 15 : 8), tip - 2);
+    bottom = Math.max(bottom, y + (p.step === undefined ? 15 : 8), tip + 2);
+  }
+  for (const beam of chartBeams) {
+    top = Math.min(top, beam.y - 2);
+    bottom = Math.max(bottom, beam.y + 2);
+  }
+  return { top, bottom };
+});
 const lyrics = $derived(lyricRows(chart?.events ?? [], beatWidth));
-// Reserve the annotation rows in the lab. Removing just one aid must not
-// change staff scale, move the instrument below it or clip a restored lyric.
-const extraLyricHeight = $derived(
-  clock || visible.lyrics
-    ? Math.max(0, ...lyrics.map((label) => label.row)) * 12
-    : 0,
+const extraLyricRowsHeight = $derived(
+  Math.max(0, ...lyrics.map((label) => label.row)) * 12,
 );
-const chartHeight = $derived(
-  (clock ? 144 : VIEW_HEIGHT - chartTop) + extraLyricHeight,
+const hasTuplets = $derived((chart?.events ?? []).some((e) => e.tuplet));
+const hasFingerData = $derived(
+  (chart?.events ?? []).some((e) => e.finger !== undefined),
 );
-const renderedHeight = $derived(
-  Math.min(chartMaxHeight ?? chartHeight, clock ? 128 : chartHeight),
+const hasAccents = $derived((chart?.events ?? []).some((e) => e.accent));
+const maxPositionRow = $derived(
+  Math.max(0, ...[...placements.values()].map((p) => p.positionRow)),
 );
+
+type ChartPolicyId = "full" | "compact" | "minimal";
+interface ChartPolicyFlags {
+  readonly measure: boolean;
+  readonly chords: boolean;
+  readonly counts: boolean;
+  readonly strums: boolean;
+  readonly lyrics: boolean;
+  readonly fingering: boolean;
+}
+const CHART_POLICIES: Record<ChartPolicyId, ChartPolicyFlags> = {
+  full: {
+    measure: true,
+    chords: true,
+    counts: true,
+    strums: true,
+    lyrics: true,
+    fingering: true,
+  },
+  compact: {
+    measure: true,
+    chords: false,
+    counts: false,
+    strums: false,
+    lyrics: false,
+    fingering: false,
+  },
+  minimal: {
+    measure: false,
+    chords: false,
+    counts: false,
+    strums: false,
+    lyrics: false,
+    fingering: false,
+  },
+};
+interface ChartVerticalLayout {
+  readonly policy: ChartPolicyId;
+  readonly flags: ChartPolicyFlags;
+  readonly accentY: number;
+  readonly bracketY: number;
+  readonly techniqueY: number;
+  readonly positionY: number;
+  readonly headingY: number;
+  readonly chartTop: number;
+  readonly countY: number;
+  readonly pickY: number;
+  readonly lyricY: number;
+  readonly extraLyricHeight: number;
+  readonly chartHeight: number;
+}
+
+/**
+ * Responsive vertical composition for a compact clocked allocation.
+ * Horizontal spacing stays on ADR-013's shared projection and the staff gap
+ * stays at the 6 px legibility floor, so vertical fit comes from trimming
+ * unused rows and, when still needed, reducing optional annotations
+ * full -> compact -> minimal (ADR-011 amendment).
+ */
+function tightChartLayout(policy: ChartPolicyId): ChartVerticalLayout {
+  const base = CHART_POLICIES[policy];
+  const flags: ChartPolicyFlags = {
+    measure: base.measure,
+    chords: base.chords && visible.chords,
+    counts: base.counts && visible.counts,
+    strums: base.strums && visible.strums,
+    lyrics: base.lyrics && visible.lyrics,
+    fingering: base.fingering && showFingeringControl && visible.fingering,
+  };
+  const accentY = ink.top - 3;
+  const bracketY = accentY - 13;
+  const hasTechniqueLabels = ranges.length > 0;
+  const techniqueY = accentY - (hasTuplets ? 34 : hasTechniqueLabels ? 16 : 0);
+  const positionY =
+    techniqueY -
+    (hasTechniqueLabels ? 15 : 0) -
+    (flags.fingering && hasFingerData ? 13 : 0);
+  let headingY = positionY;
+  if (flags.chords) {
+    headingY = hasTechniqueLabels
+      ? techniqueY - 16
+      : hasTuplets
+        ? accentY - 34
+        : accentY - 18;
+  } else if (flags.measure) {
+    headingY = hasTechniqueLabels
+      ? techniqueY - 14.5
+      : hasTuplets
+        ? accentY - 32.5
+        : accentY - 15;
+  }
+  if (flags.fingering) {
+    headingY = positionY - (15 + maxPositionRow * 14);
+  }
+  let topEdge: number;
+  if (flags.chords) topEdge = headingY - 12.8;
+  else if (flags.measure) topEdge = headingY - 8.7;
+  else if (hasTechniqueLabels) topEdge = techniqueY - 10.4;
+  else if (hasTuplets) topEdge = accentY - 17 - 10.4;
+  else if (hasAccents) topEdge = accentY - 11.2;
+  else topEdge = ink.top;
+  const chartTop = topEdge - 2;
+  const countY = ink.bottom + 14;
+  const pickY = countY + 14;
+  const lyricY = flags.strums ? pickY + 14 : countY + 14;
+  const extraLyricHeight = flags.lyrics ? extraLyricRowsHeight : 0;
+  let bottomEdge = ink.bottom - 1.5;
+  if (flags.lyrics) bottomEdge = lyricY + extraLyricHeight + 3.5 + 2;
+  else if (flags.strums) bottomEdge = pickY + 3.8 + 2;
+  else if (flags.counts) bottomEdge = countY + 3.5 + 2;
+  // Keep the octave-clef sign under the staff inside the viewBox.
+  bottomEdge = Math.max(bottomEdge, STAFF_BOTTOM + 30);
+  return {
+    policy,
+    flags,
+    accentY,
+    bracketY,
+    techniqueY,
+    positionY,
+    headingY,
+    chartTop,
+    countY,
+    pickY,
+    lyricY,
+    extraLyricHeight,
+    chartHeight: bottomEdge - chartTop,
+  };
+}
+
+const chartLayout = $derived.by((): ChartVerticalLayout => {
+  const compactAllocation =
+    chart && clock && stageOnly && chartMaxHeight !== undefined
+      ? chartMaxHeight
+      : undefined;
+  if (compactAllocation !== undefined && compactAllocation < 200) {
+    let candidate = tightChartLayout("full");
+    for (const policy of ["full", "compact", "minimal"] as const) {
+      candidate = tightChartLayout(policy);
+      if (candidate.chartHeight <= compactAllocation) return candidate;
+    }
+    return candidate;
+  }
+  const accentY = ink.top - 3;
+  const bracketY = accentY - 13;
+  const techniqueY = accentY - (hasTuplets ? 34 : 16);
+  const positionY =
+    techniqueY - (ranges.length ? 15 : 0) - (hasFingerData ? 13 : 0);
+  const headingY =
+    positionY - (showFingeringControl ? 15 + maxPositionRow * 14 : 0);
+  const chartTop = headingY - 16;
+  const countY = ink.bottom + 14;
+  const pickY = countY + 14;
+  const lyricY = pickY + 14;
+  const extraLyricHeight = clock || visible.lyrics ? extraLyricRowsHeight : 0;
+  return {
+    policy: "full",
+    flags: {
+      measure: true,
+      chords: visible.chords,
+      counts: visible.counts,
+      strums: visible.strums,
+      lyrics: visible.lyrics,
+      fingering: showFingeringControl && visible.fingering,
+    },
+    accentY,
+    bracketY,
+    techniqueY,
+    positionY,
+    headingY,
+    chartTop,
+    countY,
+    pickY,
+    lyricY,
+    extraLyricHeight,
+    chartHeight: lyricY + 9 - chartTop + extraLyricHeight,
+  };
+});
+
+const accentY = $derived(chartLayout.accentY);
+const bracketY = $derived(chartLayout.bracketY);
+const techniqueY = $derived(chartLayout.techniqueY);
+const positionY = $derived(chartLayout.positionY);
+const headingY = $derived(chartLayout.headingY);
+const chartTop = $derived(chartLayout.chartTop);
+const countY = $derived(chartLayout.countY);
+const pickY = $derived(chartLayout.pickY);
+const lyricY = $derived(chartLayout.lyricY);
+const extraLyricHeight = $derived(chartLayout.extraLyricHeight);
+const chartHeight = $derived(chartLayout.chartHeight);
+const showChartMeasure = $derived(chartLayout.flags.measure);
+const showChartChords = $derived(chartLayout.flags.chords);
+const showChartCounts = $derived(chartLayout.flags.counts);
+const showChartStrums = $derived(chartLayout.flags.strums);
+const showChartLyrics = $derived(chartLayout.flags.lyrics);
+const showChartFingering = $derived(chartLayout.flags.fingering);
+const heightAllocation = $derived(
+  stageOnly
+    ? (chartMaxHeight ?? chartHeight)
+    : Math.min(chartMaxHeight ?? chartHeight, clock ? 128 : chartHeight),
+);
+// Uniform scale only (ADR-011 amendment): vertical fit is resolved by
+// composition above so the 6 px staff gap and shared beat width stay intact.
+const chartScale = $derived(
+  chartHeight > 0 ? Math.min(1, heightAllocation / chartHeight) : 1,
+);
+const renderedHeight = $derived(chartHeight * chartScale);
 const CHART_END_PADDING = 30;
 
 const LAYERS: readonly LayerToggle[] = [
@@ -549,24 +799,13 @@ function stemXFor(noteX: number, down: boolean): number {
   return down ? noteX - STEM_OFFSET : noteX + STEM_OFFSET;
 }
 
-/** Concert-pitch Y on the chart staff (C4 = step 28). */
+/** Written Y on the chart staff (C4 = step 28). */
 function chartStepY(step: number): number {
   return STAFF_BOTTOM - (step - CHART_BOTTOM_STEP) * (STAFF_GAP / 2);
 }
 
-/** Ledger lines needed above or below the chart staff. */
-function chartLedgerYs(step: number): number[] {
-  const ys: number[] = [];
-  if (step < CHART_BOTTOM_STEP) {
-    for (let line = CHART_BOTTOM_STEP - 2; line >= step; line -= 2) {
-      ys.push(chartStepY(line));
-    }
-  } else if (step > CHART_TOP_STEP) {
-    for (let line = CHART_TOP_STEP + 2; line <= step; line += 2) {
-      ys.push(chartStepY(line));
-    }
-  }
-  return ys;
+function chartLedgerYs(p: Placement) {
+  return p.ledgers.map(chartStepY);
 }
 
 function tieStartY(): number {
@@ -610,10 +849,10 @@ const STROKE_CLASS: Record<StrumDirection, string> = {
   ghost: "↓",
 };
 
-const chartTotalBeats = $derived(
-  chart ? chart.pickup + chart.bars * chart.beatsPerBar : 0,
-);
+const grid = $derived(chart && clock ? songGrid(chart) : undefined);
+const chartTotalBeats = $derived(chart?.loopBeats ?? 0);
 const chartWidth = $derived(chartX(chartTotalBeats) + CHART_END_PADDING);
+const renderedWidth = $derived(chartWidth * chartScale);
 const chartTimeSignature = $derived(
   chart ? `${chart.timeSignature[0]}/${chart.timeSignature[1]}` : "4/4",
 );
@@ -625,7 +864,7 @@ const resolvedAriaLabel = $derived(
 );
 const chartDescription = $derived(
   chart
-    ? `${chart.title}: ${chart.bars} bars in ${chartTimeSignature}, pickup ${chart.pickup} beats, ${chart.events.length} written events in treble clef, ${chart.loopBeats}-beat loop.`
+    ? `${chart.title}: ${chart.bars} bars in ${chartTimeSignature}, pickup ${chart.pickup} beats, ${chart.events.length} written events in treble clef (${staffPitch === "guitar" ? "guitar notation, sounds one octave lower" : "concert pitch"}), ${chart.loopBeats}-beat loop.`
     : "",
 );
 const activeLayers = $derived(
@@ -643,13 +882,13 @@ function chartX(beat: number): number {
 }
 
 const chartBarlines = $derived.by(() => {
+  if (grid) return grid.bars.map((mark) => mark.x);
   if (!chart) {
     return [] as number[];
   }
   const xs: number[] = [];
   for (let bar = 0; bar < chart.bars; bar += 1) {
     const beat = chart.pickup + bar * chart.beatsPerBar;
-    if (clock && beat === 0) continue;
     const previousBeat = chart.events.reduce(
       (latest, event) =>
         event.beat < beat ? Math.max(latest, event.beat) : latest,
@@ -660,11 +899,11 @@ const chartBarlines = $derived.by(() => {
         chartX(beat),
         chart.events.find((event) => event.beat === beat),
         chartX(previousBeat) + 9,
+        stackedAccidentals(chart.events, beat),
       ),
     );
   }
-  // In Mock Loop the next lap already marks the boundary before its first head.
-  if (!clock) xs.push(chartX(chartTotalBeats));
+  xs.push(chartX(chartTotalBeats));
   return xs;
 });
 
@@ -673,7 +912,7 @@ const chartBarStarts = $derived.by(() => {
     return [] as { bar: number; x: number }[];
   }
   return Array.from({ length: chart.bars }, (_, bar) => ({
-    bar: bar + 1,
+    bar: (chart.firstBar ?? 0) + bar + 1,
     x: chartX(chart.pickup + bar * chart.beatsPerBar),
   }));
 });
@@ -696,9 +935,7 @@ const chartBeams = $derived.by(() => {
   }
   const groups = new Map<string, RhythmChartEvent[]>();
   for (const event of chart.events) {
-    if (!event.beam) {
-      continue;
-    }
+    if (!event.beam || !placements.get(event.id)?.stem) continue;
     const list = groups.get(event.beam) ?? [];
     list.push(event);
     groups.set(event.beam, list);
@@ -708,16 +945,13 @@ const chartBeams = $derived.by(() => {
     const sorted = [...list].sort((a, b) => a.beat - b.beat);
     const first = sorted[0];
     const last = sorted[sorted.length - 1];
-    if (!first || !last) {
-      continue;
-    }
+    if (!first || !last || first === last) continue;
     // Beams are horizontal at the outermost stem end: above the group when
     // stems point up, below it when they point down.
     const headYs = sorted.map((event) =>
-      event.step === undefined ? SLASH_Y : chartStepY(event.step),
+      chartStepY(placements.get(event.id)?.endStep ?? CHART_MIDDLE_STEP),
     );
-    const firstStep = first.step ?? CHART_MIDDLE_STEP - 1;
-    const down = firstStep >= CHART_MIDDLE_STEP;
+    const down = placements.get(first.id)?.down ?? false;
     const y = down
       ? Math.max(...headYs) + STEM_LENGTH
       : Math.min(...headYs) - STEM_LENGTH;
@@ -739,14 +973,22 @@ const chartTies = $derived.by(() => {
   return events.flatMap((event) => {
     const from = event.tieFrom && byId.get(event.tieFrom);
     if (!from || event.step === undefined) return [];
-    const x1 = chartX(from.beat) + 6;
-    const x2 = chartX(event.beat) - 6;
-    const side = event.step >= CHART_MIDDLE_STEP ? -1 : 1;
-    const y = chartStepY(event.step) + side * 7;
+    const x1 =
+      chartX(from.beat) +
+      (placements.get(from.id)?.head ?? 0) +
+      metrics.tieMargin;
+    const x2 =
+      chartX(event.beat) +
+      (placements.get(event.id)?.head ?? 0) -
+      metrics.tieMargin;
+    const side = placements.get(event.id)?.down ? -1 : 1;
+    const y =
+      chartStepY(writtenStep(event.step, staffPitch)) +
+      side * metrics.tieMargin;
     return [
       {
         id: event.id,
-        path: `M ${x1} ${y} Q ${(x1 + x2) / 2} ${y + side * 10} ${x2} ${y}`,
+        path: `M ${x1} ${y} Q ${(x1 + x2) / 2} ${y + side * 2 * metrics.tieRise} ${x2} ${y}`,
       },
     ];
   });
@@ -762,6 +1004,7 @@ const chartTriplets = $derived.by(() => {
   return [...groups.values()];
 });
 
+let staffCue = $state<HTMLSpanElement>();
 // Shared-clock playback: translate the chart under a fixed playhead. Reading
 // the clock inside `requestAnimationFrame` keeps the frame loop out of Svelte
 // reactivity, and the highway reads the same instance so both stay in sync.
@@ -770,6 +1013,11 @@ let trackEl = $state<HTMLDivElement | null>(null);
 let lastChartKey = "";
 
 $effect(() => {
+  const cue = staffCue;
+  const stops = targets;
+  const scale = chartScale;
+  const originY = chartTop;
+  const pitch = staffPitch;
   const element = trackEl;
   const activeChart = chart;
   const activeClock = clock;
@@ -787,9 +1035,26 @@ $effect(() => {
       position.absoluteBeat < 0 ? position.absoluteBeat : position.beat,
       motion.matches,
     );
+    if (cue && stops) {
+      const point = ballAt(
+        stops,
+        position.absoluteBeat < 0 ? -1 : position.beat,
+        activeChart.loopBeats,
+        ({ step }) =>
+          ((step === undefined
+            ? SLASH_Y
+            : chartStepY(writtenStep(step, pitch))) -
+            originY) *
+            scale -
+          7,
+        motion.matches,
+      );
+      cue.hidden = !point;
+      if (point) cue.style.transform = `translateY(${point.y}px)`;
+    }
     if (beat === previous) return;
     previous = beat;
-    element.style.transform = `translate3d(${-beat * CHART_BEAT_WIDTH}px, 0, 0)`;
+    element.style.transform = `translate3d(${-beat * CHART_BEAT_WIDTH * scale}px, 0, 0)`;
   };
 
   const paint = () => apply(performance.now());
@@ -850,7 +1115,7 @@ $effect(() => {
 });
 </script>
 
-<section class="rhythm-notation" class:compact aria-label={resolvedAriaLabel}>
+<section class="rhythm-notation" class:compact class:stageOnly aria-label={resolvedAriaLabel}>
   {#snippet notationControls()}
     <header class="rv-head">
       <div class="rv-head-top">
@@ -898,20 +1163,16 @@ $effect(() => {
     {@render notationControls()}
   {/if}
 
-  {#snippet rhythmEventGlyph(event: GlyphEvent, x: number, beam?: ChartBeam)}
-    {@const step = event.step}
-    {@const noteY = step === undefined ? SLASH_Y : chartStepY(step)}
-    {@const down = beam
-      ? beam.down
-      : step !== undefined && step >= CHART_MIDDLE_STEP}
-    {@const stemEnd = beam
-      ? beam.y
-      : down
-        ? noteY + STEM_LENGTH
-        : noteY - STEM_LENGTH}
-    {@const ledgers = step === undefined ? [] : chartLedgerYs(step)}
+  {#snippet rhythmEventGlyph(event: GlyphEvent, x: number, beam?: ChartBeam, p?: Placement)}
+    {@const step = p?.step ?? event.step}
+    {@const noteY = step === undefined ? SLASH_Y + (p?.restOffset??0) : chartStepY(step)}
+    {@const down = beam?.down ?? p?.down ?? (step !== undefined && step >= CHART_MIDDLE_STEP)}
+    {@const outer = p?.endStep===undefined?noteY:chartStepY(p.endStep)}
+    {@const stemEnd = beam?.y ?? outer + (down ? STEM_LENGTH : -STEM_LENGTH)}
+    {@const ledgers = p ? chartLedgerYs(p) : []}
+    {@const headX=x+(p?.head??0)}
     {#if event.kind === "note" || event.kind === "mute" || event.kind === "ghost"}
-      {#if event.kind === "mute" || event.value !== 1}
+      {#if (p?.stem??true) && (event.kind === "mute" || event.value !== 1)}
         <line
           class:ghost={event.strum === "ghost"}
           class="note-stem"
@@ -940,16 +1201,16 @@ $effect(() => {
         {#each ledgers as ledgerY (ledgerY)}
           <line
             class="ledger"
-            x1={x - 10}
+            x1={x - metrics.ledgerRadius}
             y1={ledgerY}
-            x2={x + 10}
+            x2={x + metrics.ledgerRadius}
             y2={ledgerY}
           />
         {/each}
         {#if event.accidental || event.natural}
           <text
             class="chart-accidental"
-            x={x - 14}
+            x={x+(p?.accidental??-metrics.accidentalOffset)}
             y={noteY + 3.5}
             text-anchor="middle"
           >
@@ -962,7 +1223,7 @@ $effect(() => {
           class:ghost={event.strum === "ghost"}
           class:open={event.value <= 2}
           class="note-head"
-          cx={x}
+          cx={headX}
           cy={noteY}
           rx="6"
           ry="4.5"
@@ -986,7 +1247,7 @@ $effect(() => {
           </text>
         {/if}
       {/if}
-      {#if event.value >= 8 && !event.beam}
+      {#if (p?.stem??true) && event.value >= 8 && !(chart ? beam : event.beam)}
         {#each event.value === 16 ? [0, 6] : [0] as offset (offset)}
           <path
             class:ghost={event.strum === "ghost"}
@@ -995,13 +1256,13 @@ $effect(() => {
           />
         {/each}
       {/if}
-      {#if event.strum && visible.strums}
+      {#if (p?.picking??true) && event.strum && (chart ? showChartStrums : visible.strums)}
         <text
           class:accent={event.accent}
           class="strum-arrow"
           class:ghost={event.strum === "ghost"}
           x={x}
-          y={clock ? 224 : STRUM_Y}
+          y={chart ? pickY : STRUM_Y}
           text-anchor="middle"
         >
           {STROKE_CLASS[event.strum]}
@@ -1010,15 +1271,15 @@ $effect(() => {
           <rect
             class="ghost-box"
             x={x - 8}
-            y={STRUM_Y - 11}
+            y={(chart?pickY:STRUM_Y) - 11}
             width="16"
             height="15"
             rx="3"
           />
         {/if}
       {/if}
-      {#if event.accent}
-        <text class="accent-mark" x={x} y={clock ? 144 : chart ? 124 : ACCENT_Y} text-anchor="middle">
+      {#if event.accent && (p?.accent??true)}
+        <text class="accent-mark" x={x} y={chart ? accentY : ACCENT_Y} text-anchor="middle">
           &gt;
         </text>
       {/if}
@@ -1030,22 +1291,23 @@ $effect(() => {
           r="1.8"
         />
       {/if}
-    {:else if event.value <= 2}
-      <rect class="rest-dot" x={x - 6} y={SLASH_Y - (event.value === 1 ? 6 : 4)} width="12" height="4" />
-    {:else if event.value === 4}
-      <path
-        class="rest-line"
-        d={`M ${x - 2} ${SLASH_Y - 13} q 9 5 1 10 q -6 4 1 7 q 9 4 -1 10`}
-      />
     {:else}
-      <path class="rest-line" d={`M ${x - 2} ${SLASH_Y + 8} l 6 -16`} />
-      {#each event.value === 16 ? [0, 6] : [0] as offset (offset)}
-        <circle class="rest-dot" cx={x - 3 - offset / 3} cy={SLASH_Y - 7 + offset} r="2" />
-        <path class="rest-line" d={`M ${x - 3 - offset / 3} ${SLASH_Y - 7 + offset} q 4 4 7 -1`} />
-      {/each}
+      <g transform={`translate(0 ${p?.restOffset??0})`}>
+        {#if event.value <= 2}
+          <rect class="rest-dot" x={x - 6} y={SLASH_Y - (event.value === 1 ? 6 : 4)} width="12" height="4" />
+        {:else if event.value === 4}
+          <path class="rest-line" d={`M ${x - 2} ${SLASH_Y - 13} q 9 5 1 10 q -6 4 1 7 q 9 4 -1 10`} />
+        {:else}
+          <path class="rest-line" d={`M ${x - 2} ${SLASH_Y + 8} l 6 -16`} />
+          {#each event.value === 16 ? [0, 6] : [0] as offset (offset)}
+            <circle class="rest-dot" cx={x - 3 - offset / 3} cy={SLASH_Y - 7 + offset} r="2" />
+            <path class="rest-line" d={`M ${x - 3 - offset / 3} ${SLASH_Y - 7 + offset} q 4 4 7 -1`} />
+          {/each}
+        {/if}
+      </g>
     {/if}
     {#if event.dotted}
-      <circle class="augmentation-dot" cx={x + 10} cy={noteY - (step === undefined || step % 2 === 0 ? STAFF_GAP / 2 : 0)} r="1.8" />
+      <circle class="augmentation-dot" cx={x+(p?.dot??metrics.dotOffset)} cy={noteY - (step === undefined || step % 2 === 0 ? STAFF_GAP / 2 : 0)} r="1.8" />
     {/if}
   {/snippet}
 
@@ -1059,8 +1321,9 @@ $effect(() => {
         <svg
           class="rhythm-svg chart"
           viewBox={`0 ${chartTop} ${chartWidth} ${chartHeight}`}
-          preserveAspectRatio="none"
-          style={`width:${chartWidth}px;height:${renderedHeight}px`}
+          preserveAspectRatio="xMinYMin meet"
+          style={`width:${renderedWidth}px;height:${renderedHeight}px`}
+          data-composition={chartLayout.policy}
           role="img"
           aria-label={resolvedAriaLabel}
         >
@@ -1077,11 +1340,12 @@ $effect(() => {
           />
         {/each}
         {#if !clock}
-        <text class="clef" x="14" y={STAFF_TOP + 30}>𝄞</text>
+        <text class="clef" x={clock ? 3 : 14} y={STAFF_TOP + 30}>𝄞</text>
+        {#if staffPitch==="guitar"}<text class="time-signature" x={clock ? 11 : 22} y={STAFF_BOTTOM+25}>8</text>{/if}
 
         <text
           class="time-signature"
-          x="58"
+          x={clock ? 32 : 58}
           y={STAFF_TOP + 7}
           text-anchor="middle"
         >
@@ -1089,7 +1353,7 @@ $effect(() => {
         </text>
         <text
           class="time-signature"
-          x="58"
+          x={clock ? 32 : 58}
           y={STAFF_TOP + 21}
           text-anchor="middle"
         >
@@ -1099,31 +1363,32 @@ $effect(() => {
         {/if}
         {#each clock ? previewLaps(chart.loopBeats) : [0] as lapOffset (lapOffset)}
         <g data-lap-offset={lapOffset} transform={`translate(${lapOffset * chart.loopBeats * beatWidth}, 0)`}>
-        {#if clock}
-          <line class="loop-boundary" x1={CHART_START_X - 13} x2={CHART_START_X - 13} y1="145" y2="184"/>
+        {#if grid?.section}
+          <line class="loop-boundary" x1={grid.seamX} x2={grid.seamX} y1="136" y2="190"/>
+          {#if showChartMeasure}<text class="loop-label" x={grid.seamX} y={headingY} text-anchor="end">{lapOffset ? "B│A" : "A"}</text>{/if}
         {/if}
-        {#if chart.pickup > 0}
+        {#if chart.pickup > 0 && showChartMeasure}
           <text
             class="measure-number pickup"
             x={chartX(0) + 4}
-            y={clock ? 120 : CHORD_NAME_Y}
+            y={headingY}
           >
-            P
+            {chart.firstBar || "P"}
           </text>
         {/if}
 
-        {#each chartBarStarts as mark (mark.bar)}
-          <text class="measure-number" x={mark.x + 4} y={clock ? 120 : CHORD_NAME_Y}>
+        {#if showChartMeasure}{#each chartBarStarts as mark (mark.bar)}
+          <text class="measure-number" x={mark.x + 4} y={headingY}>
             {mark.bar}
           </text>
-        {/each}
+        {/each}{/if}
 
-        {#if visible.chords}
+        {#if showChartChords}
           {#each chartChordMarks as chord (chord.bar)}
             <text
               class="chord-name"
               x={chord.x}
-              y={clock ? 120 : CHORD_NAME_Y}
+              y={headingY}
               text-anchor="middle"
             >
               {chord.name}
@@ -1158,24 +1423,32 @@ $effect(() => {
         {#each chartTies as tie (tie.id)}
           <path class="tie-curve" d={tie.path} />
         {/each}
+        {#each ranges as range (range.members.join("/"))}
+          {@const begin=chartX(range.start)}
+          {@const end=chartX(range.end)}
+          <g data-technique={range.kind} data-members={range.members.join(" ")}>
+            <text class="fingering" x={range.kind==="link"?(begin+end)/2:begin} y={techniqueY} text-anchor="middle">{range.label}</text>
+            {#if range.kind==="link"}
+              <path class="tie-curve" d={`M ${begin} ${techniqueY+4} q ${(end-begin)/2} 7 ${end-begin} 0`}/>
+            {:else if range.kind==="mute"}
+              <path class="tie-curve" d={`M ${begin+12} ${techniqueY-4} H ${end-6} v 5`}/>
+            {:else if range.kind==="internal"}
+              <path class="tie-curve" stroke-dasharray="3 3" d={`M ${begin} ${techniqueY+4} H ${end-6}`}/>
+            {/if}
+          </g>
+        {/each}
         {#each chartTriplets as group (group.x1)}
-          <path class="triplet-bracket" fill="none" d={`M ${group.x1} 110 v -5 H ${group.x2} v 5`} />
-          <text class="triplet-number" x={(group.x1 + group.x2) / 2} y="101" text-anchor="middle">3</text>
+          <path class="triplet-bracket" fill="none" d={`M ${group.x1} ${bracketY+5} v -5 H ${group.x2} v 5`} />
+          <text class="triplet-number" x={(group.x1 + group.x2) / 2} y={bracketY-4} text-anchor="middle">3</text>
         {/each}
 
         {#each chart.events as event (event.id)}
-          <g data-event-id={event.id} data-attack={event.attack}>
-            {#if showFingeringControl && visible.fingering && event.string !== undefined && event.fret !== undefined}
-              <text
-                class="fingering"
-                x={chartX(event.beat)}
-                y={clock ? 132 : 72}
-                text-anchor="middle"
-              >{STRING_LABELS[event.string]}{event.fret}</text>
-              {#if event.finger !== undefined}
-                <text class="fingering" x={chartX(event.beat) + (clock ? 16 : 0)} y={clock ? 132 : 87} text-anchor="middle">
-                  {event.finger === "open" ? "0" : event.finger}
-                </text>
+          {@const p=placements.get(event.id)}
+          <g data-event-id={event.id} data-attack={event.attack} data-beat={event.beat} data-voice={event.voice} data-anchor={chartX(event.beat)} data-step={p?.step}>
+            {#if showChartFingering && p?.position}
+              <text class="fingering" x={chartX(event.beat)} y={positionY-p.positionRow*14} text-anchor="middle">{p.position}</text>
+              {#if p.finger}
+                <text class="fingering" x={chartX(event.beat)} y={positionY+13} text-anchor="middle">{p.finger}</text>
               {/if}
             {/if}
             {@render rhythmEventGlyph(
@@ -1183,17 +1456,17 @@ $effect(() => {
             chartX(event.beat),
             event.beam
               ? chartBeams.find((beam) => beam.id === event.beam)
-              : undefined,
+              : undefined,p,
           )}
           </g>
         {/each}
 
-        {#if visible.counts}
+        {#if showChartCounts}
           {#each chart.counts as token (token.beat)}
             <text
               class="subdivision-label"
               x={chartX(token.beat)}
-              y={clock ? 211 : 222}
+              y={countY}
               text-anchor="middle"
             >
               {token.text}
@@ -1201,10 +1474,10 @@ $effect(() => {
           {/each}
         {/if}
 
-        {#if visible.lyrics}
+        {#if showChartLyrics}
           {#each lyrics as label (label.id)}
             <text class="lyric" x={chartX(label.beat)}
-              y={(clock ? 236 : LYRIC_Y) + label.row * 12} text-anchor="middle">
+              y={lyricY + label.row * 12} text-anchor="middle">
               {label.text}
             </text>
           {/each}
@@ -1214,12 +1487,13 @@ $effect(() => {
         </svg>
       </div>
       {#if clock}
-        <svg class="rv-clef" viewBox={`0 ${chartTop} 64 ${chartHeight}`} width="64" height={renderedHeight} preserveAspectRatio="none" aria-hidden="true">
-        <text class="clef" x="14" y={STAFF_TOP + 30}>𝄞</text>
+        <svg class="rv-clef" viewBox={`0 ${chartTop} 39 ${chartHeight}`} width={39 * chartScale} height={renderedHeight} preserveAspectRatio="xMinYMin meet" aria-hidden="true">
+        <text class="clef" x={clock ? 3 : 14} y={STAFF_TOP + 30}>𝄞</text>
+        {#if staffPitch==="guitar"}<text class="time-signature" x={clock ? 11 : 22} y={STAFF_BOTTOM+25}>8</text>{/if}
 
         <text
           class="time-signature"
-          x="58"
+          x={clock ? 32 : 58}
           y={STAFF_TOP + 7}
           text-anchor="middle"
         >
@@ -1227,7 +1501,7 @@ $effect(() => {
         </text>
         <text
           class="time-signature"
-          x="58"
+          x={clock ? 32 : 58}
           y={STAFF_TOP + 21}
           text-anchor="middle"
         >
@@ -1235,9 +1509,10 @@ $effect(() => {
         </text>
 
         </svg>
+        {#if targets}<span class="staff-cue" bind:this={staffCue} style:left={`${CHART_START_X * chartScale}px`} aria-hidden="true"></span>{/if}
         <div
           class="rv-playhead"
-          style={`left:${CHART_START_X}px;top:${32 * renderedHeight / chartHeight}px;height:${52 * renderedHeight / chartHeight}px`}
+          style={`left:${CHART_START_X * chartScale}px;top:${(STAFF_TOP-chartTop) * chartScale}px;height:${(ink.bottom-STAFF_TOP) * chartScale}px`}
           aria-hidden="true"
         >
           <span class="rv-playhead-head"></span>
@@ -1618,6 +1893,7 @@ $effect(() => {
       <span><b>𝄾</b> eighth rest</span>
       {#if visible.fingering && chart && showFingeringControl}
         <span><b>e0 · B5</b> string and fret</span>
+        {#if chart.events.some(e=>e.chordId)}<span><b>022000</b> low E to high e · dot skips a string</span>{/if}
         {#if chart.events.some(event => event.finger !== undefined)}
           <span><b>0 · 1–4 · T</b> open · left hand · thumb</span>
         {/if}
@@ -1630,7 +1906,9 @@ $effect(() => {
   {#if instrument}
     <div class="rv-instrument">{@render instrument()}</div>
   {/if}
-  {#if compact}
+  {#if stageOnly}
+    <!-- Controls are composed below the shared stage. -->
+  {:else if compact}
     <details class="rv-options">
       <summary>Layers · hidden {activeLayers.filter(layer => !visible[layer.id]).map(layer => layer.id === "strums" ? "picking" : layer.label).join(", ") || "none"}</summary>
       {@render notationControls()}
@@ -1642,6 +1920,8 @@ $effect(() => {
 </section>
 
 <style>
+  .rhythm-notation.stageOnly {border:0;}
+  .staff-cue {position:absolute;top:-5px;margin-left:-5px;width:10px;height:10px;border-radius:var(--radius-full);background:var(--ui-accent);box-shadow:0 0 0 1px var(--bg-canvas);z-index:2;}
   .rhythm-notation {
     display: grid;
     gap: 10px;
@@ -1681,6 +1961,11 @@ $effect(() => {
     stroke: var(--color-primary);
     stroke-width: 3;
     stroke-dasharray: 4 2;
+  }
+
+  .loop-label {
+    fill: var(--color-primary);
+    font: 700 10px var(--font-mono);
   }
 
   .clocked .subdivision-label,

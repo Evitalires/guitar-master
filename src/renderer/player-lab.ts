@@ -1,6 +1,32 @@
 import { type HighwaySong, latestAttack } from "./highway-songs";
 import { type PlaybackClock, wrapBeat } from "./playback-clock";
-import type { RhythmChart, RhythmChartCount } from "./rhythm-chart";
+import {
+  type RhythmChart,
+  type RhythmChartCount,
+  measurePulses,
+} from "./rhythm-chart";
+
+/** A partial triplet is not a valid standalone score. Seeking is unrestricted. */
+export function loopBoundary(song: HighwaySong, q: number) {
+  if (q === song.loopBeats) return true;
+  const notes = song.notes.filter((n) => n.beat === q);
+  if (notes.some((n) => n.duration === 1 / 3)) {
+    const voice = notes.find((n) => n.duration === 1 / 3)?.voice;
+    let preceding = 0;
+    for (const n of song.notes
+      .filter((n) => n.voice === voice && n.beat < q)
+      .reverse()) {
+      if (
+        n.duration !== 1 / 3 ||
+        Math.abs(n.beat + (preceding + 1) / 3 - q) > 1e-7
+      )
+        break;
+      preceding++;
+    }
+    if (preceding % 3 !== 0) return false;
+  }
+  return notes.length > 0 || !!song.rakes?.some((r) => r.beat === q);
+}
 
 /** Only cut at attacks. Rebase the projections together, retaining source IDs
  * and the distance to the next downbeat even in the middle of a bar. */
@@ -9,7 +35,7 @@ export function loopSection(
   a: number,
   b: number,
 ): HighwaySong {
-  const boundary = (q: number) => song.notes.some((note) => note.beat === q);
+  const boundary = (q: number) => loopBoundary(song, q);
   if (!(a < b && boundary(a) && (boundary(b) || b === song.loopBeats))) {
     throw new RangeError("Select increasing attack boundaries");
   }
@@ -17,19 +43,35 @@ export function loopSection(
   const pickup = wrapBeat(song.pickup - a, song.beatsPerBar) || 0;
   const firstBar = (a + pickup - song.pickup) / song.beatsPerBar;
   const loopBeats = b - a;
+  const notes = song.notes.filter((note) => note.beat >= a && note.beat < b);
+  const included = new Set(notes.map((note) => note.id));
   return {
     ...song,
     pickup,
+    firstBar: (song.firstBar ?? 0) + firstBar,
     loopBeats,
     bars: Math.max(0, Math.ceil((loopBeats - pickup) / song.beatsPerBar)),
     chords: song.chords.slice(firstBar),
-    notes: song.notes
-      .filter((note) => note.beat >= a && note.beat < b)
-      .map((note) => ({
-        ...note,
-        beat: note.beat - a,
-        bar: note.bar - firstBar,
+    rakes: song.rakes
+      ?.filter((r) => r.beat >= a && r.beat < b)
+      .map((r) => ({
+        ...r,
+        beat: r.beat - a,
+        duration: Math.min(r.duration, b - r.beat),
       })),
+    rests: song.rests
+      ?.filter((rest) => rest.beat >= a && rest.beat < b)
+      .map((rest) => ({ ...rest, beat: rest.beat - a })),
+    notes: notes.map((note) => ({
+      ...note,
+      // A section starting on a legato arrival has no preceding fret to play.
+      ...(note.gesture?.fromId && !included.has(note.gesture.fromId)
+        ? { gesture: undefined, technique: undefined, clippedArrival: true }
+        : {}),
+      beat: note.beat - a,
+      duration: Math.min(note.duration, b - note.beat),
+      bar: note.bar - firstBar,
+    })),
   };
 }
 
@@ -47,19 +89,7 @@ export function labPulses(
     count: text,
     downbeat: text === "1",
   }));
-  for (let bar = -1; bar < chart.bars; bar++) {
-    for (const offset of chart.mainPulseOffsets) {
-      const beat = chart.pickup + bar * chart.beatsPerBar + offset;
-      if (beat >= 0 && beat < chart.loopBeats) {
-        pulses.push({
-          beat,
-          count: String(1 + (offset * chart.timeSignature[1]) / 4),
-          downbeat: offset === 0,
-        });
-      }
-    }
-  }
-  return pulses;
+  return pulses.concat(measurePulses(chart));
 }
 
 export interface LabMix {
@@ -148,7 +178,14 @@ export function labSnapshot(
 ) {
   const { absoluteBeat, lap, traversal, beat: visibleBeat } = clock.loopAt(now);
   const beat = absoluteBeat < 0 ? absoluteBeat : visibleBeat;
-  const event = beat < 0 ? undefined : latestAttack(song.notes, beat);
+  const note = latestAttack(song.notes, beat);
+  const rake = latestAttack(song.rakes ?? [], beat);
+  const event =
+    beat < 0
+      ? undefined
+      : rake && (!note || note.beat < rake.beat)
+        ? rake
+        : note;
   if (!event) return { beat, lap, traversal, attack: null };
   const target = event.beat + lap * song.loopBeats;
   const silent =
@@ -162,12 +199,15 @@ export function labSnapshot(
     attack: {
       eventId: event.id,
       target,
-      midi: event.midi,
+      midi: "midi" in event ? event.midi : null,
       observed: silent
         ? null
         : {
             absoluteBeat: target + offsetMs / clock.millisecondsPerQuarter(),
-            midi: event.midi + (scenario === "wrong" ? 1 : 0),
+            midi:
+              "midi" in event
+                ? event.midi + (scenario === "wrong" ? 1 : 0)
+                : null,
             offsetMs,
           },
     },

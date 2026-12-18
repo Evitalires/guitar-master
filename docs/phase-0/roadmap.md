@@ -2,6 +2,8 @@
 
 Numeración del nuevo ciclo de consolidación. Conservar el [historial anterior](../archive/progress-history.md). Las salidas son comprobaciones futuras y no declaraciones de funcionalidad existente.
 
+Consultar los [tickets por fase de la evaluación del 16 de diciembre](tickets.md) para ver prioridades propuestas, dependencias, pruebas y descartes. Se mantiene la secuencia y los criterios de salida de esta tabla.
+
 | Fase | Trabajo | Criterio para avanzar |
 | --- | --- | --- |
 | 0 · Consolidación | Visión, aprendizaje, auditoría, contratos propuestos, guía de aprobación y gobernanza | Documentos conectados y verificaciones del proyecto registradas. Sin modificación del runtime |

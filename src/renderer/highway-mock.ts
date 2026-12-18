@@ -14,9 +14,12 @@
  */
 
 import type { DegreeLayer } from "../engine/degrees";
+import type { BarreShape } from "../engine/technique";
+import type { Articulation, FretFinger } from "../engine/types";
 import {
   HIGHWAY_FRET_COUNT,
   HIGHWAY_TRAVEL_SPAN,
+  type songGrid,
   stringDepth,
   wrapTravel,
 } from "./highway-projection";
@@ -32,7 +35,38 @@ export const INTERVALS = [
 ] as const;
 export type NoteInterval = (typeof INTERVALS)[number];
 
+export interface GuitarGesture {
+  articulation: Articulation;
+  /** A second pitch within the same gesture, without a second pick. */
+  targetFret?: number;
+  /** Written destination. The source has its own score ID and duration. */
+  fromId?: string;
+}
+
+export interface StrumShape {
+  kind: "full" | "power" | "dead";
+  frets: readonly (number | null | "x")[];
+  fingers?: readonly (FretFinger | null)[];
+  barre?: BarreShape;
+}
+
+export interface Strum extends StrumShape {
+  direction: "up" | "down";
+  palmMute?: boolean;
+}
+
 export interface MockHighwayNote {
+  /** Only the overlay owns the face of a written technique member. */
+  readonly gestureId?: string;
+  readonly gesture?: GuitarGesture;
+  readonly targetLabel?: string;
+  readonly targetAbove?: string;
+  readonly slabId?: string;
+  readonly targetInterval?: NoteInterval;
+  readonly targetLayer?: DegreeLayer;
+  readonly above?: string;
+  /** Sounding quarter notes, including tied continuations. */
+  readonly duration?: number;
   readonly id: string;
   readonly label: string;
   readonly interval: NoteInterval;
@@ -45,7 +79,29 @@ export interface MockHighwayNote {
   readonly x: number;
 }
 
+export interface TechniquePill {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  duration: number;
+  readonly positions: {
+    id?: string;
+    label: string;
+    above?: string;
+    interval: NoteInterval;
+    layer?: DegreeLayer;
+    duration: number;
+  }[];
+  /** Quarter-note offsets within this capsule, one per authored gesture. */
+  readonly marks: { articulation: Articulation; offset: number }[];
+}
+
 export interface MockHighwayChord {
+  readonly strum?: Strum;
+  readonly beat?: number;
+  readonly duration?: number;
+  readonly members?: readonly string[];
+  readonly diagram?: boolean;
   readonly id: string;
   readonly label: string;
   /** Horizontal travel position of the slab center. */
@@ -57,6 +113,9 @@ export interface MockHighwayChord {
 }
 
 export interface MockHighwayScene {
+  readonly techniques?: readonly TechniquePill[];
+  readonly loopBeats?: number;
+  readonly grid?: ReturnType<typeof songGrid>;
   readonly attacks?: readonly { readonly beat: number; readonly id: string }[];
   readonly notes: readonly MockHighwayNote[];
   readonly chords: readonly MockHighwayChord[];
@@ -170,13 +229,15 @@ export function collectHighwayJumpTargets(
   scene: MockHighwayScene,
 ): MockHighwayJumpTarget[] {
   return [
-    ...scene.notes.map((note) => ({
-      id: note.id,
-      kind: "note" as const,
-      x: note.x,
-      startX: note.x,
-      z: note.z,
-    })),
+    ...scene.notes
+      .filter((note) => !note.slabId)
+      .map((note) => ({
+        id: note.id,
+        kind: "note" as const,
+        x: note.x,
+        startX: note.x,
+        z: note.z,
+      })),
     ...scene.chords.map((chord) => ({
       id: chord.id,
       kind: "chord" as const,

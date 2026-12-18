@@ -3,6 +3,7 @@ import {
   type HighwaySong,
   type HighwaySongNote,
   latestAttack,
+  songAttacks,
 } from "../../renderer/highway-songs";
 import type { PlaybackClock } from "../../renderer/playback-clock";
 import { layerForDegree } from "./degree-colors";
@@ -93,10 +94,11 @@ $effect(() => {
   const root = svgEl;
   const activeSong = song;
   const activeClock = clock;
-  if (!root || activeSong.notes.length === 0) {
+  if (!root) {
     return;
   }
 
+  const timeline = songAttacks(activeSong);
   const cells = neckNotes;
   const labels = labelMode;
   const colors = colorMode;
@@ -113,7 +115,7 @@ $effect(() => {
 
   const apply = (now: number): void => {
     const position = activeClock.loopAt(now);
-    markProjection(root, activeSong.notes, position);
+    markProjection(root, timeline, position);
     const { lap, traversal } = position;
     const beat =
       position.absoluteBeat < 0 ? position.absoluteBeat : position.beat;

@@ -12,15 +12,7 @@ import {
 } from "../../engine/notation";
 import type { RhythmChartEvent } from "../../renderer/rhythm-chart";
 
-/** The barline must clear the ledger and any leading accidental. */
-export function chartBarlineX(
-  x: number,
-  event?: RhythmChartEvent,
-  previousGlyphRight = Number.NEGATIVE_INFINITY,
-) {
-  const preferred = x - (event?.accidental || event?.natural ? 24 : 12);
-  return Math.min(x - 7, Math.max(preferred, previousGlyphRight + 1));
-}
+export { chartBarlineX } from "../../renderer/highway-projection";
 
 /** Secondary beams cover only sixteenths, with a short hook for a singleton. */
 export function secondaryBeams(
@@ -56,6 +48,29 @@ export function lyricRows(
     ends[row] = center + radius;
     return [{ id: event.id, beat: event.beat, text: event.syllable, row }];
   });
+}
+
+export type StaffPitch = "guitar" | "concert";
+
+export function writtenStep(step: number, pitch: StaffPitch) {
+  return step + (pitch === "guitar" ? 7 : 0);
+}
+
+/** SVG ink is fixed by ADR-011. The grid and dot use staff spaces. */
+export function staffMetrics(gap: number) {
+  return {
+    step: gap / 2,
+    rx: 6,
+    ry: 4.5,
+    stemWidth: 2,
+    stemOffset: 5.4,
+    stemLength: Math.max(26, 3.25 * gap),
+    ledgerRadius: 10,
+    accidentalOffset: 14,
+    dotOffset: 10,
+    tieMargin: 7,
+    tieRise: Math.max(5, gap * 0.75),
+  };
 }
 
 /** Vertical distance between two staff lines. */
@@ -151,6 +166,7 @@ export function layoutStaff(
   events: readonly NotationEvent[],
   options: {
     clef?: Clef;
+    staffPitch?: StaffPitch;
     prefer?: AccidentalPreference;
     startX?: number;
     slotWidth?: number;
@@ -196,7 +212,9 @@ export function layoutStaff(
             event.prefer ?? options.prefer ?? "sharp",
           ))
         : undefined;
-    const step = pitch?.step ?? 0;
+    const step = pitch
+      ? writtenStep(pitch.step, options.staffPitch ?? "concert")
+      : 0;
     const alteration = pitch && measureAccidental(alterations, pitch);
     return {
       event,
@@ -229,16 +247,17 @@ export function layoutStaff(
     barlines.push(startX + totalBeats * slotWidth + 6);
   }
 
+  const tabTop = Math.max(TAB_TOP, ...layoutEvents.map((note) => note.y + 10));
   return {
     width: startX + contentWidth + STAFF_END_PADDING,
     height:
       options.showTab === false
         ? STAFF_BOTTOM_Y + 48
-        : TAB_TOP + 5 * TAB_LINE_GAP + 18,
+        : tabTop + 5 * TAB_LINE_GAP + 18,
     lineYs: staffLineYs(),
     tabLineYs: Array.from(
       { length: 6 },
-      (_, index) => TAB_TOP + index * TAB_LINE_GAP,
+      (_, index) => tabTop + index * TAB_LINE_GAP,
     ),
     barlines,
     events: layoutEvents,

@@ -13,7 +13,7 @@ El agente principal aplica .agents/skills/task-router/SKILL.md al iniciar tareas
 
 ## Contexto en docs/
 Desde la raíz, `bun .agents/context.ts adr|lesson|ui|progress [texto]` lista encabezados o recupera secciones. Busca primero símbolos. Lee secciones pertinentes y amplía si hay dependencias o incertidumbre.
-- current.md para continuidad y phase-1.md para avances de Tiempo. decisions.md para decisiones técnicas y de producto antes de cambiar arquitectura, stack o algoritmos. sdd.md para contratos y examples.md para ejemplos.
+- current.md para continuidad y phase-1.md para avances de Tiempo. decisions.md para decisiones técnicas y de producto antes de cambiar arquitectura, stack o algoritmos. sdd.md para contratos y examples.md para ejemplos. harness-roadmap.md para el registro de tareas del harness (recupéralas con bun .agents/context.ts harness H-XXX).
 - Antes de cambiar reproductor o pedagogía consulta phase-0/README.md. Distingue auditoría de propuestas. Antes de implementar fases identifica la salida en phase-0/roadmap.md. Para lecciones usa examples/AUG_MUSIC_THEORY/lecciones/INDEX.md.
 - Reproductor: verifica identidad musical y continuidad temporal entre vistas con Mock Loop (phase-0/player-lab.md). Documenta simulación, medición y aprobación visual pendiente.
 - Conserva ayudas opcionales, práctica sin revisión obligatoria y distinción entre desempeño asistido y recuerdo independiente.

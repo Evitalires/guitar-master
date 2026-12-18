@@ -1,0 +1,418 @@
+/* Evaluation-only styling for the engraving prototype comparison. */
+.eval-page {
+  padding: 10px 16px 16px;
+}
+
+.eval-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.eval-bar strong {
+  color: var(--text-primary);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.eval-error {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-sm);
+  color: var(--color-danger);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+
+.eval-proto {
+  width: 100%;
+}
+
+.eval-sheet {
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 4px;
+}
+
+/* Prototype B: custom Bravura SVG engraver. */
+.b-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.b-staff-line {
+  stroke: var(--text-muted);
+  opacity: 0.5;
+}
+
+.b-barline {
+  stroke: var(--text-primary);
+  opacity: 0.8;
+}
+
+.b-ledger {
+  stroke: var(--text-muted);
+  opacity: 0.75;
+}
+
+.b-stem {
+  stroke: var(--text-primary);
+  stroke-linecap: round;
+}
+
+.b-beam {
+  fill: var(--text-primary);
+}
+
+.b-clef {
+  fill: var(--color-primary);
+}
+
+.b-timesig,
+.b-head,
+.b-dot,
+.b-accidental,
+.b-rest,
+.b-flag,
+.b-chord,
+.b-strum {
+  fill: var(--text-primary);
+}
+
+.b-head-open,
+.b-head-x {
+  fill: var(--text-primary);
+}
+
+.b-ghost-head {
+  fill: var(--bg-canvas);
+  stroke: var(--text-muted);
+  stroke-width: 0.8;
+}
+
+.b-ghost-paren {
+  fill: var(--text-muted);
+  font-family: var(--font-body);
+  font-size: 19px;
+}
+
+.b-tie {
+  stroke: var(--text-primary);
+}
+
+.b-tuplet-number,
+.b-accent,
+.b-tech,
+.b-strum-accent {
+  fill: var(--color-primary);
+}
+
+.b-tuplet-bracket {
+  stroke: var(--color-primary);
+}
+
+.b-accent {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.b-tech {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.b-measure,
+.b-count,
+.b-lyric {
+  fill: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+
+.b-measure {
+  letter-spacing: 0.06em;
+}
+
+.b-chord {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.b-count,
+.b-strum,
+.b-lyric {
+  font-family: var(--font-mono);
+}
+
+.b-strum {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.b-lyric {
+  font-family: var(--font-body);
+  font-size: 10px;
+}
+
+.b-ghost-box {
+  stroke: var(--text-muted);
+}
+
+/* Prototype C: VexFlow reference. */
+.v-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.v-measure,
+.v-count,
+.v-lyric {
+  fill: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+
+.v-measure {
+  letter-spacing: 0.06em;
+}
+
+.v-chord {
+  fill: var(--text-primary);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.v-tech,
+.v-accent {
+  fill: var(--color-primary);
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.v-tech {
+  font-size: 10px;
+}
+
+.v-accent {
+  font-size: 14px;
+}
+
+.v-strum {
+  fill: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.v-lyric {
+  font-family: var(--font-body);
+  font-size: 10px;
+}
+
+.v-ghost {
+  fill: var(--text-muted);
+}
+
+.v-ghost-box {
+  stroke: var(--text-muted);
+}
+
+/* B2: isolated Bravura/SMuFL engraving candidate. */
+.b2-svg {
+  display: block;
+  overflow: visible;
+}
+
+.b2-sheet {
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 4px;
+}
+
+.b2-sheet .b2-svg {
+  width: 100%;
+  height: auto;
+}
+
+.b2-stage {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+
+.b2-viewport {
+  position: relative;
+  height: var(--b2-stage-height, 240px);
+  overflow: hidden;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.b2-stage[data-fits="false"] .b2-viewport {
+  overflow: auto;
+}
+
+.b2-stage .b2-svg {
+  width: auto;
+  max-width: none;
+  height: auto;
+}
+
+.b2-track {
+  width: max-content;
+  will-change: transform;
+}
+
+.b2-playhead {
+  position: absolute;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--color-primary);
+  box-shadow: 0 0 10px var(--color-primary);
+  transform: translateX(-1px);
+  pointer-events: none;
+}
+
+.b2-stage-meta {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.b2-staff-line {
+  stroke: var(--text-muted);
+  opacity: 0.5;
+}
+
+.b2-barline,
+.b2-ledger {
+  stroke: var(--text-primary);
+  opacity: 0.85;
+}
+
+.b2-stem {
+  stroke: var(--text-primary);
+  stroke-linecap: round;
+}
+
+.b2-beam,
+.b2-head,
+.b2-dot,
+.b2-accidental,
+.b2-rest,
+.b2-flag,
+.b2-timesig,
+.b2-chord,
+.b2-strum,
+.b2-measure {
+  fill: var(--text-primary);
+}
+
+.b2-ghost-head {
+  fill: var(--bg-canvas);
+  stroke: var(--text-muted);
+}
+
+.b2-ghost-paren {
+  fill: var(--text-muted);
+}
+
+.b2-clef,
+.b2-tuplet-number,
+.b2-accent,
+.b2-tech,
+.b2-strum-accent {
+  fill: var(--color-primary);
+}
+
+.b2-tie,
+.b2-tuplet-bracket {
+  fill: none;
+  stroke: var(--color-primary);
+}
+
+.b2-technique-link,
+.b2-technique-mute,
+.b2-technique-internal {
+  fill: none;
+  stroke: var(--color-primary);
+}
+
+.b2-tuplet-bracket {
+  stroke-width: 1.1;
+}
+
+.b2-ann,
+.b2-measure,
+.b2-count,
+.b2-lyric {
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+
+.b2-measure {
+  letter-spacing: 0.06em;
+}
+
+.b2-chord {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.b2-strum {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.b2-tech {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.b2-lyric {
+  font-family: var(--font-body);
+  font-size: 10px;
+}
+
+.b2-count,
+.b2-lyric {
+  fill: var(--text-muted);
+}
+
+.b2-hit {
+  fill: transparent;
+  pointer-events: all;
+}
+
+@media (max-width: 700px) {
+  .eval-page {
+    padding: 6px 8px 10px;
+  }
+
+  .eval-bar {
+    font-size: 9px;
+  }
+}

@@ -1,5 +1,11 @@
 # Styleguide y seguimiento anterior al nuevo ciclo
 
+- **2026-12-14 · Cierre de Fase 1 · Tiempo**
+  - Tresillos, ocurrencias por evento, recorrido y vuelta, y desfase calibrado cubiertos mediante TDD con tiempo simulado.
+  - La revisión independiente detectó dos límites de bucle. Las regresiones cubren el retorno con origen fraccionario y una longitud inferior a una negra.
+  - Verificación final con check, 211 pruebas, regresiones de cinco canciones y build.
+  - La siguiente fase es Fundamentos. La medición y aprobación visual de Mock Loop siguen pendientes.
+
 - **2026-12-14 · Fase 1 · Cuenta previa y anacrusa**
   - El reloj expone la posición previa a q = 0 y conserva los límites de beatAt y progressAt.
   - Amazing Grace entra en la cuenta 3. Los tiempos fuertes llegan a 1 y 4 s con tiempo inyectado.

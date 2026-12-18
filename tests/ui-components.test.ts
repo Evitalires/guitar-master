@@ -241,20 +241,21 @@ describe("core UI components", () => {
     expect(styleguide).toContain("Assembled sandbox");
     expect(styleguide).toContain("highwayViewMode");
     expect(styleguide).toContain("standard-fret");
-    expect(styleguide).toContain("TAB + Notes");
+    expect(styleguide).not.toContain("TAB + Notes");
+    expect(styleguide).not.toContain('id: "notes", label: "Notes"');
+    expect(styleguide).toContain("Fret + note above");
+    expect(styleguide).toContain("Fret + note inside");
     expect(styleguide).toContain("Staff + Fret");
     expect(styleguide).toContain("songHighwayScene");
     expect(styleguide).toContain("HIGHWAY_SONGS");
     // The three staff modes share the scrolling rhythm/strum chart.
     expect(styleguide).toContain("songRhythmChart");
     expect(styleguide.match(/chart=\{highwayRhythmChart\}/g)?.length ?? 0).toBe(
-      3,
+      1,
     );
     // One shared clock feeds the staff, the highway and the static neck.
     expect(styleguide).toContain("new PlaybackClock(");
-    expect(
-      styleguide.match(/clock=\{mockClock\}/g)?.length ?? 0,
-    ).toBeGreaterThanOrEqual(4);
+    expect(styleguide.match(/clock=\{mockClock\}/g)?.length ?? 0).toBe(3);
     expect(styleguide).toContain("<SongFretboard");
     expect(styleguide).toContain("Camera Pitch");
     expect(styleguide).toContain("Vanishing Point Y");
@@ -270,6 +271,8 @@ describe("core UI components", () => {
     expect(highway).toContain("HIGHWAY_HIT_LATERAL");
     // A note reaches the hit line exactly on its beat.
     expect(highway).toContain("clock.progressAt(timestamp)");
+    expect(highway).toContain("sceneChordFlow");
+    expect(highway).toContain("chevronPhase");
 
     const neck = await readComponent("SongFretboard.svelte");
     expect(neck).toContain("data-beat");
@@ -719,6 +722,7 @@ describe("core UI components", () => {
     ).text();
 
     expect(styleguide).toContain("Articulation &amp; technique visuals");
+    expect(styleguide).toContain("Technique pill 3D states");
     expect(styleguide).toContain("HighwayTechniqueSpecimen");
     expect(styleguide).toContain("HIGHWAY_TECHNIQUES");
 
@@ -727,17 +731,30 @@ describe("core UI components", () => {
     expect(specimen).toContain("from");
     expect(specimen).toContain("to");
 
-    const transition = await readComponent("HighwayTechniqueTransition.svelte");
+    const sample = await readComponent("HighwayTechniqueTransition.svelte");
+    expect(sample).toContain("<TechniquePill");
+    const transition = await readComponent("TechniquePill.svelte");
     expect(transition).toContain("--highway-note-root-top");
     expect(transition).toContain("--highway-note-third-top");
     expect(transition).toContain("--highway-note-blue-top");
     expect(transition).toContain("--highway-note-fifth-top");
     expect(transition).toContain("--highway-note-seventh-top");
-    expect(transition).toContain("linear-gradient");
+    expect(transition).toContain("--pill-depth");
+    expect(transition).toContain("data-state={state}");
+    expect(transition).not.toContain("linear-gradient");
     expect(transition).toContain("stroke-dasharray");
-    expect(transition).toContain("P.M.");
+    expect(transition).toContain('"palm-mute": "M"');
     expect(transition).toContain("◇");
     expect(transition).not.toContain("--fret-degree");
+    expect(transition).toContain("--pill-height");
+    expect(transition).not.toMatch(/\.live|renderer\/|duration|offset/);
+    expect(transition).not.toContain('class="below"');
+
+    const cues = await readComponent("HighwayCues.svelte");
+    expect(cues).toContain("<TechniquePill");
+    expect(cues).toContain("techniqueFrame");
+    expect(cues).toContain("scale(var(--scale))");
+    expect(cues).not.toMatch(/\.badge|\.symbol|\.pill-face|--live-pill/);
 
     const technique = await readComponent("ArticulationBadge.svelte");
     for (const articulation of ["tap", "harmonic", "palm-mute", "trill"]) {

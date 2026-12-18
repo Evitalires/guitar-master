@@ -1,7 +1,14 @@
 import { quarterPosition } from "../engine/timing";
 import {
+  type HighwaySong,
+  type HighwaySongNote,
+  chordRootPitchClass,
+  songDegree,
+} from "../renderer/highway-songs";
+import {
   type RhythmChart,
   type WrittenEvent,
+  noteSpans,
   projectRhythmEvents,
 } from "../renderer/rhythm-chart";
 
@@ -128,3 +135,58 @@ export const PHRASE = specimen(
     { kind: "rest", id: "quarter", beat: 5, duration: 1 },
   ],
 );
+
+/** Sound one span per attack. songRhythmChart re-splits it at the bar. */
+function timedPhrase(chart: RhythmChart): HighwaySong {
+  const chords = chart.chords.map((c) => c.name);
+  const notes = noteSpans(chart.events).map(
+    ({ id, beat, duration }): HighwaySongNote => {
+      const e = chart.events.find((e) => e.id === id);
+      if (
+        e?.midi === undefined ||
+        e.step === undefined ||
+        !e.spelling ||
+        e.string === undefined ||
+        e.fret === undefined
+      )
+        throw new RangeError(`Missing written position at ${id}`);
+      const bar = Math.floor(beat / chart.beatsPerBar);
+      const chord = chords[bar] ?? "C";
+      const chordRoot = chordRootPitchClass(chord);
+      return {
+        id,
+        beat,
+        duration,
+        bar,
+        chord,
+        chordRoot,
+        midi: e.midi,
+        continuationId: chart.events.find((c) => c.tieFrom === id)?.id,
+        string: e.string,
+        fret: e.fret,
+        finger: e.finger,
+        octave: Math.floor(e.step / 7),
+        noteName: e.spelling,
+        pitchClass: e.midi % 12,
+        ...songDegree(e.midi % 12, chordRoot),
+        syllable: e.syllable ?? "",
+        pick: e.strum === "up" ? "up" : "down",
+      };
+    },
+  );
+  return {
+    id: "writing",
+    title: chart.title,
+    subtitle: "3/4 · Writing study",
+    bpm: chart.bpm,
+    timeSignature: chart.timeSignature,
+    beatsPerBar: chart.beatsPerBar,
+    pickup: chart.pickup,
+    bars: chart.bars,
+    loopBeats: chart.loopBeats,
+    chords,
+    notes,
+    rests: chart.events.filter((e) => e.kind === "rest"),
+  };
+}
+export const WRITING_STUDY = timedPhrase(PHRASE);

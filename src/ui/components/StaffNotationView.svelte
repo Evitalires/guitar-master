@@ -5,12 +5,18 @@ import type {
   NotationEvent,
 } from "../../engine/notation";
 import { guitarString } from "../../engine/technique";
-import { layoutStaff } from "./staff";
+import {
+  STAFF_LINE_GAP,
+  type StaffPitch,
+  layoutStaff,
+  staffMetrics,
+} from "./staff";
 
 interface Props {
   events: readonly NotationEvent[];
   ariaLabel: string;
   clef?: Clef;
+  staffPitch?: StaffPitch;
   showTab?: boolean;
   timeSignature?: string;
   prefer?: AccidentalPreference;
@@ -24,6 +30,7 @@ let {
   events,
   ariaLabel,
   clef = "treble",
+  staffPitch = "concert",
   showTab = false,
   timeSignature = "4/4",
   prefer = "sharp",
@@ -41,12 +48,22 @@ const beatsPerMeasure = $derived(
 const layout = $derived(
   layoutStaff(events, {
     clef,
+    staffPitch,
     prefer,
     rhythmic,
     beatsPerMeasure,
     pickupBeats: pickup,
     showTab,
   }),
+);
+const metrics = staffMetrics(STAFF_LINE_GAP);
+const minY = $derived(
+  Math.min(
+    0,
+    ...layout.events
+      .filter((e) => e.event.kind === "note")
+      .map((e) => e.y - 10),
+  ),
 );
 const tabLines = $derived(showTab ? layout.tabLineYs : []);
 const clefGlyph = $derived(clef === "bass" ? "𝄢" : "𝄞");
@@ -99,9 +116,11 @@ const beamGroups = $derived.by(() => {
         groups.push({
           indexes: run.map((entry) => entry.index),
           x1: first.x + offset,
-          y1: down ? first.y + 25 : first.y - 25,
+          y1: down
+            ? first.y + metrics.stemLength
+            : first.y - metrics.stemLength,
           x2: last.x + offset,
-          y2: down ? last.y + 25 : last.y - 25,
+          y2: down ? last.y + metrics.stemLength : last.y - metrics.stemLength,
           down,
           level: run.some((entry) => entry.value >= 16) ? 2 : 1,
         });
@@ -142,15 +161,17 @@ const beamedIndexes = $derived(
 
 <svg
   class="staff-notation"
-  viewBox={`0 0 ${layout.width} ${layout.height}`}
+  viewBox={`0 ${minY} ${layout.width} ${layout.height-minY}`}
   role="img"
   aria-label={ariaLabel}
 >
+  <desc>{staffPitch==="guitar"?"Guitar notation, sounding one octave lower":"Concert pitch"}</desc>
   {#each layout.lineYs as line (line)}
     <line class="staff-line" x1="8" y1={line} x2={layout.width - 8} y2={line} />
   {/each}
 
   <text class="clef" x="12" y={clef === "bass" ? 44 : 50}>{clefGlyph}</text>
+  {#if staffPitch==="guitar"}<text class="time-signature" x="20" y="65">8</text>{/if}
 
   {#if timeParts.length === 2}
     <text class="time-signature" x="42" y="32">{timeParts[0]}</text>
@@ -190,11 +211,11 @@ const beamedIndexes = $derived(
     {@const { event, x } = entry}
     {#if event.kind === "note"}
       {#each entry.ledgers as ledger (ledger)}
-        <line class="ledger" x1={x - 9} y1={ledger} x2={x + 9} y2={ledger} />
+        <line class="ledger" x1={x - metrics.ledgerRadius} y1={ledger} x2={x + metrics.ledgerRadius} y2={ledger} />
       {/each}
 
       {#if entry.accidental}
-        <text class="accidental" x={x - 12} y={entry.y + 3.5}>
+        <text class="accidental" x={x - metrics.accidentalOffset} y={entry.y + 3.5}>
           {entry.accidental}
         </text>
       {/if}
@@ -216,10 +237,10 @@ const beamedIndexes = $derived(
           x1={down ? x - 5 : x + 5}
           y1={entry.y}
           x2={down ? x - 5 : x + 5}
-          y2={down ? entry.y + 25 : entry.y - 25}
+          y2={down ? entry.y + metrics.stemLength : entry.y - metrics.stemLength}
         />
         {#if event.value >= 8 && !beamedIndexes.has(index)}
-          {@const tipY = down ? entry.y + 25 : entry.y - 25}
+          {@const tipY = down ? entry.y + metrics.stemLength : entry.y - metrics.stemLength}
           {@const dir = down ? 1 : -1}
           <path
             class="flag"
@@ -235,7 +256,7 @@ const beamedIndexes = $derived(
       {/if}
 
       {#if event.dotted}
-        <circle class="dot" cx={x + 9} cy={entry.y - 2} r="1.6" />
+        <circle class="dot" cx={x + metrics.dotOffset} cy={entry.y - (entry.step%2===0?metrics.step:0)} r="1.6" />
       {/if}
 
       {#if showTab && event.string !== undefined && event.fret !== undefined}

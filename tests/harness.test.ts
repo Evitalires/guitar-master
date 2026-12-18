@@ -35,6 +35,9 @@ test("targeted context isolates decisions, lessons and multiline specimen sectio
   expect(technique[0]).toContain("</section>");
   expect(technique[0]).not.toContain('id="sg-rhythm"');
   expect(sections("progress", "").length).toBeGreaterThan(0);
+  expect(sections("harness", "").length).toBeGreaterThanOrEqual(16);
+  expect(sections("harness", "H-001")).toHaveLength(1);
+  expect(sections("harness", "H-001")[0]).toContain("H-001");
 });
 
 function decision(payload: unknown) {

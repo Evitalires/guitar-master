@@ -22,6 +22,7 @@ export type FretLabelMode = "degree" | "name" | "finger";
 const STANDARD_TUNING = [40, 45, 50, 55, 59, 64] as const;
 
 interface Props {
+  compact?: boolean;
   strings: readonly string[];
   ariaLabel: string;
   frets?: number;
@@ -50,6 +51,7 @@ interface Props {
 }
 
 let {
+  compact = false,
   strings,
   ariaLabel,
   frets = 5,
@@ -122,9 +124,9 @@ function pitchClassFor(stringIndex: number, fret: number): number {
 </script>
 
 <svg
-  class="fretboard"
+  class="fretboard" class:compact
   class:hovered
-  viewBox={`0 0 ${geometry.width} ${geometry.height}`}
+  viewBox={compact?"16 19 238 247":`0 0 ${geometry.width} ${geometry.height}`}
   role="img"
   aria-label={ariaLabel}
 >
@@ -227,7 +229,7 @@ function pitchClassFor(stringIndex: number, fret: number): number {
         <text
           class="barre-finger"
           x={barreBox.centerX}
-          y={barreBox.y + barreBox.height / 2 + 3.4}
+          y={barreBox.y + barreBox.height / 2 + (compact?8:3.4)}
           text-anchor="middle">1</text
         >
       {/if}
@@ -253,8 +255,8 @@ function pitchClassFor(stringIndex: number, fret: number): number {
       {#if note.tone === "progression-shared"}
         <circle class="shared-halo" cx={x} cy={y} r="13"></circle>
       {/if}
-      <circle cx={x} cy={y} r="10"></circle>
-      <text x={x} y={y + 3.2} text-anchor="middle">{displayLabel}</text>
+      <circle cx={x} cy={y} r={compact?17:10}></circle>
+      <text x={x} y={y + (compact?8:3.2)} text-anchor="middle">{displayLabel}</text>
     </g>
   {/each}
 
@@ -305,7 +307,7 @@ function pitchClassFor(stringIndex: number, fret: number): number {
     );
   }
 
-  @media (hover: hover) {
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
     .fretboard:hover {
       transform: translateY(-4px);
       filter: drop-shadow(
@@ -519,6 +521,12 @@ function pitchClassFor(stringIndex: number, fret: number): number {
     --note-tone: var(--fret-tracked);
   }
 
+  .compact .string-name {display:none;}
+  .compact .marker,.compact .note text,.compact .barre-finger {font-size:26px;}
+  .compact .barre rect {stroke-width:8;fill:var(--color-primary);}
+  .compact .barre-finger {fill:var(--bg-canvas);}
+  .compact .string-line,.compact .fret-line {stroke-width:2;}
+  .compact.fretboard:hover {transform:none;}
   .barre rect {
     fill: color-mix(in srgb, var(--color-primary) 26%, transparent);
     stroke: var(--color-primary);

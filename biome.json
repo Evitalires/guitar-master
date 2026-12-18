@@ -15,7 +15,15 @@
     "indentWidth": 2
   },
   "files": {
-    "ignore": ["dist", "node_modules", ".svelte-kit", "docs/examples"]
+    "ignore": [
+      "dist",
+      "node_modules",
+      ".svelte-kit",
+      "docs/examples",
+      "docs/engraving-evidence",
+      "tests/visual/engraving-assets",
+      "src/engraving/bravura"
+    ]
   },
   "overrides": [
     {

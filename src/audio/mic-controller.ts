@@ -1,26 +1,16 @@
-import type { PitchReading } from "../engine/types";
-import type {
-  DspAnalysisMessage,
-  DspWorkerInMessage,
-} from "../workers/dsp.worker";
+import type { DspAnalysisMessage } from "../workers/capture";
+import type { DspWorkerInMessage } from "../workers/dsp.worker";
 import workletUrl from "./mic-worklet.ts?worker&url";
 import { createAudioRingBuffer } from "./ring-buffer";
 
-export interface MicAnalysisSnapshot {
-  readonly rms: number;
-  readonly clarity: number;
-  readonly pitchClass: number | null;
-  readonly cents: number | null;
-  readonly frequency: number | null;
-  readonly chroma: readonly number[] | null;
-  readonly timestamp: number;
-}
-
+export type MicAnalysisSnapshot = DspAnalysisMessage & {
+  attackSample: number;
+  deliveredMs: number;
+};
 export interface MicSignalSnapshot {
   readonly level: number;
   readonly pitchClarity: number | null;
 }
-
 export interface MicControllerCallbacks {
   onStatus: (
     status: "calibrating" | "listening" | "off" | "error",
@@ -32,184 +22,181 @@ export interface MicControllerCallbacks {
 }
 
 export class MicController {
-  private ctx: AudioContext | null = null;
-  private stream: MediaStream | null = null;
-  private sourceNode: MediaStreamAudioSourceNode | null = null;
-  private workletNode: AudioWorkletNode | null = null;
-  private worker: Worker | null = null;
-  private threshold = 0.015;
-  private calibrating = false;
-  private calibrationMaxRms = 0;
-  private calibrationTimer: ReturnType<typeof setTimeout> | null = null;
-  private lastSignalUpdateMs = Number.NEGATIVE_INFINITY;
+  private stream?: MediaStream;
+  private source?: MediaStreamAudioSourceNode;
+  private worklet?: AudioWorkletNode;
+  private worker?: Worker;
   private active = false;
+  private generation = 0;
+  private polyphonic = false;
+  private threshold: number | null = null;
+  private watchdog?: ReturnType<typeof setTimeout>;
 
-  isActive(): boolean {
+  isActive() {
     return this.active;
   }
-
-  getThreshold(): number {
+  getThreshold() {
     return this.threshold;
   }
+  recordingInput() {
+    return this.threshold === null ? undefined : this.stream;
+  }
 
-  setPolyphonic(polyphonic: boolean): void {
-    if (!this.worker) return;
-    const msg: DspWorkerInMessage = { type: "set-mode", polyphonic };
-    this.worker.postMessage(msg);
+  setPolyphonic(polyphonic: boolean) {
+    this.polyphonic = polyphonic;
+    this.worker?.postMessage({
+      type: "set-mode",
+      polyphonic,
+    } satisfies DspWorkerInMessage);
   }
 
   async start(
-    audioContext: AudioContext,
+    ctx: AudioContext,
     polyphonic: boolean,
     callbacks: MicControllerCallbacks,
   ): Promise<boolean> {
-    if (this.active) return true;
-
+    if (this.active) return false;
+    this.active = true;
+    this.polyphonic = polyphonic;
+    const generation = ++this.generation;
+    const current = () => generation === this.generation;
+    const fail = () => {
+      if (!current()) return;
+      this.stop();
+      callbacks.onStatus(
+        "error",
+        "Input unavailable. Retry or keep practising by tapping.",
+      );
+    };
+    callbacks.onStatus("calibrating", "Waiting for microphone access…");
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: false,
           noiseSuppression: false,
           autoGainControl: false,
         },
       });
+      if (!current()) {
+        for (const track of stream.getTracks()) track.stop();
+        return false;
+      }
+      this.stream = stream;
+      const track = stream.getAudioTracks()[0];
+      if (!track || track.readyState === "ended")
+        throw new Error("No live input");
+      track.onended = track.onmute = fail;
+      await ctx.resume();
+      if (!current()) return false;
+      await ctx.audioWorklet.addModule(workletUrl);
+      if (!current()) return false;
 
-      this.ctx = audioContext;
-      await this.ctx.resume();
-      await this.ctx.audioWorklet.addModule(workletUrl);
-
-      this.sourceNode = this.ctx.createMediaStreamSource(this.stream);
-      this.workletNode = new AudioWorkletNode(this.ctx, "guitar-mic-processor");
-      this.sourceNode.connect(this.workletNode);
-
-      const useSab =
-        typeof SharedArrayBuffer !== "undefined" &&
-        Boolean(globalThis.crossOriginIsolated);
-      const sab = useSab ? createAudioRingBuffer(16384) : null;
-
-      this.worker = new Worker(
+      const source = ctx.createMediaStreamSource(stream);
+      this.source = source;
+      const worklet = new AudioWorkletNode(ctx, "guitar-mic-processor", {
+        numberOfOutputs: 0,
+      });
+      this.worklet = worklet;
+      const worker = new Worker(
         new URL("../workers/dsp.worker.ts", import.meta.url),
         { type: "module" },
       );
-
-      const initWorker: DspWorkerInMessage = {
+      this.worker = worker;
+      worker.onerror = worker.onmessageerror = worklet.onprocessorerror = fail;
+      const sab =
+        typeof SharedArrayBuffer !== "undefined" &&
+        globalThis.crossOriginIsolated
+          ? createAudioRingBuffer(16384)
+          : null;
+      worker.postMessage({
         type: "init",
-        sampleRate: this.ctx.sampleRate,
+        sampleRate: ctx.sampleRate,
         sab,
-        polyphonic,
-      };
-      this.worker.postMessage(initWorker);
-
-      if (sab) {
-        this.workletNode.port.postMessage({ type: "init", sab });
-      } else {
-        this.workletNode.port.onmessage = (
-          ev: MessageEvent<{ type: string; samples?: Float32Array }>,
-        ) => {
-          if (ev.data.type === "samples" && ev.data.samples && this.worker) {
-            const msg: DspWorkerInMessage = {
-              type: "samples",
-              samples: ev.data.samples,
-            };
-            this.worker.postMessage(msg, [ev.data.samples.buffer]);
-          }
+        polyphonic: this.polyphonic,
+      } satisfies DspWorkerInMessage);
+      if (sab) worklet.port.postMessage({ type: "init", sab });
+      else
+        worklet.port.onmessage = ({
+          data,
+        }: MessageEvent<Extract<DspWorkerInMessage, { type: "samples" }>>) => {
+          if (current() && data.type === "samples")
+            worker.postMessage(data, [data.samples.buffer]);
         };
-      }
-
-      this.calibrating = true;
-      this.calibrationMaxRms = 0;
-      this.lastSignalUpdateMs = Number.NEGATIVE_INFINITY;
-      this.active = true;
-      callbacks.onStatus(
-        "calibrating",
-        "Calibrating: stay quiet for 2 seconds...",
-      );
-
-      this.worker.onmessage = (event: MessageEvent<DspAnalysisMessage>) => {
-        const data = event.data;
-        if (data.timestamp - this.lastSignalUpdateMs >= 50) {
-          callbacks.onSignal({
-            level: Math.min(10, Math.max(0, Math.round(data.rms * 250))),
-            pitchClarity:
-              data.reading === null
-                ? null
-                : Math.min(10, Math.max(0, Math.round(data.clarity * 10))),
-          });
-          this.lastSignalUpdateMs = data.timestamp;
-        }
-        if (this.calibrating) {
-          this.calibrationMaxRms = Math.max(this.calibrationMaxRms, data.rms);
-          return;
-        }
-        if (data.rms < this.threshold) {
-          return;
-        }
-        const reading: PitchReading | null = data.reading;
-        callbacks.onAnalysis({
-          rms: data.rms,
-          clarity: data.clarity,
-          pitchClass: reading ? reading.pitchClass : null,
-          cents: reading ? reading.cents : null,
-          frequency: data.frequency,
-          chroma: data.chroma,
-          timestamp: data.timestamp,
-        });
-      };
-
-      this.calibrationTimer = setTimeout(() => {
-        this.calibrating = false;
-        this.threshold = Math.max(0.012, this.calibrationMaxRms * 2.5);
-        callbacks.onCalibrated(this.threshold);
+      const calibrating = () =>
         callbacks.onStatus(
-          "listening",
-          "Listening. Play what reaches the green line.",
+          "calibrating",
+          "Stay quiet for 2 seconds to measure room noise.",
         );
-      }, 2000);
-
+      calibrating();
+      let lastMeter = Number.NEGATIVE_INFINITY;
+      const monitor = () => {
+        clearTimeout(this.watchdog);
+        this.watchdog = setTimeout(fail, 4000);
+      };
+      monitor();
+      worker.onmessage = ({ data }: MessageEvent<DspAnalysisMessage>) => {
+        if (!current()) return;
+        const deliveredMs = ctx.currentTime * 1000;
+        if (deliveredMs - lastMeter >= 100) {
+          monitor();
+          lastMeter = deliveredMs;
+          callbacks.onSignal({
+            level: Math.min(10, Math.round(data.rms * 250)),
+            pitchClarity: data.reading
+              ? Math.min(10, Math.round(data.clarity * 10))
+              : null,
+          });
+        }
+        if (data.threshold !== this.threshold) {
+          this.threshold = data.threshold;
+          if (data.threshold === null) calibrating();
+          else {
+            callbacks.onCalibrated(data.threshold);
+            callbacks.onStatus(
+              "listening",
+              "Input ready. Check timing calibration in Settings.",
+            );
+          }
+        }
+        if (
+          data.attackSample !== null &&
+          this.threshold !== null &&
+          data.rms >= this.threshold
+        )
+          callbacks.onAnalysis({
+            ...data,
+            attackSample: data.attackSample,
+            deliveredMs,
+          });
+      };
+      source.connect(worklet);
       return true;
     } catch {
-      this.stop(callbacks);
-      callbacks.onStatus(
-        "error",
-        "Microphone unavailable here. You can still tap notes and chords to score them.",
-      );
+      fail();
       return false;
     }
   }
 
-  stop(callbacks?: Pick<MicControllerCallbacks, "onStatus">): void {
-    if (this.calibrationTimer !== null) {
-      clearTimeout(this.calibrationTimer);
-      this.calibrationTimer = null;
-    }
-    this.calibrating = false;
+  stop(callbacks?: Pick<MicControllerCallbacks, "onStatus">) {
+    this.generation++;
     this.active = false;
-
-    if (this.workletNode) {
-      this.workletNode.port.postMessage({ type: "stop" });
-      this.workletNode.disconnect();
-      this.workletNode = null;
+    this.threshold = null;
+    clearTimeout(this.watchdog);
+    this.worker?.terminate();
+    this.worker = undefined;
+    if (this.worklet) {
+      this.worklet.port.postMessage({ type: "stop" });
+      this.worklet.port.close();
+      this.worklet.disconnect();
+      this.worklet = undefined;
     }
-    if (this.sourceNode) {
-      this.sourceNode.disconnect();
-      this.sourceNode = null;
+    this.source?.disconnect();
+    this.source = undefined;
+    for (const track of this.stream?.getTracks() ?? []) {
+      track.onended = track.onmute = null;
+      track.stop();
     }
-    if (this.stream) {
-      for (const track of this.stream.getTracks()) {
-        track.stop();
-      }
-      this.stream = null;
-    }
-    if (this.worker) {
-      const stopMsg: DspWorkerInMessage = { type: "stop" };
-      this.worker.postMessage(stopMsg);
-      this.worker.terminate();
-      this.worker = null;
-    }
-
-    callbacks?.onStatus(
-      "off",
-      "Microphone off. Tap a note or chord to score it.",
-    );
+    this.stream = undefined;
+    callbacks?.onStatus("off", "Microphone off. Tap notes to practise.");
   }
 }

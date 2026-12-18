@@ -18,6 +18,7 @@ export interface BarreShape {
 }
 
 export const STANDARD_TUNING = [40, 45, 50, 55, 59, 64] as const;
+export const GESTURE_MIDPOINT = 0.5;
 export const STRING_LABELS = ["E", "A", "D", "G", "B", "e"] as const;
 export type LeftFinger = FretFinger | "open" | "T";
 

@@ -1,5 +1,12 @@
+import { degreeForPitchClass } from "../engine/degrees";
 import type { BarreShape } from "../engine/technique";
 import type { Articulation } from "../engine/types";
+import type { StrumShape } from "../renderer/highway-mock";
+import {
+  HIGHWAY_OPEN_MIDI,
+  STUDY_SHAPES,
+  chordRootPitchClass,
+} from "../renderer/highway-songs";
 import type { MetricTone } from "./components/metric-bar";
 import type {
   CurriculumActionIcon,
@@ -245,6 +252,41 @@ export const CHORD_SAMPLES: readonly FretboardSample[] = [
   },
 ];
 
+/** Section 05 and the travelling cards share the authored voicing. */
+export function shapeDiagram(label: string, shape: StrumShape) {
+  const root = chordRootPitchClass(label);
+  const notes: FretNote[] = [];
+  const markers: StringMarker[] = shape.frets.map((fret, string) => {
+    if (fret === null || fret === "x") return "muted";
+    if (!fret) return "open";
+    const degree = degreeForPitchClass(
+      (HIGHWAY_OPEN_MIDI[string] ?? 0) + fret,
+      root,
+    );
+    const tone =
+      (
+        [
+          "degree-1",
+          "degree-2",
+          "degree-3",
+          "degree-4",
+          "degree-5",
+          "degree-6",
+          "degree-7",
+        ] as const
+      )[Number(degree.replace(/^b/, "")) - 1] ?? "neutral";
+    notes.push({
+      string,
+      fret,
+      label: degree,
+      tone,
+      finger: shape.fingers?.[string] ?? undefined,
+    });
+    return "none";
+  });
+  return { notes, markers, barre: shape.barre };
+}
+
 /** Movable F barre shape used by the finger-number and barre previews. */
 export const F_BARRE_SAMPLE: FretboardSample = {
   id: "f-barre",
@@ -252,16 +294,7 @@ export const F_BARRE_SAMPLE: FretboardSample = {
   formula: "1 · 3 · 5",
   badgeLabel: "Barre",
   badgeTone: "primary",
-  notes: [
-    { string: 0, fret: 1, label: "1", tone: "degree-1", finger: 1 },
-    { string: 1, fret: 3, label: "5", tone: "degree-5", finger: 3 },
-    { string: 2, fret: 3, label: "1", tone: "degree-1", finger: 3 },
-    { string: 3, fret: 2, label: "3", tone: "degree-3", finger: 2 },
-    { string: 4, fret: 1, label: "1", tone: "degree-1", finger: 1 },
-    { string: 5, fret: 1, label: "1", tone: "degree-1", finger: 1 },
-  ],
-  markers: ["none", "none", "none", "none", "none", "none"],
-  barre: { fret: 1, from: 0, to: 5 },
+  ...shapeDiagram("F", STUDY_SHAPES.F),
 };
 
 /** Open C shape with fingers 1-3, for the finger-number toggle. */
@@ -271,12 +304,7 @@ export const C_FINGER_SAMPLE: FretboardSample = {
   formula: "1 · 3 · 5",
   badgeLabel: "Open",
   badgeTone: "neutral",
-  notes: [
-    { string: 1, fret: 3, label: "1", tone: "degree-1", finger: 3 },
-    { string: 2, fret: 2, label: "3", tone: "degree-3", finger: 2 },
-    { string: 4, fret: 1, label: "1", tone: "degree-1", finger: 1 },
-  ],
-  markers: ["muted", "none", "none", "open", "none", "open"],
+  ...shapeDiagram("C", STUDY_SHAPES.C),
 };
 
 export const SCALE_SAMPLES: readonly FretboardSample[] = [
@@ -771,13 +799,12 @@ export interface HighwayTechnique {
   /** Note the articulation starts on. */
   from: TechniqueNote;
   /** Note the articulation resolves to. */
-  to: TechniqueNote;
+  to?: TechniqueNote;
 }
 
 /**
  * Articulation specimens rendered inside the 3D highway primitives section.
- * Each pair follows standard tablature: one dual-tone fret pill with the
- * connector and mark centered over the seam (slur, slash, arrow, wave, …).
+ * Show a second fret only when the gesture has a destination.
  */
 export const HIGHWAY_TECHNIQUES: readonly HighwayTechnique[] = [
   {
@@ -808,7 +835,6 @@ export const HIGHWAY_TECHNIQUES: readonly HighwayTechnique[] = [
     articulation: "vibrato",
     description: "Rock the fretting hand to oscillate pitch and add sustain.",
     from: { label: "7", tone: "green" },
-    to: { label: "5", tone: "amber" },
   },
   {
     articulation: "tap",
@@ -819,14 +845,12 @@ export const HIGHWAY_TECHNIQUES: readonly HighwayTechnique[] = [
   {
     articulation: "harmonic",
     description: "Touch a string node lightly for a bell-like harmonic.",
-    from: { label: "7", tone: "green" },
-    to: { label: "12", tone: "teal" },
+    from: { label: "12", tone: "teal" },
   },
   {
     articulation: "palm-mute",
     description: "Rest the picking hand at the bridge for a tight chug.",
     from: { label: "5", tone: "slate" },
-    to: { label: "7", tone: "slate" },
   },
   {
     articulation: "trill",
