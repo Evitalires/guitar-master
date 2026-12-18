@@ -6,6 +6,12 @@ Historial completo de fases y sesiones anteriores movido desde [docs/progress.md
 
 ## Sesión anterior
 
+- **2026-12-14 · Fase 5 · Transiciones**
+  - Las etiquetas y ayudas cambian durante la reproducción. Los cambios de composición esperan al compás o retorno como aproximación a los límites de frase.
+  - Edge comprobó la continuidad de evento, recorrido y vuelta, la pausa y el movimiento reducido. El intervalo mediano de 17,24 ms superó el presupuesto de 16,67 ms. [Evidencia](../phase-5.md).
+  - La revisión corrigió los saltos al cambiar velocidad, las etiquetas bloqueadas por una cámara pendiente y los cortes prematuros cerca del retorno. Verificación global con 249 pruebas y build.
+  - Pendientes la aprobación visual, la evaluación acústica y la medición física de rendimiento.
+
 - **2026-12-14 · Fase 4 · Player Lab**
   - Guía con cuenta previa, clic, batería sintética, huecos, bucles A/B y respuestas simuladas. El transporte comparte evento, recorrido y vuelta entre pentagrama, TAB y mástil.
   - Tiempo inyectado para 406 selecciones A/B y 120 ataques. [Mediciones y guion manual](../phase-4.md).

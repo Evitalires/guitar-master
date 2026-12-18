@@ -249,7 +249,7 @@ No se encontraron impedimentos dentro del alcance aprobado. El adaptador conserv
 ## H-014 · Mejoras de verificación y estado
 
 - **Objetivo:** mantener puertas deterministas, huellas y recibos reutilizables sin duplicar responsabilidades.
-- **Estado:** En progreso.
+- **Estado:** Completado.
 - **Riesgo:** Medio.
 - **Dependencias:** Ninguna.
 - **Archivos:** `.agents/verify.ts`, `.agents/state.ts`, `.agents/doctor.ts`, `tests/harness.test.ts`.
@@ -257,10 +257,10 @@ No se encontraron impedimentos dentro del alcance aprobado. El adaptador conserv
 - **Aceptación:** pruebas de huella, recibo, cambio de estado y fallo de enlace.
 - **Revisión:** Estándar.
 - **Verificación:** `bun test tests/harness.test.ts`, `bun run harness:doctor`.
-- **Evidencia:** harness:preflight reutiliza validateState y detecta el exceso de P03 antes del cierre. Faltan comprobaciones de cierre P01 y P05.
+- **Evidencia:** Revisión estándar del 18-12-2026. [Cierre](model-routing.md#contexto-y-verificación) con controles sintéticos P01, P03 y P05. En repositorios temporales se verificaron huellas, caducidad, enlaces, cambios de estado y fuentes, fallo de comandos, cobertura de build y reutilización sin duplicar comandos. El incidente requiere declaración explícita.
 - **Plan:** Dividir · P0 · M · AL + AM.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** Validar cierre y recibos para evitar fallos tardíos.
+- **Próximo paso:** Ninguno en H-014. La ejecución real del hook Stop por anfitrión corresponde a H-013.
 
 ## H-015 · Cobertura de regresión
 
@@ -273,7 +273,7 @@ No se encontraron impedimentos dentro del alcance aprobado. El adaptador conserv
 - **Aceptación:** cada cambio del harness tiene prueba de comportamiento y borde.
 - **Revisión:** Estándar.
 - **Verificación:** `bun test tests/harness.test.ts tests/task-router.test.ts`.
-- **Evidencia:** H-014 cubre 0/1/5/6 fechas, 1400/1401 caracteres, enlace roto y CLI sin recibo. H-012 cubre deriva de comandos, matcher y ejecución aislada.
+- **Evidencia:** H-014 cubre 0/1/5/6 fechas, 1400/1401 caracteres, enlace roto, cierre, lección condicional, huella y recibos en Git temporal. H-012 cubre deriva de comandos, matcher y ejecución aislada. Pasaron 31 pruebas de harness y router con 246 aserciones.
 - **Plan:** Retener · P0 · M · AL.
 - **Dependencias propuestas:** Base H-001, transversal desde la primera entrega.
 - **Bloqueos:** Ninguno.

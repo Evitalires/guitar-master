@@ -23,3 +23,12 @@ If the same error fails twice across targeted fixes:
 
 ## 3. Bounded `docs/progress.md` Updates
 - Keep new entries in `docs/progress.md` to **3-5 concise bullets** (changed modules, exact verified command counts, pending visual approval or blockers). Keep the latest entry first. Update docs/current.md only for state changes. Search lessons by tag or symbol. Keep stable IDs and the three-point format.
+
+For the latest dated entry use 3–5 indented bullets (`  - `) with these fields, once each. Use ` | ` to combine fields. Record observed targeted counts before the fresh gate. For a diagnosed incident cite its three-point lesson ID (multiple IDs separated by commas). Declare `ninguno` only when no incident needs a lesson. Unknown signals require review. Run `bun run harness:preflight` to check without writing a receipt.
+
+```md
+  - Cambios · <modules and changes>
+  - Verificación · <Bun command> — <N> pruebas, <N> aserciones
+  - Visual · <approval status or no aplica and any blockers>
+  - Incidente · <L-NNN or ninguno>
+```

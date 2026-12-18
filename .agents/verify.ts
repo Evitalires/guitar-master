@@ -51,6 +51,7 @@ export function reusable(
       receipt.hash === hash &&
       receipt.check === true &&
       receipt.tests === true &&
+      typeof receipt.build === "boolean" &&
       (!build || receipt.build === true) &&
       Number.isSafeInteger(receipt.time) &&
       now >= receipt.time &&
@@ -61,14 +62,26 @@ export function reusable(
   }
 }
 
+function invalidateOnFailure<T>(root: string, inspect: () => T) {
+  try {
+    return inspect();
+  } catch (error) {
+    const path = join(root, ".verification.local");
+    if (existsSync(path)) writeFileSync(path, "");
+    throw error;
+  }
+}
+
 export function verify(
   root: string,
   build: boolean,
   mode: "fresh" | "stop" | "confirm" = "fresh",
 ) {
   const path = join(root, ".verification.local");
-  validateState(root);
-  const hash = fingerprint(root);
+  const { state, hash } = invalidateOnFailure(root, () => ({
+    state: validateState(root),
+    hash: fingerprint(root),
+  }));
   if (
     mode !== "fresh" &&
     existsSync(path) &&
@@ -111,8 +124,7 @@ export function verify(
     summaryBytes += Buffer.byteLength(`${compact}\n`);
     if (mode !== "stop") console.log(compact);
   }
-  validateState(root);
-  if (hash !== fingerprint(root))
+  if (state !== validateState(root) || hash !== fingerprint(root))
     throw new Error("Workspace changed during verification. Run again.");
   writeFileSync(
     path,
@@ -146,7 +158,10 @@ export function verifyStop(root: string) {
     "\0",
   );
   const plan = stopPlan(changes);
-  if (plan === "state") return validateState(root);
+  if (plan === "state") {
+    invalidateOnFailure(root, () => validateState(root));
+    return;
+  }
   verify(root, plan === "build", "stop");
 }
 

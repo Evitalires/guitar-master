@@ -13,6 +13,11 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 - **Regla preventiva:** Regla concreta o check automático para que no vuelva a ocurrir.
 ```
 
+### [2026-12-18] L-045 [harness] Recibo anterior tras un fallo inicial
+- **Síntoma:** Una comprobación fallida por un enlace roto al inicio podía dejar disponible el recibo de una ejecución anterior.
+- **Causa raíz:** La invalidación ocurría después de validar el estado y calcular la huella.
+- **Regla preventiva:** Invalidar el recibo si falla la inspección inicial y probar que ni un fallo ni un cambio de estado durante los comandos deja un éxito reutilizable.
+
 ### [2026-12-18] L-044 [harness] Resultados de intentos con varias peticiones
 - **Síntoma:** Una petición sin veredicto volvía desconocido el recuento de fallos aunque otra del mismo intento registrara el fallo.
 - **Causa raíz:** Se comprobaba la ausencia de resultados por fila antes de agrupar las peticiones por intento.

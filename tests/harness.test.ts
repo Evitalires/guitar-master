@@ -15,7 +15,7 @@ import { contextPage, sections } from "../.agents/context";
 import { validateHooks } from "../.agents/doctor";
 import { validateState } from "../.agents/state";
 import { decode, report } from "../.agents/telemetry";
-import { reusable } from "../.agents/verify";
+import { fingerprint, reusable, verify, verifyStop } from "../.agents/verify";
 
 function withFixture(run: (root: string) => void) {
   const root = mkdtempSync(join(tmpdir(), "Guitar Master "));
@@ -27,11 +27,18 @@ function withFixture(run: (root: string) => void) {
   }
 }
 
+const validClosure = `- **2026-12-18 · Session**
+  - Cambios · Fixture
+  - Verificación · bun test — 1 prueba
+  - Visual · no aplica
+  - Incidente · ninguno
+`;
+
 test("documentation preflight checks both budgets and broken links without a receipt", () => {
   withFixture((root) => {
     const current = join(root, "docs/current.md");
     const progress = join(root, "docs/progress.md");
-    const entry = "- **2026-12-18 · Session**\n";
+    const entry = validClosure;
     writeFileSync(current, "a".repeat(1400));
     for (const count of [1, 5]) {
       writeFileSync(progress, entry.repeat(count));
@@ -124,6 +131,9 @@ test("stop only reuses fresh successful verification of identical inputs", () =>
   expect(reusable(receipt, "a", false, 300100)).toBe(false);
   expect(reusable(receipt, "a", false, 99)).toBe(false);
   expect(reusable("{", "a", false, 101)).toBe(false);
+  expect(reusable(receipt.replace("false", "null"), "a", false, 101)).toBe(
+    false,
+  );
   expect(
     reusable(
       JSON.stringify({ hash: "a", check: true, tests: false, time: 100 }),
@@ -498,3 +508,144 @@ test("appending a verdict preserves a valid unterminated JSONL record and task i
     expect(readFileSync(path, "utf8")).toBe(before);
   });
 });
+test("P01 requires an exact three-point lesson, missing signals require review and P05 lacks evidence", () => {
+  withFixture((root) => {
+    const path = join(root, "docs/progress.md");
+    const lessons = join(root, "docs/lessons.md");
+    writeFileSync(join(root, "docs/current.md"), "ok");
+    const check = (value: string) => {
+      writeFileSync(path, value);
+      return () => validateState(root);
+    };
+    expect(check(validClosure)).not.toThrow();
+    expect(check(validClosure.replace("  - Incidente · ninguno", ""))).toThrow(
+      "review required",
+    );
+    expect(check(validClosure.replace("ninguno", "pendiente"))).toThrow(
+      "incident review",
+    );
+    expect(
+      check(validClosure.replace("bun test — 1 prueba", "bun test")),
+    ).toThrow("measured counts");
+    expect(check(validClosure.replace("  - Visual · no aplica", ""))).toThrow(
+      "Visual",
+    );
+    expect(
+      check(validClosure.replace("Cambios · Fixture", "Cambios · ")),
+    ).toThrow("Cambios");
+    expect(check(`${validClosure}  - extra\n  - extra\n`)).toThrow("3-5");
+    const incident = validClosure.replace("ninguno", "L-045");
+    expect(check(incident)).toThrow("L-045");
+    const header = "### [2026-12-18] L-045 [test] Example\n";
+    const body =
+      "- **Síntoma:** failed\n- **Causa raíz:** cause\n- **Regla preventiva:** check\n";
+    writeFileSync(lessons, `${header.replace("045", "0450")}${body}`);
+    expect(check(incident)).toThrow("L-045");
+    writeFileSync(lessons, `${header}${body.replace("cause", "")}`);
+    expect(check(incident)).toThrow("L-045");
+    writeFileSync(lessons, `${header}${body}`);
+    expect(check(incident)).not.toThrow();
+    expect(check(incident.replace("L-045", "L-045, L-046"))).toThrow("L-046");
+    expect(
+      check(validClosure.replace("\n  - Incidente", " | Incidente")),
+    ).not.toThrow();
+  });
+});
+
+function runFixtureGate(root: string, ...args: string[]) {
+  const result = spawnSync("bun", [resolve(".agents/verify.ts"), ...args], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  if (result.status !== 0) throw Error(result.stderr);
+  return result.stdout;
+}
+
+function withVerificationProject(run: (root: string) => void) {
+  withFixture((root) => {
+    const git = (...args: string[]) =>
+      expect(spawnSync("git", args, { cwd: root }).status).toBe(0);
+    git("init", "-q");
+    writeFileSync(join(root, ".gitignore"), "*.local\n");
+    writeFileSync(join(root, "docs/current.md"), "ok");
+    writeFileSync(join(root, "docs/progress.md"), validClosure);
+    writeFileSync(
+      join(root, "package.json"),
+      JSON.stringify({
+        scripts: { check: "bun check.ts", build: "bun build-fixture.ts" },
+      }),
+    );
+    writeFileSync(
+      join(root, "check.ts"),
+      `
+   import {appendFileSync,readFileSync,existsSync} from "node:fs";
+   appendFileSync("ran.local","c");
+   if(existsSync("action.local")){
+     const action=readFileSync("action.local","utf8");
+     if(action==="fail")process.exit(1);
+     if(action==="state")appendFileSync("docs/current.md"," changed");
+     if(action==="progress")appendFileSync("docs/progress.md","\\n");
+     if(action==="source")appendFileSync("check.ts","\\n");
+   }`,
+    );
+    writeFileSync(
+      join(root, "build-fixture.ts"),
+      'import {appendFileSync} from "node:fs";appendFileSync("ran.local","b");',
+    );
+    writeFileSync(
+      join(root, "tiny.test.ts"),
+      'import {test} from "bun:test";import {appendFileSync} from "node:fs";test("small",()=>{appendFileSync("ran.local","t")});',
+    );
+    git("add", "--", "check.ts");
+    run(root);
+  });
+}
+test("real receipt reuse rechecks state, build coverage and tracked and untracked inputs", () => {
+  withVerificationProject((root) => {
+    const ran = () => readFileSync(join(root, "ran.local"), "utf8");
+    const hash = fingerprint(root);
+    runFixtureGate(root);
+    verifyStop(root);
+    writeFileSync(join(root, "docs/current.md"), "new valid state");
+    expect(fingerprint(root)).toBe(hash);
+    expect(runFixtureGate(root, "--confirm")).toContain("Receipt matched");
+    expect(ran()).toBe("ct");
+    runFixtureGate(root, "--build", "--confirm");
+    verify(root, false, "stop");
+    expect(ran()).toBe("ctctb");
+    runFixtureGate(root);
+    expect(ran()).toBe("ctctbct");
+    writeFileSync(join(root, "new.ts"), "export {};");
+    expect(fingerprint(root)).not.toBe(hash);
+    verifyStop(root);
+    expect(ran()).toBe("ctctbctct");
+    const before = fingerprint(root);
+    writeFileSync(join(root, "check.ts"), "// edited");
+    expect(fingerprint(root)).not.toBe(before);
+    writeFileSync(join(root, "docs/current.md"), "[missing](gone.md)");
+    expect(() => verify(root, false, "confirm")).toThrow("missing local link");
+    expect(readFileSync(join(root, ".verification.local"), "utf8")).toBe("");
+  });
+}, 15000);
+test("failed runs and source or state mutations cannot publish reusable receipts", () => {
+  withVerificationProject((root) => {
+    const receipt = join(root, ".verification.local");
+    for (const action of ["fail", "source", "state", "progress"]) {
+      writeFileSync(
+        receipt,
+        JSON.stringify({
+          hash: fingerprint(root),
+          time: Date.now(),
+          check: true,
+          tests: true,
+          build: false,
+        }),
+      );
+      writeFileSync(join(root, "action.local"), action);
+      expect(() => runFixtureGate(root)).toThrow(
+        action === "fail" ? "check failed" : "Workspace changed",
+      );
+      expect(readFileSync(receipt, "utf8")).toBe("");
+    }
+  });
+}, 15000);
