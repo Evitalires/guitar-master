@@ -18,7 +18,7 @@ function fixture() {
       type: "session_meta",
       payload: {
         cwd,
-        model,
+        nested: { model: "untrusted" },
         model_provider: "openai",
         cli_version: "0.179.0-alpha.5.1",
       },
@@ -88,4 +88,38 @@ test("GM01 rejects foreign, truncated, reordered and inconsistent rollouts", asy
   await expect(extract(lines, "05", process.cwd())).rejects.toThrow(
     "Unsupported",
   );
+});
+test("GM01 handles reordered keys and ignores misleading nested metadata", async () => {
+  const lines = fixture().map((s) =>
+    s
+      .replace('"effort":"low"', '"other":{"effort":"medium"},"effort":"low"')
+      .replace('"type":"custom_tool_call"', '"id":1, "type":"custom_tool_call"')
+      .replace('"usage":', '"nested":{"usage":{}},"usage":'),
+  );
+  const result = await extract(lines, "01", process.cwd());
+  expect(result.event.calls).toBe(1);
+  expect(result.event.effort).toBe("low");
+  expect(result.event.input).toBe(10);
+});
+test("GM01 rejects malformed completion, ambiguous metadata and noncanonical UTC", async () => {
+  const lines = fixture();
+  for (const bad of [
+    lines.map((s, i) => (i === 7 ? s.slice(0, -2) : s)),
+    lines.map((s) => s.replace("18:55:00.000Z", "18:55:00.000Z (sentinel)")),
+    lines.map((s) =>
+      s.replace(
+        "2026-12-18T18:55:00.000Z",
+        "Dec 18 2026 18:56:27 GMT (sentinel)",
+      ),
+    ),
+    lines.map((s) => s.replace("2026-12-18T18:55", "2027-02-30T18:55")),
+    lines.map((s) => s.replace('"effort":"low"', '"nested":{"effort":"low"}')),
+    lines.map((s) =>
+      s.replace('"effort":"low"', '"effort":"low","effort":"medium"'),
+    ),
+    lines.map((s) => s.replace('"content":"sentinel"', '"content":[1,]')),
+  ])
+    await expect(extract(bad, "01", process.cwd())).rejects.toThrow(
+      "Unsupported",
+    );
 });

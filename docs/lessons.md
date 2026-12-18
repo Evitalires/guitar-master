@@ -13,6 +13,11 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 - **Regla preventiva:** Regla concreta o check automático para que no vuelva a ocurrir.
 ```
 
+### [2026-12-18] L-042 [harness] Procedencia de campos de telemetría
+- **Síntoma:** La lectura estructurada rechazó los cuatro turnos GM01 al exigir model en la raíz del payload de sesión.
+- **Causa raíz:** La búsqueda por nombre había aceptado un campo anidado. Los datos sintéticos suponían un modelo directo de sesión.
+- **Regla preventiva:** Obtener el modelo de turn_context, contrastar cada petición y probar campos anidados engañosos, reordenación y registros incompletos antes de comparar con los datos autorizados.
+
 ### [2026-12-18] L-041 [harness] Comandos de hooks en copias aisladas
 - **Síntoma:** `bun run harness:doctor` se detuvo en doctor.ts:79 con `Pre-hook configuration mismatch` aunque la suite pasó.
 - **Causa raíz:** El diagnóstico espera un comando relativo y hooks.json fija las tres rutas a una máquina y un directorio.

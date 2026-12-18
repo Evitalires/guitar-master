@@ -21,21 +21,114 @@ const starts = new Map([
 function reject(): never {
   throw Error("Unsupported or inconsistent GM01 metadata");
 }
-function field(line: string, name: string): string {
-  // Match unescaped metadata keys only. Never parse message bodies or tool arguments.
-  const match = new RegExp(`(?<!\\\\)"${name}":("(?:[^"\\\\]|\\\\.)*")`).exec(
-    line,
-  );
-  if (!match?.[1]) return reject();
-  return JSON.parse(match[1]);
+// Validate the whole JSON grammar but decode only the selected scalar paths.
+// In particular, never deserialize message content, tool inputs or outputs.
+const metrics = [
+  "input_tokens",
+  "cached_input_tokens",
+  "output_tokens",
+  "reasoning_output_tokens",
+];
+const selected = new Set([
+  "timestamp",
+  "ordinal",
+  "type",
+  ...["type", "cwd", "model", "cli_version", "model_provider", "effort"].map(
+    (k) => `payload/${k}`,
+  ),
+  ...["usage", "turn_token_usage", "info/total_token_usage"].flatMap((group) =>
+    metrics.map((k) => `payload/${group}/${k}`),
+  ),
+]);
+function metadata(line: string) {
+  const fields = new Map<string, unknown>();
+  let pos = 0;
+  const whitespace = /[ \t\r\n]*/y;
+  const scalar =
+    /"(?:[\x20-\x21\x23-\x5b\x5d-\uffff]|\\(?:["\\/bfnrt]|u[\da-fA-F]{4}))*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[Ee][+-]?\d+)?|true|false|null/y;
+  function skip() {
+    whitespace.lastIndex = pos;
+    whitespace.test(line);
+    pos = whitespace.lastIndex;
+  }
+  function token() {
+    scalar.lastIndex = pos;
+    if (!scalar.test(line)) reject();
+    pos = scalar.lastIndex;
+  }
+  function visit(path: string | null, depth: number) {
+    if (depth > 128) reject();
+    skip();
+    const start = pos;
+    const object = line[pos] === "{";
+    if ((path === "" || path === "payload") && !object) reject();
+    if (path && selected.has(path) && (object || line[pos] === "[")) reject();
+    if (!object && line[pos] !== "[") {
+      token();
+      if (path && selected.has(path)) {
+        if (pos - start > 1024) reject();
+        fields.set(path, JSON.parse(line.slice(start, pos)));
+      }
+      return;
+    }
+    pos++;
+    skip();
+    const close = object ? "}" : "]";
+    const keys = new Set<string>();
+    if (line[pos] !== close) {
+      while (true) {
+        let child: string | null = null;
+        if (object) {
+          if (line[pos] !== '"') reject();
+          const from = pos;
+          token();
+          if (path !== null && pos - from <= 128) {
+            const k: string = JSON.parse(line.slice(from, pos));
+            if (keys.has(k)) reject();
+            keys.add(k);
+            if (k && !k.includes("/")) {
+              const next = path ? `${path}/${k}` : k;
+              if (
+                selected.has(next) ||
+                [
+                  "payload",
+                  "payload/usage",
+                  "payload/turn_token_usage",
+                  "payload/info",
+                  "payload/info/total_token_usage",
+                ].includes(next)
+              )
+                child = next;
+            }
+          }
+          skip();
+          if (line[pos++] !== ":") reject();
+        }
+        visit(child, depth + 1);
+        skip();
+        if (line[pos] !== ",") break;
+        pos++;
+        skip();
+      }
+    }
+    if (line[pos++] !== close) reject();
+  }
+  visit("", 0);
+  skip();
+  if (pos !== line.length) reject();
+  return fields;
 }
-function counters(line: string, name: string) {
-  const block = new RegExp(`"${name}":\\{([^{}]*)\\}`).exec(line)?.[1];
-  if (!block) return reject();
+type Fields = ReturnType<typeof metadata>;
+function field(fields: Fields, name: string) {
+  const value = fields.get(`payload/${name}`);
+  return typeof value === "string" && value.length ? value : reject();
+}
+function counters(fields: Fields, name: string) {
   function metric(key: string) {
-    const match = new RegExp(`(?:^|,)"${key}":(\\d+)(?:,|$)`).exec(block ?? "");
-    const n = Number(match?.[1]);
-    return Number.isSafeInteger(n) ? n : reject();
+    const n = fields.get(`payload/${name}/${key}`);
+    return typeof n === "number" && Number.isSafeInteger(n) && n >= 0
+      ? n
+      : reject();
   }
   const result = {
     input: metric("input_tokens"),
@@ -67,22 +160,34 @@ export async function extract(
   let confirmations = 0;
   const sum = { input: 0, cached: 0, output: 0, reasoning: 0 };
   for await (const line of lines) {
-    const header =
-      /^\{"timestamp":"([^"]+)","ordinal":(\d+),"type":"(\w+)","payload":\{(?:"type":"(\w+)")?/.exec(
-        line,
-      );
-    if (!header || Number(header[2]) !== ordinal++ || end) return reject();
-    const [, time, , type, sub] = header;
+    const fields = metadata(line);
+    const time = fields.get("timestamp");
+    const type = fields.get("type");
+    if (
+      typeof time !== "string" ||
+      !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(time) ||
+      !Number.isFinite(Date.parse(time)) ||
+      new Date(time).toISOString() !== time ||
+      fields.get("ordinal") !== ordinal++ ||
+      typeof type !== "string" ||
+      !type ||
+      end
+    )
+      return reject();
+    const sub =
+      type === "response_item" || type === "event_msg"
+        ? field(fields, "type")
+        : null;
     if (ordinal === 1) {
       if (
         type !== "session_meta" ||
         time !== begin ||
-        field(line, "cwd") !== expected ||
-        field(line, "cli_version") !== "0.179.0-alpha.5.1" ||
-        field(line, "model_provider") !== "openai"
+        field(fields, "cwd") !== expected ||
+        field(fields, "cli_version") !== "0.179.0-alpha.5.1" ||
+        field(fields, "model_provider") !== "openai"
       )
         reject();
-      model = field(line, "model");
+      if (fields.has("payload/model")) model = field(fields, "model");
       continue;
     }
     if (type === "event_msg" && sub === "task_started") {
@@ -101,18 +206,19 @@ export async function extract(
     if (type === "turn_context") {
       if (
         effort ||
-        field(line, "cwd") !== expected ||
-        field(line, "model") !== model
+        field(fields, "cwd") !== expected ||
+        (model && field(fields, "model") !== model)
       )
         reject();
-      effort = field(line, "effort");
+      model = field(fields, "model");
+      effort = field(fields, "effort");
     } else if (type === "response_item") {
       if (sub === "function_call" || sub === "custom_tool_call") calls++;
     } else if (type === "token_usage_record") {
-      if (field(line, "model") !== model || requests !== confirmations)
+      if (field(fields, "model") !== model || requests !== confirmations)
         reject();
-      const usage = counters(line, "usage");
-      const turn = counters(line, "turn_token_usage");
+      const usage = counters(fields, "usage");
+      const turn = counters(fields, "turn_token_usage");
       for (const k of Object.keys(sum) as (keyof typeof sum)[]) {
         sum[k] += usage[k];
         if (sum[k] !== turn[k]) reject();
@@ -122,7 +228,7 @@ export async function extract(
       if (
         ++confirmations !== requests ||
         JSON.stringify(sum) !==
-          JSON.stringify(counters(line, "total_token_usage"))
+          JSON.stringify(counters(fields, "info/total_token_usage"))
       )
         reject();
     } else if (type === "event_msg" && sub === "task_complete") {
