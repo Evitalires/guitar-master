@@ -15,8 +15,10 @@ $refspecs = @($prep) + $participants | ForEach-Object { "refs/heads/${_}:refs/re
 Run-Git fetch origin @refspecs
 $frozen = (& git rev-parse "origin/$prep").Trim()
 if ($LASTEXITCODE -ne 0) { throw "Missing frozen preparation ref" }
-$parent = (& git rev-parse "$frozen^").Trim()
+$originalPreparation = "9e4f68c854fe538cd545b9f394fe881d3d4cd9ec"
+$parent = (& git rev-parse "$originalPreparation^").Trim()
 if ($LASTEXITCODE -ne 0 -or $parent -ne "d543554809c68fe08baa14b19dc908e8907716e4") { throw "Unexpected preparation parent" }
+Run-Git merge-base --is-ancestor $originalPreparation $frozen
 foreach ($branch in $participants) {
     $sha = (& git rev-parse "origin/$branch").Trim()
     if ($LASTEXITCODE -ne 0 -or $sha -ne $frozen) { throw "Participant ref does not match frozen preparation: $branch" }

@@ -12,7 +12,7 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 - **2026-12-18 · GM-Bench-01 (solo ramas de benchmark)**
   - Preparación pública aislada, tres defectos reproducidos, evaluador privado fuera de Git; router suspendido y B2 sin integración.
   - Verificación de 24 blobs contra d543554; Node: 26/26 regresiones B2 mediante adaptador, 1/6 casos públicos y 2/8 privados en baseline; referencia descartable 6/6, 8/8 y 26/26.
-  - Bun no disponible; preflight nativo obligatorio antes de participantes. Sin asignación de modelos ni ejecución. Ver `benchmarks/gm01/validation.md`.
+  - Bun no disponible en la preparación; en Windows, 26/26 regresiones B2 (7506 aserciones) pasaron. El preflight se bloqueó por seis entradas fechadas; archivada la más antigua y pendiente repetir el gate nativo. Sin asignación ni ejecución. Ver `benchmarks/gm01/validation.md`.
 
 
 Archivo documental del 14 de diciembre de 2026 · [Conversación de diseño y Fase 0](archive/design-conversation/README.md). Se preservaron 33 mensajes, ocho citas y la imagen de referencia sin cambiar la fase activa.
@@ -52,11 +52,3 @@ El usuario aprobó la enmienda a ADR-012 y autorizó ejecutar los tickets pendie
   - Edge comprobó la continuidad de evento, recorrido y vuelta, la pausa y el movimiento reducido. El intervalo mediano de 17,24 ms superó el presupuesto de 16,67 ms. [Evidencia](phase-5.md).
   - La revisión corrigió los saltos al cambiar velocidad, las etiquetas bloqueadas por una cámara pendiente y los cortes prematuros cerca del retorno. Verificación global con 249 pruebas y build.
   - Pendientes la aprobación visual, la evaluación acústica y la medición física de rendimiento.
-
-- **2026-12-14 · Fase 4 · Player Lab**
-  - Guía con cuenta previa, clic, batería sintética, huecos, bucles A/B y respuestas simuladas. El transporte comparte evento, recorrido y vuelta entre pentagrama, TAB y mástil.
-  - Tiempo inyectado para 406 selecciones A/B y 120 ataques. [Mediciones y guion manual](phase-4.md).
-  - Corregidos el inicio con audio suspendido, la reanudación fuera de fase y la recuperación durante la cuenta previa. Verificación global con `bun run check`, 241 pruebas y `bun run build`.
-  - Pendientes la comprobación acústica, la revisión física, el rendimiento sostenido y la aprobación visual.
-
-

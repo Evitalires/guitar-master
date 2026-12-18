@@ -140,3 +140,10 @@ Historial completo de fases y sesiones anteriores movido desde [docs/progress.md
   - Pendientes la aprobación visual de los glifos, la prueba física en paisaje y la medición sostenida de Mock Loop.
   - El usuario autorizó el avance a Player Lab. Punto de partida en el commit `385680b`.
 
+## Fase 4 — Player Lab
+
+- **2026-12-14 · Fase 4 · Player Lab**
+  - Guía con cuenta previa, clic, batería sintética, huecos, bucles A/B y respuestas simuladas. El transporte comparte evento, recorrido y vuelta entre pentagrama, TAB y mástil.
+  - Tiempo inyectado para 406 selecciones A/B y 120 ataques. [Mediciones y guion manual](../phase-4.md).
+  - Corregidos el inicio con audio suspendido, la reanudación fuera de fase y la recuperación durante la cuenta previa. Verificación global con `bun run check`, 241 pruebas y `bun run build`.
+  - Pendientes la comprobación acústica, la revisión física, el rendimiento sostenido y la aprobación visual.
