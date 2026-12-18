@@ -1,0 +1,6 @@
+participant,model_id,reasoning,provider,harness_version,tool_environment,baseline_sha,submission_sha,attempt,start_utc,end_utc,wall_seconds,input_tokens,cached_input_tokens,output_tokens,reasoning_tokens,tool_calls,compactions,files_read,files_changed,test_runs,quota_5h_before_pct,quota_5h_after_pct,quota_week_before_pct,quota_week_after_pct,quota_reset_during_run,public_pass,hidden_pass,regression_pass,check_pass,quality_score,limitations
+01,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+02,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+03,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+04,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+05,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,

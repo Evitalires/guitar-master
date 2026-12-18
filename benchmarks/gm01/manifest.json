@@ -1,0 +1,17 @@
+{
+  "version": "GM-Bench-01-v1",
+  "technical_baseline": "d543554809c68fe08baa14b19dc908e8907716e4",
+  "preparation_branch": "benchmark/gm01-prep",
+  "participant_branches": [
+    "benchmark/gm01-participant-01",
+    "benchmark/gm01-participant-02",
+    "benchmark/gm01-participant-03",
+    "benchmark/gm01-participant-04",
+    "benchmark/gm01-participant-05"
+  ],
+  "model_assignments": null,
+  "public_test": "tests/benchmark/gm01-public.ts",
+  "public_baseline": "1/6",
+  "native_gate": "required before participant execution",
+  "private_archive_sha256": "06170318a29cfd61266a50e0c7b71dbda84d493ceed8c1729713dc4a6988d9c6"
+}

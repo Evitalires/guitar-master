@@ -9,6 +9,12 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 ## Últimas Sesiones Completadas
 
+- **2026-12-18 · GM-Bench-01 (solo ramas de benchmark)**
+  - Preparación pública aislada, tres defectos reproducidos, evaluador privado fuera de Git; router suspendido y B2 sin integración.
+  - Verificación de 24 blobs contra d543554; Node: 26/26 regresiones B2 mediante adaptador, 1/6 casos públicos y 2/8 privados en baseline; referencia descartable 6/6, 8/8 y 26/26.
+  - Bun no disponible; preflight nativo obligatorio antes de participantes. Sin asignación de modelos ni ejecución. Ver `benchmarks/gm01/validation.md`.
+
+
 Archivo documental del 14 de diciembre de 2026 · [Conversación de diseño y Fase 0](archive/design-conversation/README.md). Se preservaron 33 mensajes, ocho citas y la imagen de referencia sin cambiar la fase activa.
 
 El 16 de diciembre, Astra 6.3 contrastó la evaluación del proyecto con la implementación. El [roadmap](phase-0/roadmap.md) enlaza 15 [tickets por fase](phase-0/tickets.md) con criterios de aceptación y dependencias.
