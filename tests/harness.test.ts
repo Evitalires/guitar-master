@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
@@ -10,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { sections } from "../.agents/context";
+import { validateHooks } from "../.agents/doctor";
 import { validateState } from "../.agents/state";
 import { reusable } from "../.agents/verify";
 
@@ -53,6 +56,57 @@ test("documentation preflight checks both budgets and broken links without a rec
     expect(run().status).toBe(0);
     expect(readdirSync(root)).toEqual(["docs"]);
   });
+});
+
+test("doctor rejects drift in every hook command and protected edit matcher", () => {
+  const source = readFileSync(".agents/hooks.json", "utf8");
+  validateHooks(source);
+  for (const mode of ["pre", "post", "stop"]) {
+    const changed = source.replace(
+      `./.agents/hooks/guard.ts ${mode}`,
+      `C:/other/guard.ts ${mode}`,
+    );
+    expect(() => validateHooks(changed)).toThrow("configuration mismatch");
+  }
+  expect(() => validateHooks(source.replace("|apply_patch", ""))).toThrow(
+    "PreToolUse",
+  );
+});
+
+test("portable hooks resolve from two distinct project roots with spaces", () => {
+  const source = readFileSync(".agents/hooks.json", "utf8");
+  validateHooks(source);
+  for (let i = 0; i < 2; i++) {
+    withFixture((root) => {
+      mkdirSync(join(root, ".agents/hooks"), { recursive: true });
+      for (const name of ["hooks/guard.ts", "verify.ts", "state.ts"]) {
+        copyFileSync(join(".agents", name), join(root, ".agents", name));
+      }
+      const run = (mode: string, payload: unknown) => {
+        const result = spawnSync("bun", ["./.agents/hooks/guard.ts", mode], {
+          cwd: root,
+          input: JSON.stringify(payload),
+          encoding: "utf8",
+        });
+        expect(result.status).toBe(0);
+        return JSON.parse(result.stdout);
+      };
+      const edit = (path: string) => ({
+        toolCall: { name: "edit_file", args: { path } },
+      });
+      expect(run("pre", edit(join(root, "docs/test.md"))).decision).toBe(
+        "deny",
+      );
+      mkdirSync(join(root, "src"));
+      writeFileSync(join(root, "src/sample.css"), "color: \u0023abc");
+      expect(run("post", edit("src/sample.css")).overwriteResult).toContain(
+        "GUARDRAIL FAILED",
+      );
+      expect(
+        run("stop", { hookEventName: "Stop", continuationActive: true }),
+      ).toEqual({});
+    });
+  }
 });
 
 test("stop only reuses fresh successful verification of identical inputs", () => {

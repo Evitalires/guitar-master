@@ -194,7 +194,7 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 ## H-012 · Hooks portables y correcciones del doctor
 
 - **Objetivo:** eliminar rutas absolutas dependientes de la máquina y alinear doctor con la configuración real.
-- **Estado:** Pendiente.
+- **Estado:** Pendiente de revisión.
 - **Riesgo:** Medio.
 - **Dependencias:** Ninguna.
 - **Archivos:** `.agents/hooks.json`, `.agents/doctor.ts`, `.agents/hooks/guard.ts`, `tests/harness.test.ts`.
@@ -202,10 +202,10 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 - **Aceptación:** doctor comprueba la configuración portable y falla ante desviaciones.
 - **Revisión:** Estándar.
 - **Verificación:** `bun run harness:doctor`, `bun test tests/harness.test.ts`.
-- **Evidencia:** doctor.ts:79 falla con Pre-hook configuration mismatch. Tres comandos absolutos.
+- **Evidencia:** Doctor valida comandos relativos y matchers de las tres fases. Simulación desde dos raíces con espacios, incluida denegación de edición protegida.
 - **Plan:** Retener · P0 · S · AL.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** Alinear pre, post y stop con la raíz real para evitar ejecutar otro checkout.
+- **Próximo paso:** Revisión estándar. La comprobación de registro real corresponde a H-013.
 
 ## H-013 · Integración de aplicación en tiempo de ejecución
 
@@ -250,7 +250,7 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 - **Aceptación:** cada cambio del harness tiene prueba de comportamiento y borde.
 - **Revisión:** Estándar.
 - **Verificación:** `bun test tests/harness.test.ts tests/task-router.test.ts`.
-- **Evidencia:** H-014 cubre 0/1/5/6 fechas, 1400/1401 caracteres, enlace roto y CLI sin recibo.
+- **Evidencia:** H-014 cubre 0/1/5/6 fechas, 1400/1401 caracteres, enlace roto y CLI sin recibo. H-012 cubre deriva de comandos, matcher y ejecución aislada.
 - **Plan:** Retener · P0 · M · AL.
 - **Dependencias propuestas:** Base H-001, transversal desde la primera entrega.
 - **Bloqueos:** Ninguno.
