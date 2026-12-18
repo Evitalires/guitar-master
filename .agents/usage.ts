@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { modelKey, policies } from "./router";
 
+import { telemetry } from "./telemetry";
+
 type Usage = {
   model: string;
   task: string;
@@ -117,7 +119,14 @@ export function summary(rows: Usage[]) {
 }
 if (import.meta.main) {
   const args = process.argv.slice(2);
-  if (args.length) appendFileSync(path, `${JSON.stringify(attempt(args))}\n`);
+  if (args[0] === "--import" || args[0] === "--events")
+    console.log(
+      JSON.stringify(
+        telemetry(args, args[0] === "--import" ? await Bun.stdin.text() : ""),
+      ),
+    );
+  else if (args.length)
+    appendFileSync(path, `${JSON.stringify(attempt(args))}\n`);
   else {
     const rows = existsSync(path)
       ? readFileSync(path, "utf8")

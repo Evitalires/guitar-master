@@ -1,0 +1,223 @@
+import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { catalog, policies } from "./router";
+
+const file = ".telemetry.local";
+const fail = (): never => {
+  throw Error("Invalid telemetry metadata");
+};
+function key(value: unknown, stored = false) {
+  if (typeof value !== "string" || !value.trim()) return fail();
+  if (stored) return /^[a-f0-9]{64}$/.test(value) ? value : fail();
+  return createHash("sha256").update(value).digest("hex");
+}
+function choice<const T extends readonly string[]>(
+  v: unknown,
+  options: T,
+): T[number] {
+  if (typeof v !== "string" || !options.includes(v)) return fail();
+  return v;
+}
+function count(v: unknown) {
+  if (v == null) return null;
+  return typeof v === "number" && Number.isSafeInteger(v) && v >= 0
+    ? v
+    : fail();
+}
+function flag(v: unknown) {
+  if (v == null) return null;
+  return typeof v === "boolean" ? v : fail();
+}
+function parse(raw: unknown, stored: boolean) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fail();
+  const r = raw as Record<string, unknown>;
+  if (r.version !== 2) return fail();
+  const base = {
+    version: 2,
+    task: key(r.task, stored),
+    event: key(r.event, stored),
+    host: choice(r.host, ["codex", "opencode", "t3", "antigravity", "manual"]),
+  };
+  if (r.kind === "outcome")
+    return {
+      ...base,
+      kind: "outcome" as const,
+      accepted: flag(r.accepted),
+      technical: flag(r.technical),
+      compliant: flag(r.compliant),
+      assisted: flag(r.assisted),
+      verificationAttempts: count(r.verificationAttempts),
+      durationMs: count(r.durationMs),
+    };
+  if (r.kind !== "usage") return fail();
+  const input = count(r.input);
+  const cached = count(r.cached);
+  if (cached !== null && (input === null || cached > input)) return fail();
+  return {
+    ...base,
+    kind: "usage" as const,
+    attempt: key(r.attempt, stored),
+    category: choice(r.category, Object.keys(policies.balanced)),
+    risk:
+      r.risk == null
+        ? null
+        : choice(r.risk, ["low", "medium", "high", "critical"]),
+    role: choice(r.role, ["parent", "worker", "local", "review"]),
+    unit: choice(r.unit, ["request", "turn", "task"]),
+    model:
+      r.model == null
+        ? null
+        : choice(
+            r.model,
+            Object.values(catalog).map((entry) => entry[1]),
+          ),
+    provider:
+      r.provider == null
+        ? null
+        : choice(r.provider, ["openai", "opencode", "antigravity", "deepseek"]),
+    effort:
+      r.effort == null
+        ? null
+        : choice(r.effort, ["minimal", "low", "medium", "high", "xhigh"]),
+    input,
+    cached,
+    output: count(r.output),
+    reasoning: count(r.reasoning),
+    calls: count(r.calls),
+    toolBytes: count(r.toolBytes),
+    repeatedReads: count(r.repeatedReads),
+    compactions: count(r.compactions),
+    passed: flag(r.passed),
+  };
+}
+type Event = ReturnType<typeof parse>;
+type Usage = Extract<Event, { kind: "usage" }>;
+
+export function decode(text: string, stored = false) {
+  return text
+    .split(/\r?\n/)
+    .filter((line) => line.trim())
+    .map((line) => {
+      let raw: unknown;
+      try {
+        raw = JSON.parse(line);
+      } catch {
+        return fail();
+      }
+      const event = parse(raw, stored);
+      if (Object.keys(raw as object).some((k) => !Object.hasOwn(event, k)))
+        return fail();
+      return event;
+    });
+}
+
+function unique(events: Event[]) {
+  const seen = new Map<string, Event>();
+  for (const event of events) {
+    const id = [event.task, event.host, event.event].join("/");
+    const prior = seen.get(id);
+    if (prior && JSON.stringify(prior) !== JSON.stringify(event))
+      throw Error("Conflicting event ID");
+    seen.set(id, event);
+  }
+  return [...seen.values()];
+}
+
+function taskReport(events: Event[]) {
+  const rows = events.filter((e): e is Usage => e.kind === "usage");
+  const outcomes = events.filter((e) => e.kind === "outcome");
+  if (outcomes.length > 1) throw Error("Conflicting task outcomes");
+  if (
+    new Set(rows.map((r) => r.unit)).size > 1 ||
+    (rows[0]?.unit === "task" && rows.length > 1)
+  )
+    throw Error("Overlapping telemetry units");
+  const total = (metric: (row: Usage) => number | null, items = rows) => {
+    if (!items.length) return null;
+    let sum = 0;
+    for (const item of items) {
+      const value = metric(item);
+      if (value === null) return null;
+      sum += value;
+      if (!Number.isSafeInteger(sum)) return fail();
+    }
+    return sum;
+  };
+  const input = total((r) => r.input);
+  const cached = total((r) => r.cached);
+  const parents = rows.filter((r) => r.role === "parent");
+  const outcome = outcomes[0];
+  return {
+    task: events[0]?.task,
+    records: rows.length,
+    unit: rows[0]?.unit ?? null,
+    attempts:
+      !rows.length || rows[0]?.unit === "task"
+        ? null
+        : new Set(rows.map((r) => r.attempt)).size,
+    failedAttempts:
+      !rows.length ||
+      rows[0]?.unit === "task" ||
+      rows.some((r) => r.passed === null)
+        ? null
+        : new Set(rows.filter((r) => r.passed === false).map((r) => r.attempt))
+            .size,
+    input,
+    cached,
+    uncached: input === null || cached === null ? null : input - cached,
+    output: total((r) => r.output),
+    reasoning: total((r) => r.reasoning),
+    calls: total((r) => r.calls),
+    toolBytes: total((r) => r.toolBytes),
+    repeatedReads: total((r) => r.repeatedReads),
+    compactions: total((r) => r.compactions),
+    coordinationInput:
+      rows[0]?.unit === "task" ? null : total((r) => r.input, parents),
+    coordinationOutput:
+      rows[0]?.unit === "task" ? null : total((r) => r.output, parents),
+    accepted: outcome?.accepted ?? null,
+    technical: outcome?.technical ?? null,
+    compliant: outcome?.compliant ?? null,
+    assisted: outcome?.assisted ?? null,
+    verificationAttempts: outcome?.verificationAttempts ?? null,
+    durationMs: outcome?.durationMs ?? null,
+  };
+}
+
+export function report(events: Event[]) {
+  const groups = new Map<string, Event[]>();
+  for (const e of unique(events)) {
+    const group = groups.get(e.task) ?? [];
+    group.push(e);
+    groups.set(e.task, group);
+  }
+  const tasks = [...groups.values()].map(taskReport);
+  return {
+    acceptedTasks: tasks.filter((t) => t.accepted === true).length,
+    tasks,
+  };
+}
+
+export function telemetry(args: string[], input: string) {
+  const prior = existsSync(file)
+    ? decode(readFileSync(file, "utf8"), true)
+    : [];
+  if (args[0] === "--import" && args.length === 1) {
+    const batch = decode(input);
+    if (!batch.length) return fail();
+    const existing = unique(prior);
+    const all = unique([...existing, ...batch]);
+    report(all);
+    const added = all.slice(existing.length);
+    if (added.length)
+      appendFileSync(
+        file,
+        `${added.map((e) => JSON.stringify(e)).join("\n")}\n`,
+        { mode: 0o600 },
+      );
+    return { added: added.length };
+  }
+  if (args[0] !== "--events" || args.length > 2) return fail();
+  const task = args[1] === undefined ? null : key(args[1]);
+  return report(prior.filter((e) => task === null || task === e.task));
+}

@@ -161,7 +161,7 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 ## H-010 · Telemetría automática de peticiones
 
 - **Objetivo:** registrar uso y peticiones cuando el anfitrión exponga metadatos fiables.
-- **Estado:** Pendiente.
+- **Estado:** En progreso.
 - **Riesgo:** Alto.
 - **Dependencias:** H-001, H-007.
 - **Archivos:** `.agents/usage.ts`, `.usage.local`, `docs/model-routing.md`.
@@ -169,16 +169,16 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 - **Aceptación:** esquema versionado, compatibilidad manual y pruebas de privacidad.
 - **Revisión:** Arquitectónica y privacidad.
 - **Verificación:** `bun test tests/harness.test.ts`, `bun run harness:usage`.
-- **Evidencia:** usage exige caché numérica. GM01 recuperó totales externos, sin colector del proyecto.
+- **Evidencia:** telemetry.ts valida JSONL v2, hash, duplicados, unidades y caché nullable. usage.ts conserva el registro manual.
 - **Plan:** Dividir · P0 · L · AM + AL.
 - **Dependencias propuestas:** Base H-001 e inventario H-007, validar cada fuente antes de automatizar.
 - **Bloqueos:** Depende de metadatos reales del anfitrión.
-- **Próximo paso:** Versionar esquema nullable y probar importación autorizada para atribuir consumo.
+- **Próximo paso:** Validar una fuente autorizada y obtener revisión arquitectónica y de privacidad antes de automatizar.
 
 ## H-011 · Medición de resultados por tarea
 
 - **Objetivo:** separar coordinación, aceptación de tarea y resultado medido.
-- **Estado:** Pendiente.
+- **Estado:** Pendiente de revisión.
 - **Riesgo:** Medio.
 - **Dependencias:** H-010.
 - **Archivos:** `.agents/usage.ts`, `.agents/state.ts`, `.usage.local`, `tests/harness.test.ts`.
@@ -186,10 +186,10 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 - **Aceptación:** esquema de resultados, consultas y pruebas de compatibilidad.
 - **Revisión:** Estándar.
 - **Verificación:** `bun test tests/harness.test.ts`.
-- **Evidencia:** summary agrupa aceptación por clave y rol, sin veredicto de cumplimiento.
+- **Evidencia:** Consulta por tarea y veredicto separado de coordinación, intentos, asistencia y cumplimiento. Pruebas con datos sintéticos y formato anterior.
 - **Plan:** Revisar · P0 · M · AM.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** Separar intento, coordinación, aceptación y ayuda para comparar tareas equivalentes.
+- **Próximo paso:** Revisar el contrato junto a H-010 antes de cerrar.
 
 ## H-012 · Hooks portables y correcciones del doctor
 

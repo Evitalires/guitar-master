@@ -14,6 +14,7 @@ import { join, resolve } from "node:path";
 import { sections } from "../.agents/context";
 import { validateHooks } from "../.agents/doctor";
 import { validateState } from "../.agents/state";
+import { decode, report } from "../.agents/telemetry";
 import { reusable } from "../.agents/verify";
 
 function withFixture(run: (root: string) => void) {
@@ -190,4 +191,111 @@ test("guard recognizes protected writes in supported payloads while allowing rea
   expect(
     decision({ toolCall: { name: "Bash", args: { command: "git push" } } }),
   ).toBe("force_ask");
+});
+const sample = {
+  version: 2,
+  kind: "usage",
+  task: "private-task",
+  event: "private-event",
+  attempt: "private-attempt",
+  category: "implementation",
+  role: "local",
+  unit: "request",
+  host: "codex",
+  model: "gpt-6.3-astra",
+  input: 20,
+  output: 4,
+  cached: 0,
+  passed: true,
+};
+const batch = (...items: unknown[]) =>
+  decode(items.map((item) => JSON.stringify(item)).join("\n"));
+test("telemetry preserves unknown values, rejects secrets and never counts a replay twice", () => {
+  const events = batch(sample, sample);
+  expect(JSON.stringify(events)).not.toContain("private-");
+  expect(report(events).tasks[0]).toMatchObject({
+    records: 1,
+    uncached: 20,
+    cached: 0,
+    accepted: null,
+    reasoning: null,
+  });
+  expect(
+    report(batch({ ...sample, cached: null })).tasks[0]?.uncached,
+  ).toBeNull();
+  for (const extra of [
+    { token: "secret" },
+    { model: "secret" },
+    { cached: 21 },
+    { output: -1 },
+    { version: 3 },
+    { input: 1.5 },
+  ])
+    expect(() => batch({ ...sample, ...extra })).toThrow("Invalid telemetry");
+  expect(() => report(batch(sample, { ...sample, input: 21 }))).toThrow(
+    "Conflicting",
+  );
+  expect(() =>
+    report(batch(sample, { ...sample, event: "2", unit: "turn" })),
+  ).toThrow("Overlapping");
+});
+test("explicit outcome separates acceptance, intervention and compliance from coordination and retries", () => {
+  const parent = {
+    ...sample,
+    event: "2",
+    attempt: "2",
+    role: "parent",
+    passed: false,
+  };
+  const outcome = {
+    version: 2,
+    kind: "outcome",
+    task: sample.task,
+    event: "3",
+    host: "manual",
+    accepted: true,
+    technical: true,
+    compliant: false,
+    assisted: true,
+    verificationAttempts: 2,
+  };
+  expect(report(batch(parent, sample)).acceptedTasks).toBe(0);
+  const result = report(batch(parent, sample, outcome, outcome));
+  expect(result.acceptedTasks).toBe(1);
+  expect(result.tasks[0]).toMatchObject({
+    attempts: 2,
+    failedAttempts: 1,
+    coordinationInput: 20,
+    input: 40,
+    technical: true,
+    compliant: false,
+    assisted: true,
+    verificationAttempts: 2,
+  });
+  expect(() => report(batch(outcome, { ...outcome, event: "4" }))).toThrow(
+    "Conflicting",
+  );
+});
+test("usage CLI keeps legacy summaries separate and imports sanitized JSONL once", () => {
+  withFixture((root) => {
+    const run = (args: string[], input = "") =>
+      spawnSync("bun", [resolve(".agents/usage.ts"), ...args], {
+        cwd: root,
+        input,
+        encoding: "utf8",
+      });
+    expect(run(["sol", "visual", "pass", "10", "0", "1"]).status).toBe(0);
+    const data = JSON.stringify(sample);
+    expect(run(["--import"], `${data}\n{bad`).status).not.toBe(0);
+    expect(readdirSync(root)).not.toContain(".telemetry.local");
+    expect(run(["--import"], data).stdout).toContain('"added":1');
+    expect(run(["--import"], data).stdout).toContain('"added":0');
+    expect(readFileSync(join(root, ".telemetry.local"), "utf8")).not.toContain(
+      "private-",
+    );
+    expect(
+      JSON.parse(run(["--events", sample.task]).stdout).tasks[0].input,
+    ).toBe(20);
+    expect(JSON.parse(run([]).stdout).input).toBe(10);
+  });
 });

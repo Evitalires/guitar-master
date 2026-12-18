@@ -63,6 +63,19 @@ Las simulaciones en `tests/task-router.test.ts` y `tests/harness.test.ts` cubren
 
 ## Medición real
 
+### Eventos v2 de H-010 y H-011
+
+Desde la raíz, enviar exclusivamente metadatos JSONL autorizados por entrada estándar a `bun run harness:usage --import`. Un único escritor por checkout. Validación del lote antes de anexar a `.telemetry.local` ignorado. Sin lectura automática de sesiones ni credenciales. Ejemplo sintético de dos líneas para una copia de prueba:
+
+```jsonl
+{"version":2,"task":"demo","host":"codex","event":"r1","kind":"usage","attempt":"a1","unit":"request","category":"implementation","role":"local","input":100,"cached":null,"output":20,"passed":true}
+{"version":2,"task":"demo","host":"manual","event":"v1","kind":"outcome","accepted":true,"technical":true,"compliant":true,"assisted":false,"verificationAttempts":1,"durationMs":5000}
+```
+
+`bun run harness:usage --events demo` consulta una clave opaca. Sin clave devuelve todas las tareas. Usar IDs aleatorios sin secretos para tarea, evento e intento, almacenados con SHA-256. Repetir un evento idéntico de la misma tarea y host no incrementa totales. Se rechazan conflictos, campos ajenos, dos veredictos y mezcla de unidades. Enviar solo incrementos disjuntos por petición o turno, o un único total de tarea. No sumar acumulados. Mantener identificadores de intento estables y únicos por tarea.
+
+Las métricas opcionales ausentes producen null, incluido el neto cuando falta caché. Solo declarar model del catálogo, provider, effort, risk, reasoning, calls, toolBytes, repeatedReads y compactions cuando estén confirmados. El razonamiento se informa aparte sin sumarlo a output. Los consumos de parent forman parte del total. Solo accepted explícito cuenta como aceptación. Sin atribución de cuota. El formato manual siguiente sigue separado y no se suma a v2.
+
 `bun run harness:usage` muestra el tamaño de salida y la duración de la última verificación, además de consumo registrado. Los bytes son mediciones de salida de comandos. No se convierten en tokens ni en dinero.
 
 Cuando haya datos reales, registrar cada intento con `bun run harness:usage modelo categoría pass|fail entrada caché salida clave rol [USD]`. Usar un identificador opaco por tarea, jamás un secreto. Entrada incluye caché. El rol parent corresponde a coordinación, local a ejecución directa, worker a delegación y review a revisión. Sólo pass de parent o local cuenta como aceptación, una vez por clave. Sumar todos los intentos y revisiones. La clave se guarda como hash en .usage.local. El formato anterior de seis campos conserva totales pero deja sin determinar las métricas agrupadas. Sin coste observado por intento, USD por tarea queda en null. Sin telemetría no rellenar.
