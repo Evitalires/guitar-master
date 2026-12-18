@@ -164,16 +164,16 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 - **Estado:** En progreso.
 - **Riesgo:** Alto.
 - **Dependencias:** H-001, H-007.
-- **Archivos:** `.agents/usage.ts`, `.usage.local`, `docs/model-routing.md`.
+- **Archivos:** `.agents/usage.ts`, `.agents/telemetry.ts`, `.agents/codex-gm01.ts`, `tests/codex-gm01.test.ts`, `docs/model-routing.md`.
 - **Requisitos:** no registrar credenciales ni trazas externas sin aprobación; distinguir caché desconocida de cero.
 - **Aceptación:** esquema versionado, compatibilidad manual y pruebas de privacidad.
 - **Revisión:** Arquitectónica y privacidad.
 - **Verificación:** `bun test tests/harness.test.ts`, `bun run harness:usage`.
-- **Evidencia:** telemetry.ts valida JSONL v2, hash, duplicados, unidades y caché nullable. usage.ts conserva el registro manual.
+- **Evidencia:** JSONL v2 y uso manual compatibles. [Validación Codex GM01](model-routing.md#codex-gm01) de 67 peticiones en cuatro turnos, exportación manual y pruebas sintéticas de privacidad.
 - **Plan:** Dividir · P0 · L · AM + AL.
 - **Dependencias propuestas:** Base H-001 e inventario H-007, validar cada fuente antes de automatizar.
-- **Bloqueos:** Depende de metadatos reales del anfitrión.
-- **Próximo paso:** Validar una fuente autorizada y obtener revisión arquitectónica y de privacidad antes de automatizar.
+- **Bloqueos:** Solo se validó el formato de cuatro ejecuciones históricas. Recogida automática inactiva.
+- **Próximo paso:** Revisión arquitectónica y de privacidad antes de ampliar el alcance o activar cualquier recogida.
 
 ## H-011 · Medición de resultados por tarea
 

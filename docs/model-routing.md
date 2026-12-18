@@ -65,6 +65,27 @@ Las simulaciones en `tests/task-router.test.ts` y `tests/harness.test.ts` cubren
 
 ## Medición real
 
+### Codex GM01
+
+H-010, 18-12-2026. Adaptador manual de solo lectura para los cuatro turnos completos de Codex Desktop de GM01 (CLI 0.179.0-alpha.5.1). Uso local desde la raíz con permiso específico para esos metadatos:
+
+```powershell
+bun .agents/codex-gm01.ts 01 <archivo-del-turno>
+```
+
+Sustituir el marcador por la ruta local entre comillas. Sin opción devuelve un resumen de validación en stdout. Con `--event` devuelve únicamente un evento de uso v2 por turno, validado por decode. El rol local y la categoría implementation proceden del diseño del ejercicio. No infiere aceptación, asistencia, coste o saldo. No hay importación, sondeo, hook ni escritura de registros. No conectar la salida a un colector antes de la revisión arquitectónica y de privacidad.
+
+La investigación acotó la consulta de solo lectura del índice local al directorio exacto de cada participante y la ventana de GM01. Un único resultado por participante. El adaptador no consulta el índice. Comprueba el directorio real de sesiones, el resumen SHA-256 del nombre de archivo autorizado por participante, la raíz de trabajo, versión, proveedor, inicio y continuidad de ordinales. La lista limita el alcance, no autentica el contenido. Procesa el flujo JSONL por líneas, descarta mensajes y salidas por cabecera y cuenta llamadas sin interpretar sus argumentos. No exporta rutas, identificadores de sesión ni texto libre. Rechaza turnos múltiples, compactados, incompletos o con contadores discordantes.
+
+| GM01 | Modelo / esfuerzo registrado | Peticiones | Entrada | Caché | Salida | Razonamiento incluido | Llamadas |
+|---|---|---:|---:|---:|---:|---:|---:|
+| P01 | gpt-6.2-sol / low | 22 | 957043 | 918343 | 4484 | 1055 | 21 |
+| P02 | gpt-6.2-sol / medium | 17 | 897166 | 844994 | 7687 | 3311 | 16 |
+| P03 | gpt-6.3-astra / low | 14 | 404982 | 383061 | 2462 | 36 | 13 |
+| P04 | gpt-6.3-astra / medium | 16 | 603191 | 566825 | 3735 | 238 | 15 |
+
+Los incrementos de usage sumaron exactamente turn_token_usage y total_token_usage en cada paso. Cero discrepancias con eval-01/telemetry.csv en los cuatro contadores de tokens, esfuerzo, llamadas externas, compactaciones (cero) e inicio y fin UTC. Las cantidades de peticiones proceden de los registros locales. Se contrastaron los modelos con las familias de las etiquetas del informe, sin equiparar etiquetas comerciales y esfuerzo. Según methodology.md, el intervalo observado difiere del tiempo declarado. P05 pertenece a T3/OpenCode. No se validaron otras versiones, sesiones generales, cuotas ni cambios de modelo.
+
 ### Eventos v2 de H-010 y H-011
 
 H-008 · Si la fuente confirma el orden, añadir a cada evento de uso `previous` con el identificador opaco del evento anterior de la misma tarea. En `--events`, continuity compara modelo y proveedor efectivos de cada par. Una referencia ausente o ambigua, una autorreferencia o una identidad incompleta producen unknown. Sin previous no se infiere secuencia. `prefixStable` (booleano) y `rebuildBytes` (bytes medidos de reconstrucción) son opcionales. Nunca deducirlos de la caché. No se modifica el selector.
