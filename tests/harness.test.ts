@@ -1,7 +1,59 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { sections } from "../.agents/context";
+import { validateState } from "../.agents/state";
 import { reusable } from "../.agents/verify";
+
+function withFixture(run: (root: string) => void) {
+  const root = mkdtempSync(join(tmpdir(), "Guitar Master "));
+  try {
+    mkdirSync(join(root, "docs"));
+    run(root);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("documentation preflight checks both budgets and broken links without a receipt", () => {
+  withFixture((root) => {
+    const current = join(root, "docs/current.md");
+    const progress = join(root, "docs/progress.md");
+    const entry = "- **2026-12-18 · Session**\n";
+    writeFileSync(current, "a".repeat(1400));
+    for (const count of [1, 5]) {
+      writeFileSync(progress, entry.repeat(count));
+      expect(() => validateState(root)).not.toThrow();
+    }
+    for (const count of [0, 6]) {
+      writeFileSync(progress, entry.repeat(count));
+      expect(() => validateState(root)).toThrow(`found ${count}`);
+    }
+    writeFileSync(progress, entry);
+    writeFileSync(current, "a".repeat(1401));
+    expect(() => validateState(root)).toThrow("1,400");
+    writeFileSync(current, "[missing](missing.md)");
+    const run = () =>
+      spawnSync("bun", [resolve(".agents/state.ts")], {
+        cwd: root,
+        encoding: "utf8",
+      });
+    const failure = run();
+    expect(failure.status).toBe(1);
+    expect(failure.stderr).toContain("missing local link missing.md");
+    writeFileSync(current, "[progress](progress.md)");
+    expect(run().status).toBe(0);
+    expect(readdirSync(root)).toEqual(["docs"]);
+  });
+});
 
 test("stop only reuses fresh successful verification of identical inputs", () => {
   const receipt = JSON.stringify({

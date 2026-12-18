@@ -9,10 +9,10 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 ## Últimas Sesiones Completadas
 
-- **2026-12-18 · Auditoría del harness**
-  - [Informe y protocolo GM02](archive/harness-v3-audit.md) y [registro de 16 tareas pendientes](harness-roadmap.md). Sin cambios de ejecución.
+- **2026-12-18 · Auditoría y primeras mejoras del harness**
+  - [Informe y protocolo GM02](archive/harness-v3-audit.md) y [registro aprobado](harness-roadmap.md).
   - Línea base con `bun run verify`, check sin errores ni avisos, 320 pruebas y 45 834 aserciones. Doctor falla por ruta de pre-hook (H-012, L-041).
-  - Pendiente aprobación del primer incremento H-014 con H-015. Router suspendido y B2 pendiente de aprobación visual.
+  - H-014 y H-015 · `bun run harness:preflight` correcto y 4 pruebas de harness con 37 aserciones. Router suspendido y B2 pendiente de aprobación visual.
 
 Archivo documental del 14 de diciembre de 2026 · [Conversación de diseño y Fase 0](archive/design-conversation/README.md). Se preservaron 33 mensajes, ocho citas y la imagen de referencia sin cambiar la fase activa.
 

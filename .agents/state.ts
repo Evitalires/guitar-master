@@ -24,7 +24,17 @@ export function validateState(root = process.cwd()) {
     throw Error("docs/current.md must fit 1,400 characters");
   const count = progress.match(/^- \*\*20/gm)?.length ?? 0;
   if (count < 1 || count > 5)
-    throw Error("Expected 1-5 dated progress entries");
+    throw Error(`docs/progress.md: expected 1-5 dated entries, found ${count}`);
   validateLinks("docs/current.md", current, root);
   validateLinks("docs/progress.md", progress, root);
+}
+
+if (import.meta.main) {
+  try {
+    validateState();
+    console.log("OK: documentation budgets and local links.");
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }
 }

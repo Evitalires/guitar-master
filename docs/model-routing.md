@@ -37,6 +37,8 @@ Con `[]` se habilitan todos los proveedores elegibles. Sin archivo rige balanced
 
 ## Contexto y verificación
 
+Antes del cierre, `bun run harness:preflight` comprueba los límites y enlaces locales de current y progress sin escribir recibos. Si hay más de cinco entradas, archiva las más antiguas y ajusta sus enlaces. La verificación final sigue siendo obligatoria.
+
 - `bun .agents/context.ts adr ADR-014`, `lesson L-035`, `ui rhythm`, `progress` o `history` (sustituir argumentos tras el script). Sin filtro lista secciones. Ver [estado](current.md) y [salida de Tiempo](phase-1.md).
 - Usar pruebas específicas durante el desarrollo. Escribir los registros antes del cierre y ejecutar una sola vez `bun run verify --build` tras la última edición. Omitir --build sólo cuando no sea obligatorio. La ejecución normal siempre es nueva. Consultar .verification-error.local si falla.
 - Stop y `bun run verify --build --confirm` reutilizan el recibo de cinco minutos si coinciden versión de Bun, contenido rastreado y nuevo no ignorado, y cobertura requerida. Sólo current.md y progress.md de docs se validan por separado. --confirm sirve para auditar una ejecución previa. No reemplaza la verificación final. Cambios de entorno o dependencias instaladas requieren ejecución nueva.
