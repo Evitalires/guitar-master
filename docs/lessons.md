@@ -13,6 +13,11 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 - **Regla preventiva:** Regla concreta o check automático para que no vuelva a ocurrir.
 ```
 
+### [2026-12-18] L-043 [harness] Totales de peticiones del adaptador GM01
+- **Síntoma:** La documentación repetía un total de 67 aunque los cuatro recuentos daban 69.
+- **Causa raíz:** Se contrastaron las métricas por turno con el CSV, pero el total de peticiones se transcribió sin calcular la suma de los registros locales.
+- **Regla preventiva:** Sumar programáticamente los recuentos por turno, distinguir peticiones de llamadas y comprobar los totales publicados contra la tabla.
+
 ### [2026-12-18] L-042 [harness] Procedencia de campos de telemetría
 - **Síntoma:** La lectura estructurada rechazó los cuatro turnos GM01 al exigir model en la raíz del payload de sesión.
 - **Causa raíz:** La búsqueda por nombre había aceptado un campo anidado. Los datos sintéticos suponían un modelo directo de sesión.

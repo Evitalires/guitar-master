@@ -169,11 +169,11 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 - **Aceptación:** esquema versionado, compatibilidad manual y pruebas de privacidad.
 - **Revisión:** Arquitectónica y privacidad.
 - **Verificación:** `bun test tests/harness.test.ts`, `bun run harness:usage`.
-- **Evidencia:** [Validación Codex GM01](model-routing.md#codex-gm01) repetida con 67 peticiones en cuatro turnos tras corregir fechas UTC, rutas anidadas, orden de claves y registros truncados (L-042). Exportación manual v2.
+- **Evidencia:** [Validación Codex GM01](model-routing.md#codex-gm01) repetida con 69 peticiones y 65 llamadas en cuatro turnos. Corregidos el total, las claves escapadas, los intervalos y la coherencia del esquema v2 (L-043).
 - **Plan:** Dividir · P0 · L · AM + AL.
 - **Dependencias propuestas:** Base H-001 e inventario H-007, validar cada fuente antes de automatizar.
 - **Bloqueos:** Solo se validó el formato de cuatro ejecuciones históricas. Recogida automática inactiva.
-- **Próximo paso:** Revisión arquitectónica y de privacidad antes de ampliar el alcance o activar cualquier recogida.
+- **Próximo paso:** Obtener aprobación independiente de las correcciones para el adaptador manual. Ampliar el alcance o automatizar requiere autorización aparte.
 
 ## H-011 · Medición de resultados por tarea
 

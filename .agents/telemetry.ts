@@ -50,6 +50,32 @@ function parse(raw: unknown, stored: boolean) {
       durationMs: count(r.durationMs),
     };
   if (r.kind !== "usage") return fail();
+  const output = count(r.output);
+  const reasoning = count(r.reasoning);
+  if (output !== null && reasoning !== null && reasoning > output)
+    return fail();
+  const models = Object.values(catalog);
+  const model =
+    r.model == null
+      ? null
+      : choice(
+          r.model,
+          models.map((entry) => entry[1]),
+        );
+  const provider =
+    r.provider == null
+      ? null
+      : choice(r.provider, ["openai", "opencode", "antigravity", "deepseek"]);
+  if (model && provider) {
+    const source = models.find((entry) => entry[1] === model)?.[0];
+    const expected =
+      provider === "openai"
+        ? "codex"
+        : provider === "deepseek"
+          ? "opencode"
+          : provider;
+    if (source !== expected) return fail();
+  }
   const input = count(r.input);
   const cached = count(r.cached);
   if (cached !== null && (input === null || cached > input)) return fail();
@@ -64,17 +90,8 @@ function parse(raw: unknown, stored: boolean) {
         : choice(r.risk, ["low", "medium", "high", "critical"]),
     role: choice(r.role, ["parent", "worker", "local", "review"]),
     unit: choice(r.unit, ["request", "turn", "task"]),
-    model:
-      r.model == null
-        ? null
-        : choice(
-            r.model,
-            Object.values(catalog).map((entry) => entry[1]),
-          ),
-    provider:
-      r.provider == null
-        ? null
-        : choice(r.provider, ["openai", "opencode", "antigravity", "deepseek"]),
+    model,
+    provider,
     effort:
       r.effort == null
         ? null
@@ -84,8 +101,8 @@ function parse(raw: unknown, stored: boolean) {
     rebuildBytes: count(r.rebuildBytes),
     input,
     cached,
-    output: count(r.output),
-    reasoning: count(r.reasoning),
+    output,
+    reasoning,
     calls: count(r.calls),
     toolBytes: count(r.toolBytes),
     repeatedReads: count(r.repeatedReads),

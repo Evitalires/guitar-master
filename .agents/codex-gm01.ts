@@ -12,11 +12,44 @@ const allowedNames = [
   "2e14fef8a599548ae9b4c1677185a78037bfc63cdc63a6337ab8a78162be48d9",
   "59a19008e5dc358595169c3d552a8a86aa39c6b33d6a55ea65bcf6b4e22d1f13",
 ];
-const starts = new Map([
-  ["01", "18:54:18.178"],
-  ["02", "19:05:51.445"],
-  ["03", "19:17:27.540"],
-  ["04", "19:25:47.953"],
+// Frozen eval-01 boundaries, UTC to millisecond precision.
+const runs = new Map([
+  [
+    "01",
+    {
+      start: "18:54:18.178",
+      end: "18:56:27.596",
+      model: "gpt-6.2-sol",
+      effort: "low",
+    },
+  ],
+  [
+    "02",
+    {
+      start: "19:05:51.445",
+      end: "19:09:13.363",
+      model: "gpt-6.2-sol",
+      effort: "medium",
+    },
+  ],
+  [
+    "03",
+    {
+      start: "19:17:27.540",
+      end: "19:19:00.433",
+      model: "gpt-6.3-astra",
+      effort: "low",
+    },
+  ],
+  [
+    "04",
+    {
+      start: "19:25:47.953",
+      end: "19:27:58.684",
+      model: "gpt-6.3-astra",
+      effort: "medium",
+    },
+  ],
 ]);
 function reject(): never {
   throw Error("Unsupported or inconsistent GM01 metadata");
@@ -82,7 +115,8 @@ function metadata(line: string) {
           if (line[pos] !== '"') reject();
           const from = pos;
           token();
-          if (path !== null && pos - from <= 128) {
+          if (path !== null) {
+            if (pos - from > 256) reject();
             const k: string = JSON.parse(line.slice(from, pos));
             if (keys.has(k)) reject();
             keys.add(k);
@@ -146,10 +180,11 @@ export async function extract(
   id: string,
   root: string,
 ) {
-  const start = starts.get(id);
-  if (!start) return reject();
+  const run = runs.get(id);
+  if (!run) return reject();
   const expected = resolve(root, "..", `gm01-participant-${id}`);
-  const begin = `2026-12-18T${start}Z`;
+  const begin = `2026-12-18T${run.start}Z`;
+  const finish = `2026-12-18T${run.end}Z`;
   let ordinal = 0;
   let active = false;
   let end = "";
@@ -168,6 +203,8 @@ export async function extract(
       !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(time) ||
       !Number.isFinite(Date.parse(time)) ||
       new Date(time).toISOString() !== time ||
+      time < begin ||
+      time > finish ||
       fields.get("ordinal") !== ordinal++ ||
       typeof type !== "string" ||
       !type ||
@@ -212,6 +249,7 @@ export async function extract(
         reject();
       model = field(fields, "model");
       effort = field(fields, "effort");
+      if (model !== run.model || effort !== run.effort) reject();
     } else if (type === "response_item") {
       if (sub === "function_call" || sub === "custom_tool_call") calls++;
     } else if (type === "token_usage_record") {
@@ -232,7 +270,7 @@ export async function extract(
       )
         reject();
     } else if (type === "event_msg" && sub === "task_complete") {
-      if (!time || !(Date.parse(time) > Date.parse(begin))) return reject();
+      if (time !== finish) return reject();
       end = time;
     }
   }
@@ -263,7 +301,7 @@ if (import.meta.main) {
     const [id, path, option] = process.argv.slice(2);
     if (
       !id ||
-      !starts.has(id) ||
+      !runs.has(id) ||
       !path ||
       process.argv.length > 5 ||
       (option && option !== "--event")
