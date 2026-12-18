@@ -13,6 +13,11 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 - **Regla preventiva:** Regla concreta o check automático para que no vuelva a ocurrir.
 ```
 
+### [2026-12-18] L-044 [harness] Resultados de intentos con varias peticiones
+- **Síntoma:** Una petición sin veredicto volvía desconocido el recuento de fallos aunque otra del mismo intento registrara el fallo.
+- **Causa raíz:** Se comprobaba la ausencia de resultados por fila antes de agrupar las peticiones por intento.
+- **Regla preventiva:** Agrupar por intento dentro de la tarea y probar resultados parciales en ambos órdenes, con reintentos y veredicto final separados.
+
 ### [2026-12-18] L-043 [harness] Totales de peticiones del adaptador GM01
 - **Síntoma:** La documentación repetía un total de 67 aunque los cuatro recuentos daban 69.
 - **Causa raíz:** Se contrastaron las métricas por turno con el CSV, pero el total de peticiones se transcribió sin calcular la suma de los registros locales.

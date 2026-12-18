@@ -94,6 +94,8 @@ En v2, cuando se conocen ambos valores, reasoning no puede superar output y el p
 
 ### Eventos v2 de H-010 y H-011
 
+H-011 · Para peticiones y turnos, `attempts` cuenta identificadores distintos. `failedAttempts` cuenta una vez cada intento con algún `passed: false`, aunque otra petición indique éxito o no tenga resultado. Si algún intento carece por completo de resultado, el total de fallos es desconocido. Con un único agregado de tarea ambos recuentos son desconocidos. Un reintento usa otro identificador. El veredicto de tarea se registra por separado.
+
 H-008 · Si la fuente confirma el orden, añadir a cada evento de uso `previous` con el identificador opaco del evento anterior de la misma tarea. En `--events`, continuity compara modelo y proveedor efectivos de cada par. Una referencia ausente o ambigua, una autorreferencia o una identidad incompleta producen unknown. Sin previous no se infiere secuencia. `prefixStable` (booleano) y `rebuildBytes` (bytes medidos de reconstrucción) son opcionales. Nunca deducirlos de la caché. No se modifica el selector.
 
 Desde la raíz, enviar exclusivamente metadatos JSONL autorizados por entrada estándar a `bun run harness:usage --import`. Un único escritor por checkout. Validación del lote antes de anexar a `.telemetry.local` ignorado. Sin lectura automática de sesiones ni credenciales. Ejemplo sintético de dos líneas para una copia de prueba:

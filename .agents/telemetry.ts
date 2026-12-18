@@ -178,6 +178,26 @@ function continuity(rows: Usage[]) {
   });
 }
 
+// Several requests may share one attempt. A missing verdict on an
+// intermediate request must not erase the attempt's reported result.
+function attemptCounts(rows: Usage[]) {
+  if (!rows.length || rows[0]?.unit === "task")
+    return { attempts: null, failedAttempts: null };
+  const results = new Map<string, boolean | null>();
+  for (const { attempt, passed } of rows) {
+    const prior = results.get(attempt);
+    // Preserve v2's count of distinct attempts with any recorded failure.
+    if (prior !== false) results.set(attempt, passed ?? prior ?? null);
+  }
+  const verdicts = [...results.values()];
+  return {
+    attempts: results.size,
+    failedAttempts: verdicts.includes(null)
+      ? null
+      : verdicts.filter((v) => v === false).length,
+  };
+}
+
 function taskReport(events: Event[]) {
   const rows = events.filter((e): e is Usage => e.kind === "usage");
   const outcomes = events.filter((e) => e.kind === "outcome");
@@ -207,17 +227,7 @@ function taskReport(events: Event[]) {
     records: rows.length,
     continuity: continuity(rows),
     unit: rows[0]?.unit ?? null,
-    attempts:
-      !rows.length || rows[0]?.unit === "task"
-        ? null
-        : new Set(rows.map((r) => r.attempt)).size,
-    failedAttempts:
-      !rows.length ||
-      rows[0]?.unit === "task" ||
-      rows.some((r) => r.passed === null)
-        ? null
-        : new Set(rows.filter((r) => r.passed === false).map((r) => r.attempt))
-            .size,
+    ...attemptCounts(rows),
     input,
     cached,
     uncached: input === null || cached === null ? null : input - cached,
@@ -255,9 +265,8 @@ export function report(events: Event[]) {
 }
 
 export function telemetry(args: string[], input: string) {
-  const prior = existsSync(file)
-    ? decode(readFileSync(file, "utf8"), true)
-    : [];
+  const data = existsSync(file) ? readFileSync(file, "utf8") : "";
+  const prior = decode(data, true);
   if (args[0] === "--import" && args.length === 1) {
     const batch = decode(input);
     if (!batch.length) return fail();
@@ -265,12 +274,14 @@ export function telemetry(args: string[], input: string) {
     const all = unique([...existing, ...batch]);
     report(all);
     const added = all.slice(existing.length);
-    if (added.length)
+    if (added.length) {
+      const separator = data && !data.endsWith("\n") ? "\n" : "";
       appendFileSync(
         file,
-        `${added.map((e) => JSON.stringify(e)).join("\n")}\n`,
+        `${separator}${added.map((e) => JSON.stringify(e)).join("\n")}\n`,
         { mode: 0o600 },
       );
+    }
     return { added: added.length };
   }
   if (args[0] !== "--events" || args.length > 2) return fail();

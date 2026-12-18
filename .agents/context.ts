@@ -9,10 +9,17 @@ const sources = {
   harness: ["docs/harness-roadmap.md", /^## H-/],
 } as const;
 
+const identifiers: Partial<Record<keyof typeof sources, RegExp>> = {
+  harness: /^## (H-\d+)(?=\s|$)/i,
+  adr: /^## (?:\d+\.\s+)?(ADR-\d+)(?=[:\s]|$)/i,
+  lesson: /^### (?:\[[^\]]+\]\s+)?(L-\d+)(?=[:\s]|$)/i,
+};
+
 export function sections(kind: keyof typeof sources, filter: string) {
   const [path, heading] = sources[kind];
   const lines = readFileSync(path, "utf8").split(/\r?\n/);
   const hits: string[] = [];
+  const exact = /^(ADR|L|H)-\d+$/i.test(filter) ? identifiers[kind] : undefined;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
     if (!heading.test(line)) continue;
@@ -27,11 +34,10 @@ export function sections(kind: keyof typeof sources, filter: string) {
         `${i + 1} ${kind === "ui" ? body.match(/id="sg-([^"]+)"/)?.[1] : line}`,
       );
     else {
-      const exact = /^(ADR-\d+|L-\d+|H-\d+)$/i.test(filter);
       if (kind === "ui" && body.includes(`id="sg-${filter}"`)) return [body];
       if (
         exact
-          ? new RegExp(`\\b${filter}\\b`, "i").test(line)
+          ? exact.exec(line)?.[1]?.toLowerCase() === filter.toLowerCase()
           : body.toLowerCase().includes(filter.toLowerCase())
       )
         hits.push(body);

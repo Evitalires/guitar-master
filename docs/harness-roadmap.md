@@ -144,7 +144,7 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 ## H-009 · Recuperación de contexto con presupuesto
 
 - **Objetivo:** limitar búsquedas amplias y permitir referencias relacionadas en una operación acotada.
-- **Estado:** Pendiente de revisión.
+- **Estado:** Completado.
 - **Riesgo:** Medio.
 - **Dependencias:** H-001.
 - **Archivos:** `.agents/context.ts`, `tests/harness.test.ts`, `AGENTS.md`.
@@ -152,11 +152,11 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 - **Aceptación:** índice acotado, recuperación individual de H-XXX y pruebas de límites.
 - **Revisión:** Estándar.
 - **Verificación:** `bun test tests/harness.test.ts`, `bun .agents/context.ts harness H-001`.
-- **Evidencia:** context.ts agrupa referencias, delimita IDs y pagina por bytes UTF-8 sin dividir secciones. Pruebas de límites, índice, duplicados y ausencia.
+- **Evidencia:** Revisión estándar del 18-12-2026. H-001 aislado por CLI. Se comprobó la identidad de ADR, lección y tarea incluso con referencias en otros títulos. El índice y la consulta mixta se reconstruyeron sin pérdidas dentro del presupuesto UTF-8 por página. Pasaron las 15 pruebas del harness (136 aserciones).
 - **Plan:** Revisar · P0 · M · AM + AL.
 - **Dependencias propuestas:** Base H-001 y métricas H-010 para comparar.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** Revisar el presupuesto inicial de 8192 bytes con mediciones comparables en GM02.
+- **Próximo paso:** Ninguno en H-009. H-016 medirá el efecto de los 8192 bytes iniciales en GM02.
 
 ## H-010 · Telemetría automática de peticiones
 
@@ -200,18 +200,19 @@ No se encontraron impedimentos dentro del alcance aprobado. El adaptador conserv
 ## H-011 · Medición de resultados por tarea
 
 - **Objetivo:** separar coordinación, aceptación de tarea y resultado medido.
-- **Estado:** Pendiente de revisión.
+- **Estado:** Completado.
 - **Riesgo:** Medio.
 - **Dependencias:** H-010.
-- **Archivos:** `.agents/usage.ts`, `.agents/state.ts`, `.usage.local`, `tests/harness.test.ts`.
+- **Archivos:** `.agents/usage.ts`, `.agents/telemetry.ts`, `.usage.local`, `.telemetry.local`, `tests/harness.test.ts`.
 - **Requisitos:** no fabricar métricas ni presentar estimaciones como hechos; registrar tarea y veredicto.
 - **Aceptación:** esquema de resultados, consultas y pruebas de compatibilidad.
 - **Revisión:** Estándar.
 - **Verificación:** `bun test tests/harness.test.ts`.
-- **Evidencia:** Consulta por tarea y veredicto separado de coordinación, intentos, asistencia y cumplimiento. Pruebas con datos sintéticos y formato anterior.
+- **Evidencia:** Revisión estándar del 18-12-2026. Las 15 pruebas de harness (136 aserciones) incluyen consultas aisladas por tarea, reintentos, coordinación, asistencia, cumplimiento, veredicto único, datos desconocidos y compatibilidad con el formato anterior. Pasaron también las 7 pruebas sintéticas de GM01 (39 aserciones).
+- **Dependencia cubierta:** El contrato local v2 de H-010 permite registrar y consultar resultados. H-010 sigue abierto para fuentes adicionales y recogida automática, sin ampliación de permisos.
 - **Plan:** Revisar · P0 · M · AM.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** Revisar el contrato junto a H-010 antes de cerrar.
+- **Próximo paso:** Ninguno en H-011. H-014 conserva la validación de cierre.
 
 ## H-012 · Hooks portables y correcciones del doctor
 

@@ -363,3 +363,138 @@ test("continuity reports measured switches and stays without assuming cache or r
     report(batch({ ...a, provider: null }, b)).tasks[0]?.continuity[0]?.change,
   ).toBe("unknown");
 });
+test("exact lookup ignores cross references in other titles", () => {
+  withFixture((root) => {
+    for (const [kind, file, heading, id, other] of [
+      ["harness", "harness-roadmap.md", "## ", "H-001", "H-002"],
+      ["adr", "decisions.md", "## 1. ", "ADR-009", "ADR-010"],
+      ["lesson", "lessons.md", "### [2026-12-18] ", "L-041", "L-042"],
+    ] as const) {
+      const first = `${heading}${id} · original`;
+      writeFileSync(
+        join(root, "docs", file),
+        `${first}\n${heading}${other} · see ${id}\n`,
+      );
+      const result = spawnSync(
+        "bun",
+        [resolve(".agents/context.ts"), kind, id.toLowerCase()],
+        { cwd: root, encoding: "utf8" },
+      );
+      expect(result.status).toBe(0);
+      expect(result.stdout.trim()).toBe(first);
+    }
+  });
+});
+
+test("paged indexes and mixed mandatory sections round-trip without gaps", () => {
+  for (const query of [
+    ["harness"],
+    [
+      "harness",
+      "H-001",
+      "--also",
+      "lesson",
+      "L-041",
+      "--also",
+      "adr",
+      "ADR-014",
+    ],
+  ]) {
+    let offset = 0;
+    let budget = 100;
+    let text = "";
+    for (let step = 0; step < 50; step++) {
+      const p = contextPage([
+        ...query,
+        "--offset",
+        String(offset),
+        "--bytes",
+        String(budget),
+      ]);
+      expect(Buffer.byteLength(p.text)).toBeLessThanOrEqual(budget);
+      text += p.text;
+      if (!p.next) break;
+      offset = p.next.offset;
+      budget = Math.max(100, p.next.minBytes);
+    }
+    expect(text).toBe(contextPage([...query, "--bytes", "1000000"]).text);
+  }
+});
+test("attempt verdicts apply once across requests regardless of arrival order", () => {
+  const pending = { ...sample, passed: null };
+  const failed = { ...sample, event: "2", passed: false };
+  const retry = { ...sample, event: "3", attempt: "retry" };
+  for (const rows of [
+    [pending, failed, retry],
+    [retry, failed, pending],
+  ]) {
+    expect(report(batch(...rows)).tasks[0]).toMatchObject({
+      attempts: 2,
+      failedAttempts: 1,
+      accepted: null,
+      input: 60,
+    });
+  }
+  expect(report(batch(pending, retry)).tasks[0]?.failedAttempts).toBeNull();
+  for (const rows of [
+    [sample, failed],
+    [failed, sample],
+  ]) {
+    expect(report(batch(...rows)).tasks[0]).toMatchObject({
+      attempts: 1,
+      failedAttempts: 1,
+    });
+  }
+  expect(report(batch({ ...sample, unit: "task" })).tasks[0]).toMatchObject({
+    attempts: null,
+    failedAttempts: null,
+  });
+});
+test("appending a verdict preserves a valid unterminated JSONL record and task isolation", () => {
+  withFixture((root) => {
+    const cli = (args: string[], input = "") =>
+      spawnSync("bun", [resolve(".agents/usage.ts"), ...args], {
+        cwd: root,
+        input,
+        encoding: "utf8",
+      });
+    const path = join(root, ".telemetry.local");
+    writeFileSync(path, JSON.stringify(batch(sample)[0]));
+    const outcome = {
+      version: 2,
+      task: sample.task,
+      host: "manual",
+      kind: "outcome",
+      event: "done",
+      accepted: true,
+      technical: true,
+      assisted: false,
+    };
+    const data = [outcome, { ...sample, task: "another" }]
+      .map((row) => JSON.stringify(row))
+      .join("\n");
+    expect(cli(["--import"], data).status).toBe(0);
+    expect(cli(["--import"], data).stdout).toContain('"added":0');
+    const result = JSON.parse(cli(["--events", sample.task]).stdout);
+    expect(result.acceptedTasks).toBe(1);
+    expect(result.tasks).toHaveLength(1);
+    expect(result.tasks[0]).toMatchObject({
+      records: 1,
+      accepted: true,
+      compliant: null,
+      assisted: false,
+      input: 20,
+    });
+    expect(JSON.parse(cli(["--events", "another"]).stdout).acceptedTasks).toBe(
+      0,
+    );
+    const before = readFileSync(path, "utf8");
+    expect(
+      cli(
+        ["--import"],
+        JSON.stringify({ ...outcome, event: "conflict", accepted: false }),
+      ).status,
+    ).not.toBe(0);
+    expect(readFileSync(path, "utf8")).toBe(before);
+  });
+});
