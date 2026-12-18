@@ -12,6 +12,7 @@ Rige AGENTS.md, luego docs/decisions.md. Ante contradicciones entre documentos o
 - Consulta Modern Web Guidance (modern-web-guidance-plugin) para APIs web modernas, CSS, rendimiento o accesibilidad.
 
 ## Contexto en docs/
+En context.ts agrupa consultas con `--also`. Presupuesto conjunto de 8192 bytes ajustable con `--bytes`. Con salida 2 continúa desde el `--offset` indicado hasta recuperar todas las secciones obligatorias.
 Desde la raíz, `bun .agents/context.ts adr|lesson|ui|progress [texto]` lista encabezados o recupera secciones. Busca primero símbolos. Lee secciones pertinentes y amplía si hay dependencias o incertidumbre.
 - current.md para continuidad y phase-1.md para avances de Tiempo. decisions.md para decisiones técnicas y de producto antes de cambiar arquitectura, stack o algoritmos. sdd.md para contratos y examples.md para ejemplos. harness-roadmap.md para el registro de tareas del harness (recupéralas con bun .agents/context.ts harness H-XXX).
 - Antes de cambiar reproductor o pedagogía consulta phase-0/README.md. Distingue auditoría de propuestas. Antes de implementar fases identifica la salida en phase-0/roadmap.md. Para lecciones usa examples/AUG_MUSIC_THEORY/lecciones/INDEX.md.

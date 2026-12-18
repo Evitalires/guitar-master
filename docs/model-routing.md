@@ -39,6 +39,8 @@ Con `[]` se habilitan todos los proveedores elegibles. Sin archivo rige balanced
 
 ## Contexto y verificación
 
+H-009 · `bun .agents/context.ts harness H-009 --also lesson L-041 --also adr ADR-014` conserva el orden y elimina repeticiones. El límite inicial de 8192 bytes UTF-8 incluye saltos de línea de la salida estándar, también en índices. Es un valor de partida ajustable, sin equivalencia en tokens. Con código 2 queda material pendiente. Repetir la misma consulta con el desplazamiento de sección y presupuesto indicados en stderr. Si cambia la fuente, reiniciar sin desplazamiento. El código 1 señala error, por ejemplo una referencia inexistente.
+
 Antes del cierre, `bun run harness:preflight` comprueba los límites y enlaces locales de current y progress sin escribir recibos. Si hay más de cinco entradas, archiva las más antiguas y ajusta sus enlaces. La verificación final sigue siendo obligatoria.
 
 - `bun .agents/context.ts adr ADR-014`, `lesson L-035`, `ui rhythm`, `progress` o `history` (sustituir argumentos tras el script). Sin filtro lista secciones. Ver [estado](current.md) y [salida de Tiempo](phase-1.md).
@@ -64,6 +66,8 @@ Las simulaciones en `tests/task-router.test.ts` y `tests/harness.test.ts` cubren
 ## Medición real
 
 ### Eventos v2 de H-010 y H-011
+
+H-008 · Si la fuente confirma el orden, añadir a cada evento de uso `previous` con el identificador opaco del evento anterior de la misma tarea. En `--events`, continuity compara modelo y proveedor efectivos de cada par. Una referencia ausente o ambigua, una autorreferencia o una identidad incompleta producen unknown. Sin previous no se infiere secuencia. `prefixStable` (booleano) y `rebuildBytes` (bytes medidos de reconstrucción) son opcionales. Nunca deducirlos de la caché. No se modifica el selector.
 
 Desde la raíz, enviar exclusivamente metadatos JSONL autorizados por entrada estándar a `bun run harness:usage --import`. Un único escritor por checkout. Validación del lote antes de anexar a `.telemetry.local` ignorado. Sin lectura automática de sesiones ni credenciales. Ejemplo sintético de dos líneas para una copia de prueba:
 

@@ -12,7 +12,7 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 - **2026-12-18 · Auditoría y primeras mejoras del harness**
   - [Informe y protocolo GM02](archive/harness-v3-audit.md) y [registro aprobado](harness-roadmap.md).
   - H-010 y H-011 · Importación local v2, resultados explícitos y compatibilidad manual. 9 pruebas de harness y 76 aserciones. Pendientes fuente autorizada y revisión de privacidad.
-  - H-014 y H-015 · `bun run harness:preflight` correcto y 4 pruebas de harness con 37 aserciones.
+  - H-009 y H-008 · Contexto paginado y medición de continuidad. 11 pruebas de harness con 95 aserciones y 13 de router con 74. H-014 y H-015 siguen en progreso.
   - H-012 cerrado tras revisión estándar. Doctor correcto y 6 pruebas de harness con 53 aserciones. Registro real pendiente en H-013.
   - H-007 · [Inventario local](model-routing.md#inventario-local-h-007) y 19 pruebas de harness y router con 127 aserciones. Pendientes integración y revisión arquitectónica. Router suspendido y B2 pendiente de aprobación visual.
 

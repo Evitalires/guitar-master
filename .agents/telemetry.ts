@@ -79,6 +79,9 @@ function parse(raw: unknown, stored: boolean) {
       r.effort == null
         ? null
         : choice(r.effort, ["minimal", "low", "medium", "high", "xhigh"]),
+    previous: r.previous == null ? null : key(r.previous, stored),
+    prefixStable: flag(r.prefixStable),
+    rebuildBytes: count(r.rebuildBytes),
     input,
     cached,
     output: count(r.output),
@@ -123,6 +126,41 @@ function unique(events: Event[]) {
   return [...seen.values()];
 }
 
+function continuity(rows: Usage[]) {
+  const byEvent = new Map<string, Usage | null>();
+  for (const row of rows)
+    byEvent.set(row.event, byEvent.has(row.event) ? null : row);
+  return rows.flatMap((row) => {
+    if (!row.previous) return [];
+    const prev = byEvent.get(row.previous);
+    const comparable =
+      prev &&
+      prev !== row &&
+      prev.model &&
+      row.model &&
+      prev.provider &&
+      row.provider;
+    const change = !comparable
+      ? "unknown"
+      : prev.model !== row.model || prev.provider !== row.provider
+        ? "switch"
+        : "stay";
+    return [
+      {
+        event: row.event,
+        change,
+        prefixStable: row.prefixStable,
+        rebuildBytes: row.rebuildBytes,
+        cached: row.cached,
+        uncached:
+          row.input === null || row.cached === null
+            ? null
+            : row.input - row.cached,
+      },
+    ];
+  });
+}
+
 function taskReport(events: Event[]) {
   const rows = events.filter((e): e is Usage => e.kind === "usage");
   const outcomes = events.filter((e) => e.kind === "outcome");
@@ -150,6 +188,7 @@ function taskReport(events: Event[]) {
   return {
     task: events[0]?.task,
     records: rows.length,
+    continuity: continuity(rows),
     unit: rows[0]?.unit ?? null,
     attempts:
       !rows.length || rows[0]?.unit === "task"

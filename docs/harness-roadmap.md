@@ -127,7 +127,7 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 ## H-008 · Enrutamiento consciente de la continuidad de contexto
 
 - **Objetivo:** considerar la continuidad y el coste de reconstrucción al cambiar de modelo o proveedor.
-- **Estado:** Pendiente.
+- **Estado:** En progreso.
 - **Riesgo:** Medio.
 - **Dependencias:** H-007.
 - **Archivos:** `.agents/router.ts`, `.agents/skills/task-router/SKILL.md`, `tests/task-router.test.ts`.
@@ -135,16 +135,16 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 - **Aceptación:** pruebas de cambio, permanencia y caché; decisión explicada en la salida del router.
 - **Revisión:** Arquitectónica.
 - **Verificación:** `bun test tests/task-router.test.ts`.
-- **Evidencia:** small puede retener al padre, sin señal de reconstrucción.
+- **Evidencia:** telemetry.ts compara eventos enlazados de la misma tarea por modelo y proveedor confirmados. Pruebas de permanencia, cambio, caché cero y señal ausente.
 - **Plan:** Dividir · P1 · M · AM.
 - **Dependencias propuestas:** Inventario H-007 y H-010 para medir, H-007 completo y H-003 para decidir.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** Medir continuidad sin cambiar modelo. Probar permanencia y cambio para evitar reconstrucción.
+- **Próximo paso:** Revisión arquitectónica. Esperar H-007 completo, H-003 y autorización explícita antes de modificar decisiones del router.
 
 ## H-009 · Recuperación de contexto con presupuesto
 
 - **Objetivo:** limitar búsquedas amplias y permitir referencias relacionadas en una operación acotada.
-- **Estado:** Pendiente.
+- **Estado:** Pendiente de revisión.
 - **Riesgo:** Medio.
 - **Dependencias:** H-001.
 - **Archivos:** `.agents/context.ts`, `tests/harness.test.ts`, `AGENTS.md`.
@@ -152,11 +152,11 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 - **Aceptación:** índice acotado, recuperación individual de H-XXX y pruebas de límites.
 - **Revisión:** Estándar.
 - **Verificación:** `bun test tests/harness.test.ts`, `bun .agents/context.ts harness H-001`.
-- **Evidencia:** sections recupera H-001 con prueba, pero usa includes y no limita resultados.
+- **Evidencia:** context.ts agrupa referencias, delimita IDs y pagina por bytes UTF-8 sin dividir secciones. Pruebas de límites, índice, duplicados y ausencia.
 - **Plan:** Revisar · P0 · M · AM + AL.
 - **Dependencias propuestas:** Base H-001 y métricas H-010 para comparar.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** Fijar límites combinados, coincidencia delimitada y continuación explícita para reducir lecturas.
+- **Próximo paso:** Revisar el presupuesto inicial de 8192 bytes con mediciones comparables en GM02.
 
 ## H-010 · Telemetría automática de peticiones
 

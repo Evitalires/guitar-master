@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { sections } from "../.agents/context";
+import { contextPage, sections } from "../.agents/context";
 import { validateHooks } from "../.agents/doctor";
 import { validateState } from "../.agents/state";
 import { decode, report } from "../.agents/telemetry";
@@ -298,4 +298,68 @@ test("usage CLI keeps legacy summaries separate and imports sanitized JSONL once
     ).toBe(20);
     expect(JSON.parse(run([]).stdout).input).toBe(10);
   });
+});
+test("context bundles deduplicate exact IDs and enforce one UTF-8 budget", () => {
+  for (const [kind, partial] of [
+    ["lesson", "L-00"],
+    ["harness", "H-00"],
+    ["adr", "ADR-01"],
+  ] as const)
+    expect(sections(kind, partial)).toHaveLength(0);
+  const q = ["harness", "H-001"];
+  const first = contextPage(q);
+  expect(first.bytes).toBe(Buffer.byteLength(first.text));
+  expect(contextPage([...q, "--also", ...q])).toEqual(first);
+  const both = [...q, "--also", "lesson", "L-041"];
+  const page = contextPage([...both, "--bytes", String(first.bytes)]);
+  expect(page.text).toBe(first.text);
+  expect(page.next?.offset).toBe(1);
+  expect(contextPage([...both, "--offset", "1"]).text).toContain("L-041");
+  expect(contextPage([...q, "--bytes", "1"]).next).toMatchObject({
+    offset: 0,
+    minBytes: first.bytes,
+  });
+  expect(contextPage(["lesson", "--bytes", "100"]).remaining).toBeGreaterThan(
+    0,
+  );
+  expect(() => contextPage([...q, "--also", "lesson", "L-999"])).toThrow(
+    "No match",
+  );
+  expect(() => contextPage([...q, "--bytes", "0"])).toThrow("Invalid");
+  const run = spawnSync("bun", [".agents/context.ts", ...q, "--bytes", "1"], {
+    encoding: "utf8",
+  });
+  expect(run.status).toBe(2);
+  expect(run.stdout).toBe("");
+  expect(run.stderr).toContain("--offset 0");
+});
+test("continuity reports measured switches and stays without assuming cache or reconstruction", () => {
+  const a = { ...sample, provider: "openai" };
+  const b = { ...a, previous: a.event, event: "b", cached: null };
+  const c = {
+    ...a,
+    previous: "b",
+    event: "c",
+    model: "gpt-6.2-sol",
+    prefixStable: false,
+    rebuildBytes: 120,
+  };
+  const d = { ...c, event: "d", previous: "missing" };
+  const changes = report(batch(a, b, c, d)).tasks[0]?.continuity;
+  expect(changes?.[0]).toMatchObject({
+    change: "stay",
+    cached: null,
+    rebuildBytes: null,
+    prefixStable: null,
+  });
+  expect(changes?.[1]).toMatchObject({
+    change: "switch",
+    cached: 0,
+    rebuildBytes: 120,
+    prefixStable: false,
+  });
+  expect(changes?.[2]?.change).toBe("unknown");
+  expect(
+    report(batch({ ...a, provider: null }, b)).tasks[0]?.continuity[0]?.change,
+  ).toBe("unknown");
 });

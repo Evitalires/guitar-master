@@ -29,19 +29,91 @@ export function sections(kind: keyof typeof sources, filter: string) {
     else {
       const exact = /^(ADR-\d+|L-\d+|H-\d+)$/i.test(filter);
       if (kind === "ui" && body.includes(`id="sg-${filter}"`)) return [body];
-      if ((exact ? line : body).toLowerCase().includes(filter.toLowerCase()))
+      if (
+        exact
+          ? new RegExp(`\\b${filter}\\b`, "i").test(line)
+          : body.toLowerCase().includes(filter.toLowerCase())
+      )
         hits.push(body);
     }
   }
   return hits;
 }
+
+export function contextPage(args: string[]) {
+  let budget = 8192;
+  let offset = 0;
+  const queries: string[][] = [[]];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? "";
+    if (arg === "--also") queries.push([]);
+    else if (arg === "--bytes" || arg === "--offset") {
+      const raw = args[++i] ?? "";
+      const value = Number(raw);
+      if (
+        !/^\d+$/.test(raw) ||
+        !Number.isSafeInteger(value) ||
+        (arg === "--bytes" && value === 0)
+      )
+        throw Error(`Invalid ${arg}`);
+      if (arg === "--bytes") budget = value;
+      else offset = value;
+    } else queries.at(-1)?.push(arg);
+  }
+  const hits = new Set<string>();
+  const seen = new Set<string>();
+  for (const [kind, ...terms] of queries) {
+    if (!kind || !Object.hasOwn(sources, kind))
+      throw Error("Expected adr, lesson, ui, progress, harness or history");
+    const filter = terms.join(" ");
+    const id = JSON.stringify([kind, filter]);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const found = sections(kind as keyof typeof sources, filter);
+    if (!found.length)
+      throw Error(`No match for ${kind} ${filter}. Omit filter for index.`);
+    for (const hit of found) hits.add(hit);
+  }
+  const entries = [...hits];
+  if (offset >= entries.length) throw Error("Offset outside results");
+  let bytes = 0;
+  let end = offset;
+  while (end < entries.length) {
+    const size = Buffer.byteLength(entries[end] ?? "") + 1;
+    if (bytes + size > budget) break;
+    bytes += size;
+    end++;
+  }
+  const pending = entries[end];
+  return {
+    text: entries
+      .slice(offset, end)
+      .map((hit) => `${hit}\n`)
+      .join(""),
+    bytes,
+    remaining: entries.length - end,
+    next:
+      pending === undefined
+        ? null
+        : {
+            offset: end,
+            minBytes: Buffer.byteLength(pending) + 1,
+            heading: pending.split("\n", 1)[0]?.slice(0, 100),
+          },
+  };
+}
 if (import.meta.main) {
-  const [, , kind, ...query] = process.argv;
-  if (!kind || !Object.hasOwn(sources, kind))
-    throw new Error(
-      "Use adr, lesson, ui, progress, harness or history with an optional literal search",
-    );
-  const hits = sections(kind as keyof typeof sources, query.join(" "));
-  if (!hits.length) throw new Error("No match. Omit the query for the index.");
-  console.log(hits.join("\n"));
+  try {
+    const page = contextPage(process.argv.slice(2));
+    process.stdout.write(page.text);
+    if (page.next) {
+      console.error(
+        `Incomplete: ${page.remaining} pending. Repeat query with --offset ${page.next.offset} --bytes ${Math.max(8192, page.next.minBytes)} or larger. Next: ${page.next.heading}`,
+      );
+      process.exitCode = 2;
+    }
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : "Context error");
+    process.exitCode = 1;
+  }
 }
