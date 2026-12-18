@@ -282,6 +282,17 @@
   will-change: transform;
 }
 
+.b2-header {
+  position: absolute;
+  inset: 0 auto auto 0;
+  background: var(--bg-canvas);
+  pointer-events: none;
+}
+
+.b2-fixed-header {
+  display: block;
+}
+
 .b2-playhead {
   position: absolute;
   width: 2px;

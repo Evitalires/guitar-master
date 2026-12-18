@@ -11,7 +11,12 @@ import {
   bindEngravingPlayback,
   playbackFrame,
 } from "../src/engraving/playback";
-import { engravingDescription, renderEngravingSvg } from "../src/engraving/svg";
+import { planReviewStage } from "../src/engraving/stage-layout";
+import {
+  engravingDescription,
+  renderEngravingHeader,
+  renderEngravingSvg,
+} from "../src/engraving/svg";
 import {
   EVALUATION_PROJECTION,
   MOCK_LOOP_PROJECTION,
@@ -375,14 +380,14 @@ describe("B2 responsive composition", () => {
     ).toBe(false);
 
     const minimal = composeEngraving(PHRASE, {
-      availableHeight: 70,
+      availableHeight: 80,
       projection: MOCK_LOOP_PROJECTION,
       staffSpace: 6,
     });
     expect(minimal.fits).toBe(true);
     expect(minimal.layout.policy).toBe("minimal");
     expect(minimal.layout.staffSpace).toBe(6);
-    expect(minimal.layout.height).toBeLessThanOrEqual(70);
+    expect(minimal.layout.height).toBeLessThanOrEqual(80);
   });
 
   it("honors a requested starting policy and clamps the staff floor", () => {
@@ -647,5 +652,139 @@ describe("B2 deterministic static benchmark", () => {
     expect(first.metrics.svgNodeCount).toBeGreaterThan(0);
     expect(first.metrics.svgNodeCount).toBeLessThan(1_200);
     expect(previewLaps(CHARTS.gestures.loopBeats).length).toBeGreaterThan(0);
+  });
+});
+
+describe("External review regressions", () => {
+  it("keeps the header out of the moving copies and shows the octave only for guitar", () => {
+    const guitar = engrave(CHARTS.voices);
+    expect(guitar.headerClearance).toBeGreaterThanOrEqual(0);
+    const track = renderEngravingSvg(guitar, {
+      scrolling: true,
+      laps: [0, 1, 2],
+      fixedSize: true,
+    });
+    expect(track).not.toContain('data-layer="clef"');
+    expect(track.match(/data-lap-offset="/g)).toHaveLength(3);
+    const header = renderEngravingHeader(guitar);
+    expect(header.match(/data-layer="clef"/g)).toHaveLength(1);
+    expect(header).toContain("b2-octave");
+    expect(
+      renderEngravingHeader(
+        buildEngraving(CHARTS.voices, { pitch: "concert" }),
+      ),
+    ).not.toContain("b2-octave");
+  });
+
+  it("anchors chords at their bar onset and includes the technique span in its bounds", () => {
+    const layout = engrave(CHARTS.em);
+    for (const chord of layout.chart.chords) {
+      const x = layout.projection.xAt(
+        layout.chart.pickup + chord.bar * layout.chart.beatsPerBar,
+      );
+      expect(
+        layout.annotations.some(
+          (a) => a.kind === "chord" && a.text === chord.name && a.x === x,
+        ),
+      ).toBe(true);
+    }
+    for (const range of layout.ranges.filter((r) => r.kind === "link")) {
+      const annotation = layout.annotations.find(
+        (a) => a.kind === "technique" && a.text === range.label,
+      );
+      expect(annotation).toBeDefined();
+      expect(
+        (annotation?.bounds.right ?? 0) - (annotation?.bounds.left ?? 0),
+      ).toBeGreaterThan(10);
+    }
+    assertNoAnnotationCollisions(layout);
+  });
+
+  it("optimizes staff space without removing explicitly required aids", () => {
+    const result = composeEngraving(PHRASE, {
+      availableHeight: 240,
+      projection: MOCK_LOOP_PROJECTION,
+      optimizeStaffSpace: true,
+      requiredAssistance: ["counts"],
+      visibleAssistance: ["counts"],
+    });
+    expect(result.fits).toBe(true);
+    expect(result.layout.staffSpace).toBeGreaterThan(6);
+    expect(result.layout.annotations.some((a) => a.kind === "count")).toBe(
+      true,
+    );
+    expect(result.layout.annotations.some((a) => a.kind === "chord")).toBe(
+      false,
+    );
+    const small = composeEngraving(PHRASE, {
+      availableHeight: 40,
+      projection: MOCK_LOOP_PROJECTION,
+      optimizeStaffSpace: true,
+      requiredAssistance: ["counts"],
+    });
+    expect(small.fits).toBe(false);
+    expect(small.layout.annotations.some((a) => a.kind === "count")).toBe(true);
+  });
+
+  it("updates occurrence metadata when a single written event repeats", () => {
+    const track = {
+      style: { transform: "" },
+      dataset: {} as Record<string, string>,
+    };
+    const root = {
+      querySelector: (selector: string) =>
+        selector === ".b2-track" ? track : null,
+      querySelectorAll: () => [
+        { dataset: { eventId: "one", beat: "0", attack: "true" } },
+      ],
+    } as unknown as HTMLElement;
+    const clock = new PlaybackClock(
+      { loopBeats: 1, bpm: 60, playing: true },
+      0,
+    );
+    const handle = bindEngravingPlayback({
+      root,
+      clock,
+      playing: false,
+      now: () => 0,
+    });
+    expect(track.dataset.eventId).toBe("one");
+    expect(track.dataset.lap).toBe("0");
+    handle.paint(1000);
+    expect(track.dataset.eventId).toBe("one");
+    expect(track.dataset.lap).toBe("1");
+    clock.seek(0, 1000);
+    const frame = handle.paint(1000);
+    expect(track.dataset.traversal).toBe(String(frame?.traversal));
+    expect(track.dataset.lap).toBe(String(frame?.lap));
+    handle.stop();
+  });
+});
+
+describe("Experimental height-aware stage budget", () => {
+  it("preserves reference allocation and reports an impossible compact fit", () => {
+    expect(planReviewStage("standard-tab", 500, false)).toMatchObject({
+      staffHeight: 120,
+      tabHeight: 240,
+      stageHeight: 360,
+      fits: true,
+    });
+    expect(planReviewStage("standard-tab", 263, true)).toMatchObject({
+      staffHeight: 120,
+      tabHeight: 143,
+      stageHeight: 263,
+      fits: true,
+    });
+    expect(planReviewStage("standard-tab", 208, true)).toMatchObject({
+      staffHeight: 120,
+      tabHeight: 120,
+      fits: false,
+      overflowPx: 32,
+    });
+    expect(planReviewStage("standard", 240, true)).toMatchObject({
+      staffHeight: 240,
+      tabHeight: 0,
+      fits: true,
+    });
   });
 });

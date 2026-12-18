@@ -62,6 +62,10 @@ Las capturas equivalentes de Ember Steps (incluida la composición `minimal` a 1
 
 Demuestra desplazamiento continuo del track, playhead fijo en `x = 84`, `policy: full`, `fits: true`, `overflowPx: 0`, 3 vueltas disponibles y costura de bucle en torno a 6,05 s (cuadro 90, paso de `lap 0` a `lap 1`).
 
+## 7. B2 revisado tras revisión externa
+
+`07-revised-b2/` contiene capturas locales del B2 revisado en la evaluación real: [compact-stage-120.png](07-revised-b2/compact-stage-120.png) (encabezado fijo, 3 vueltas, staff 8 px) y [voices-sheet.png](07-revised-b2/voices-sheet.png) (clave, 4/4, alteraciones despejadas, indicador de octava, acordes anclados al inicio del compás). Las correcciones aplicadas y su validación están en [review-corrections.md](review-corrections.md). Los ZIP de `exports/` son del estado previo a la revisión.
+
 ## Criterios de aprobación antes de integrar B2
 
 1. Proporciones Bravura, claves, alteraciones, beams, tresillos, ligaduras, voces, técnicas, strums, acentos y letras en las hojas.

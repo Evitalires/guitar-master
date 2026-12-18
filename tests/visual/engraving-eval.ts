@@ -7,7 +7,8 @@
  *   view=sheet|stage (B2; stage renders the clocked compact Mock Loop composition)
  *   variant=240|120 (Astage and B2 stage height allocation)
  *   policy=full|compact|minimal (B2 optional starting annotation policy)
- *   staff=10|6 (B2 design staff space; stage defaults to 6)
+ *   staff=10|6 (optional fixed staff space; stage otherwise optimizes 6–10)
+ *   assist=chords,counts,strums,lyrics (required aids in stage)
  *   pitch=guitar|concert (B2 staff pitch preference)
  *   autoplay=1 (B2 stage starts the shared PlaybackClock)
  *
@@ -16,6 +17,7 @@
 import { mount } from "svelte";
 import {
   type AnnotationPolicyId,
+  type AssistanceLayer,
   buildEngraving,
   composeEngraving,
 } from "../../src/engraving/engraver";
@@ -24,12 +26,16 @@ import {
   type PlaybackFrame,
   bindEngravingPlayback,
 } from "../../src/engraving/playback";
-import { renderEngravingSvg } from "../../src/engraving/svg";
+import {
+  renderEngravingHeader,
+  renderEngravingSvg,
+} from "../../src/engraving/svg";
 import {
   EVALUATION_PROJECTION,
   MOCK_LOOP_PROJECTION,
   playheadX,
 } from "../../src/engraving/temporal";
+import { createBrowserTextMeasurer } from "../../src/engraving/text-metrics";
 import { previewLaps } from "../../src/renderer/highway-projection";
 import { EM_STUDY, VOICE_STUDY } from "../../src/renderer/highway-songs";
 import { PlaybackClock } from "../../src/renderer/playback-clock";
@@ -53,7 +59,8 @@ type FixtureId =
   | "voices"
   | "em"
   | "collision"
-  | "unsupported";
+  | "unsupported"
+  | "unsupported-tuplet";
 type ProtoId = "A" | "B" | "C" | "Astage" | "B2";
 
 const query = new URLSearchParams(location.search);
@@ -217,6 +224,26 @@ const FIXTURES: Record<FixtureId, RhythmChart> = {
   em: songRhythmChart(loopSection(EM_STUDY, 0, 8)),
   collision: collisionChart(),
   unsupported: unsupportedChart(),
+  "unsupported-tuplet": {
+    ...FIGURES,
+    title: "Unsupported quintuplet (structurally valid events)",
+    events: Array.from(
+      { length: 5 },
+      (_, i): RhythmChartEvent => ({
+        id: `quint-${i}`,
+        kind: "note",
+        voice: "solo",
+        beat: i / 5,
+        duration: 1 / 5,
+        value: 16,
+        attack: true,
+        step: 28,
+        midi: 60,
+        spelling: "C",
+        tuplet: "quintuplet",
+      }),
+    ),
+  },
 };
 
 const PROTO_LABELS: Record<ProtoId, string> = {
@@ -326,7 +353,15 @@ function mountB2Stage(
   readonly metrics: Record<string, number | string>;
   readonly controller: B2StageController;
 } {
-  const staffSpace = parseStaff(query.get("staff"), 6);
+  const staffSpace = parseStaff(
+    query.get("staff"),
+    availableHeight >= 240 ? 10 : 8,
+  );
+  const requiredAssistance = (query.get("assist") ?? "")
+    .split(",")
+    .filter((aid): aid is AssistanceLayer =>
+      ["chords", "counts", "strums", "lyrics"].includes(aid),
+    );
   const pitch: StaffPitch =
     query.get("pitch") === "concert" ? "concert" : "guitar";
   const requestedPolicy = parsePolicy(query.get("policy"));
@@ -336,6 +371,9 @@ function mountB2Stage(
     staffSpace,
     pitch,
     policy: requestedPolicy,
+    requiredAssistance,
+    measureAnnotationText: createBrowserTextMeasurer(mountHost),
+    optimizeStaffSpace: query.get("staff") === null,
   });
   const layout = composition.layout;
   const laps = previewLaps(chart.loopBeats);
@@ -355,18 +393,22 @@ function mountB2Stage(
     laps,
     className: "b2-stage-svg",
     fixedSize: true,
+    scrolling: true,
   });
   const playhead = document.createElement("div");
   playhead.className = "b2-playhead";
   playhead.setAttribute("aria-hidden", "true");
   playhead.style.left = `${playheadX(MOCK_LOOP_PROJECTION)}px`;
-  playhead.style.top = `${Math.max(0, -layout.viewBox.y)}px`;
+  playhead.style.top = "0px";
   playhead.style.height = `${layout.viewBox.height.toFixed(2)}px`;
-  viewport.append(track, playhead);
+  const header = document.createElement("div");
+  header.className = "b2-header";
+  header.innerHTML = renderEngravingHeader(layout);
+  viewport.append(track, header, playhead);
 
   const meta = document.createElement("div");
   meta.className = "b2-stage-meta";
-  meta.textContent = `stage ${availableHeight}px · ${layout.policy} · staff ${layout.staffSpace}px · design ${layout.width.toFixed(0)}×${layout.height.toFixed(1)}px · ${composition.fits ? "fits" : `overflow ${composition.overflowPx}px`} · ${laps.length} laps`;
+  meta.textContent = `stage ${availableHeight}px · ${layout.policy} · staff ${layout.staffSpace}px · design ${layout.width.toFixed(0)}×${layout.height.toFixed(1)}px · ${composition.fits ? "fits" : `overflow ${composition.overflowPx}px`} · ${laps.length} laps${composition.alternative ? ` · ${composition.alternative}` : ""}`;
   stage.append(viewport, meta);
   mountHost.appendChild(stage);
 
@@ -499,6 +541,7 @@ function mountB2Stage(
 }
 
 async function main(): Promise<void> {
+  await document.fonts.ready;
   const chart = FIXTURES[fixtureId];
   if (!chart) throw new Error(`Unknown fixture: ${fixtureId}`);
 
@@ -578,11 +621,18 @@ async function main(): Promise<void> {
         staffSpace,
         policy: parsePolicy(query.get("policy")) ?? "full",
         pitch,
+        measureAnnotationText: createBrowserTextMeasurer(mountHost),
       });
       const wrapper = document.createElement("div");
       wrapper.className = "eval-sheet b2-sheet";
       wrapper.innerHTML = renderEngravingSvg(layout, { minStaffGap: 6 });
       mountHost.appendChild(wrapper);
+      if (layout.headerClearance < 0) {
+        const warning = document.createElement("p");
+        warning.className = "b2-stage-meta";
+        warning.textContent = layout.warnings.join(" ");
+        mountHost.appendChild(warning);
+      }
       metrics = {
         designWidth: layout.width,
         designHeight: layout.height,

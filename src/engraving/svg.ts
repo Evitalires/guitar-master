@@ -24,6 +24,8 @@ export interface SvgRenderOptions {
    * Used by the clocked stage, where the sheet is translated in design pixels.
    */
   readonly fixedSize?: boolean;
+  /** Exclude contextual header; mount renderEngravingHeader separately. */
+  readonly scrolling?: boolean;
 }
 
 function pitchLabel(pitch: EngravingLayout["pitch"]): string {
@@ -61,15 +63,19 @@ export function renderEngravingSvg(
     ["ties", layout.layers.ties],
     ["annotations", layout.layers.annotations],
   ] as const;
+  const visibleLayers = options.scrolling
+    ? layers.filter(([name]) => name !== "clef")
+    : layers;
 
   const body =
     laps.length === 1
-      ? layers
+      ? visibleLayers
           .map(([name, markup]) => `<g data-layer="${name}">${markup}</g>`)
           .join("")
       : laps
           .map((lap) => {
-            const inner = layers
+            const inner = visibleLayers
+              .filter(([name]) => name !== "clef" || lap === laps[0])
               .map(([name, markup]) => `<g data-layer="${name}">${markup}</g>`)
               .join("");
             return `<g data-lap-offset="${lap}" transform="translate(${(lap * loopShift).toFixed(2)}, 0)">${inner}</g>`;
@@ -114,6 +120,18 @@ export function renderEngravingSvg(
   ${body}
   ${hits}
 </svg>`;
+}
+
+/** Fixed contextual header, with the same coordinate system as the track. */
+export function renderEngravingHeader(layout: EngravingLayout): string {
+  const width =
+    layout.headerBounds.right + Math.max(1.5, layout.staffSpace * 0.15);
+  const { y, height } = layout.viewBox;
+  const lines = Array.from({ length: 5 }, (_, i) => {
+    const lineY = i * layout.staffSpace;
+    return `<line class="b2-staff-line" x1="0" x2="${width}" y1="${lineY}" y2="${lineY}" stroke-width="${(0.13 * layout.staffSpace).toFixed(2)}" />`;
+  }).join("");
+  return `<svg class="b2-fixed-header" xmlns="http://www.w3.org/2000/svg" viewBox="0 ${y.toFixed(2)} ${width} ${height.toFixed(2)}" width="${width}" height="${height.toFixed(2)}" preserveAspectRatio="xMinYMin meet" aria-hidden="true">${lines}<g data-layer="clef">${layout.layers.clef}</g></svg>`;
 }
 
 export interface SheetMarkupOptions extends SvgRenderOptions {

@@ -135,7 +135,22 @@ export interface EngravedAnnotation {
   readonly optional: boolean;
 }
 
+export type AssistanceLayer = "chords" | "counts" | "strums" | "lyrics";
+
+export type AnnotationTextMeasurer = (
+  kind: EngravedAnnotation["kind"],
+  text: string,
+  fontSize: number,
+  anchor: "start" | "middle" | "end",
+) => Bounds | undefined;
+
 export interface EngravingOptions {
+  /** Optional browser-provided ink metrics relative to x=0, baseline=0. */
+  readonly measureAnnotationText?: AnnotationTextMeasurer;
+  /** Explicit active learning aids survive compact/minimal composition. */
+  readonly requiredAssistance?: readonly AssistanceLayer[];
+  /** Optional allowed aids; omitted means retain the existing policy defaults. */
+  readonly visibleAssistance?: readonly AssistanceLayer[];
   readonly projection?: TemporalProjection;
   /** Staff-space size in design pixels. Minimum legible value is 6. */
   readonly staffSpace?: number;
@@ -159,6 +174,9 @@ export interface EngravingLayout {
   };
   readonly staffBand: { readonly top: number; readonly bottom: number };
   readonly coreBounds: Bounds;
+  /** Header ink and clearance are independent of the temporal anchor. */
+  readonly headerBounds: Bounds;
+  readonly headerClearance: number;
   readonly layers: {
     readonly staff: string;
     readonly clef: string;
@@ -449,8 +467,18 @@ function textDraft(
   optional: boolean,
   className: string,
   startX = x,
+  measure?: AnnotationTextMeasurer,
 ): AnnotationDraft {
-  const relative = textInk(text, x, 0, fontSize, anchor);
+  const fallback = textInk(text, x, 0, fontSize, anchor);
+  const measured = measure?.(kind, text, fontSize, anchor);
+  const relative =
+    measured && isValidBounds(measured)
+      ? unionBounds(fallback, {
+          ...measured,
+          left: measured.left + x,
+          right: measured.right + x,
+        })
+      : fallback;
   const anchorText =
     anchor === "middle" ? "middle" : anchor === "end" ? "end" : "start";
   return {
@@ -509,7 +537,35 @@ export function buildEngraving(
   }
   const pitch = options.pitch ?? "guitar";
   const policy = options.policy ?? "full";
-  const flags = ANNOTATION_POLICIES[policy];
+  const flags = { ...ANNOTATION_POLICIES[policy] };
+  if (options.visibleAssistance) {
+    for (const aid of ["chords", "counts", "strums", "lyrics"] as const) {
+      flags[aid] = flags[aid] && options.visibleAssistance.includes(aid);
+    }
+  }
+  for (const aid of options.requiredAssistance ?? []) flags[aid] = true;
+
+  const draftText = (
+    kind: EngravedAnnotation["kind"],
+    text: string,
+    x: number,
+    fontSize: number,
+    anchor: "start" | "middle" | "end",
+    optional: boolean,
+    className: string,
+    startX = x,
+  ): AnnotationDraft =>
+    textDraft(
+      kind,
+      text,
+      x,
+      fontSize,
+      anchor,
+      optional,
+      className,
+      startX,
+      options.measureAnnotationText,
+    );
 
   const G = staffSpace;
   const HALF = G / 2;
@@ -592,16 +648,32 @@ export function buildEngraving(
   for (let line = 0; line <= 4; line += 1) {
     const y = line * G;
     staffLayer.push(
-      `<line class="b2-staff-line" x1="${projection.startX - 76}" y1="${y}" x2="${(width - 8).toFixed(2)}" y2="${y}" stroke-width="${LINE_W.toFixed(2)}" />`,
+      `<line class="b2-staff-line" x1="0" y1="${y}" x2="${(width - 8).toFixed(2)}" y2="${y}" stroke-width="${LINE_W.toFixed(2)}" />`,
     );
   }
 
-  // Clef and time signature.
-  const clefOriginX = projection.startX - 84;
-  clefLayer.push(
-    glyph("gClef", clefOriginX, yStep(32), G, "b2-clef", "", false),
+  // Place the header from actual glyph ink, independently of beat 0.
+  // Keep its extents in layout so the first accidental/bar can be checked.
+  const headerPad = Math.max(1.5, 0.15 * G);
+  const clefBox = glyphBox("gClef");
+  const clefOriginX = headerPad - clefBox.swx * G;
+  const clefY = yStep(32);
+  let headerBounds = glyphInk("gClef", clefOriginX, clefY, G);
+  clefLayer.push(glyph("gClef", clefOriginX, clefY, G, "b2-clef"));
+  if (pitch === "guitar") {
+    // Use the existing vendored numeral; no runtime music font needed.
+    const small = 0.48 * G;
+    const b = glyphBox("timeSig8");
+    const center = (headerBounds.left + headerBounds.right) / 2;
+    const x = center - ((b.swx + b.nex) * small) / 2;
+    const y = headerBounds.bottom + 0.2 * G + b.ney * small;
+    headerBounds = unionBounds(headerBounds, glyphInk("timeSig8", x, y, small));
+    clefLayer.push(glyph("timeSig8", x, y, small, "b2-clef b2-octave"));
+  }
+  const timeWidth = Math.max(
+    ...chart.timeSignature.map((digit) => glyphBox(`timeSig${digit}`).w * G),
   );
-  const timeX = projection.startX - 44;
+  const timeX = headerBounds.right + headerPad + timeWidth / 2;
   for (const [digit, rowY] of [
     [chart.timeSignature[0], yStep(36)],
     [chart.timeSignature[1], yStep(32)],
@@ -609,7 +681,8 @@ export function buildEngraving(
     const name = `timeSig${digit}`;
     const b = glyphBox(name);
     const originX = timeX - ((b.swx + b.nex) / 2) * G;
-    clefLayer.push(glyph(name, originX, rowY, G, "b2-timesig", "", false));
+    headerBounds = unionBounds(headerBounds, glyphInk(name, originX, rowY, G));
+    clefLayer.push(glyph(name, originX, rowY, G, "b2-timesig"));
   }
 
   // Pre-compute beam directions.
@@ -1212,6 +1285,16 @@ export function buildEngraving(
     barXs.push(x);
   }
   barXs.push(xBeat(chart.loopBeats));
+  const firstMusicLeft = Math.min(
+    ...barXs,
+    ...[...eventInk.values()].map((ink) => ink.left),
+  );
+  const headerClearance = firstMusicLeft - headerBounds.right - headerPad;
+  if (headerClearance < 0) {
+    warnings.push(
+      `Header clearance insufficient by ${(-headerClearance).toFixed(2)} px; reduce staff size or allocate a shared wider inset.`,
+    );
+  }
   for (const x of barXs) {
     barLayer.push(
       `<line class="b2-barline" x1="${x.toFixed(2)}" y1="${(-0.4 * G).toFixed(2)}" x2="${x.toFixed(2)}" y2="${(STAFF_BOTTOM + 0.4 * G).toFixed(2)}" stroke-width="${(0.14 * G).toFixed(2)}" />`,
@@ -1220,6 +1303,8 @@ export function buildEngraving(
 
   // Annotation rows: above the staff (accents, tuplets, techniques, header).
   let cursorTop = coreMinY;
+  const lowerTuplets: AnnotationDraft[] = [];
+  const lowerTechniques: AnnotationDraft[] = [];
   const commitAbove = (placed: readonly PlacedAnnotation[]): void => {
     for (const item of placed) {
       annotations.push({
@@ -1304,15 +1389,22 @@ export function buildEngraving(
       const centerX = (x1 + x2) / 2;
       const originX = centerX - ((b.swx + b.nex) / 2) * small;
       const halfHeight = ((b.ney - b.swy) / 2) * small;
-      tupletDrafts.push({
+      const below = Boolean(
+        beamed && first.beam && beamInfo.get(first.beam)?.down,
+      );
+      (below ? lowerTuplets : tupletDrafts).push({
         kind: "tuplet",
         text: "3",
         x: centerX,
         relative: {
-          left: originX + b.swx * small,
-          right: originX + b.nex * small,
+          left: beamed
+            ? originX + b.swx * small
+            : Math.min(originX + b.swx * small, x1, x2) - 0.55,
+          right: beamed
+            ? originX + b.nex * small
+            : Math.max(originX + b.nex * small, x1, x2) + 0.55,
           top: -b.ney * small,
-          bottom: -b.swy * small + (beamed ? 0 : 6),
+          bottom: Math.max(-b.swy * small, beamed ? 0 : halfHeight + 6.55),
         },
         optional: false,
         render: (baseline, lane) =>
@@ -1341,49 +1433,100 @@ export function buildEngraving(
   // Technique labels and graphical ranges above the staff.
   const ranges = techniqueRanges(chart.events);
   if (flags.techniques && ranges.length > 0) {
-    const techniqueDrafts = ranges.map((range) => {
-      const begin = xBeat(range.start);
-      const end = xBeat(range.end);
-      const x = range.kind === "link" ? (begin + end) / 2 : xBeat(range.start);
-      const draft = textDraft(
-        "technique",
-        range.label,
-        x,
-        10,
-        "middle",
-        false,
-        "b2-tech",
-      );
-      if (range.kind === "mark") return draft;
-      const members = escapeXml(range.members.join(" "));
-      const stroke = (0.14 * G).toFixed(2);
-      // Graphical range marks sit just below the label baseline, toward the
-      // staff, and are included in the collision bounds.
-      const extent = range.kind === "internal" ? 4 : 4;
-      const relative: Bounds = {
-        ...draft.relative,
-        bottom: Math.max(draft.relative.bottom, extent + 1),
-      };
-      return {
-        ...draft,
-        relative,
-        after: (baseline: number) => {
-          if (range.kind === "link") {
+    const techniqueDrafts = ranges
+      .map((range) => {
+        const from =
+          range.kind === "link"
+            ? headByEventId.get(range.members[0] ?? "")
+            : undefined;
+        const to =
+          range.kind === "link"
+            ? headByEventId.get(range.members.at(-1) ?? "")
+            : undefined;
+        const begin = from ? from.x + 0.45 * G : xBeat(range.start);
+        const end = to ? to.x - 0.45 * G : xBeat(range.end);
+        const x =
+          range.kind === "link" ? (begin + end) / 2 : xBeat(range.start);
+        const below = Boolean(
+          from &&
+            to &&
+            from.y >= MIDDLE_Y &&
+            to.y >= MIDDLE_Y &&
+            !groupByEventId.get(from.event.id)?.down,
+        );
+        const draft = draftText(
+          "technique",
+          range.label,
+          x,
+          10,
+          "middle",
+          false,
+          "b2-tech",
+        );
+        if (range.kind === "mark") return draft;
+        const members = escapeXml(range.members.join(" "));
+        const stroke = (0.14 * G).toFixed(2);
+        // Graphical range marks sit just below the label baseline, toward the
+        // staff, and are included in the collision bounds.
+        const halfStroke = 0.07 * G;
+        const rangeStart = range.kind === "mute" ? begin + 12 : begin;
+        const rangeEnd =
+          range.kind === "link" ? end : Math.max(rangeStart, end - 6);
+        const deltaY = from && to ? to.y - from.y : 0;
+        const curveY = below
+          ? -17 - Math.abs(deltaY) / 2
+          : 9 + Math.abs(deltaY) / 2;
+        const curveStartY = curveY - deltaY / 2;
+        const curveEndY = curveY + deltaY / 2;
+        const curveControlY = curveY + (below ? 7 : -7);
+        const relative: Bounds = {
+          left:
+            Math.min(draft.relative.left, rangeStart, rangeEnd) - halfStroke,
+          right:
+            Math.max(draft.relative.right, rangeStart, rangeEnd) + halfStroke,
+          top: Math.min(
+            draft.relative.top,
+            range.kind === "link"
+              ? Math.min(curveStartY, curveEndY, curveControlY) - halfStroke
+              : range.kind === "mute"
+                ? -4 - halfStroke
+                : -halfStroke,
+          ),
+          bottom: Math.max(
+            draft.relative.bottom,
+            (range.kind === "link"
+              ? Math.max(curveStartY, curveEndY, curveControlY)
+              : range.kind === "mute"
+                ? 1
+                : 4) + halfStroke,
+          ),
+        };
+        const placedDraft: AnnotationDraft = {
+          ...draft,
+          relative,
+          after: (baseline: number) => {
+            if (range.kind === "link") {
+              return [
+                `<path class="b2-technique-link" data-technique="link" data-members="${members}" d="M ${begin.toFixed(2)} ${(baseline + curveStartY).toFixed(2)} Q ${((begin + end) / 2).toFixed(2)} ${(baseline + curveControlY).toFixed(2)} ${end.toFixed(2)} ${(baseline + curveEndY).toFixed(2)}" fill="none" stroke-width="${stroke}" stroke-linecap="round" />`,
+              ];
+            }
+            if (range.kind === "mute") {
+              return [
+                `<path class="b2-technique-mute" data-technique="mute" data-members="${members}" d="M ${(begin + 12).toFixed(2)} ${(baseline - 4).toFixed(2)} H ${rangeEnd.toFixed(2)} v 5" fill="none" stroke-width="${stroke}" />`,
+              ];
+            }
             return [
-              `<path class="b2-technique-link" data-technique="link" data-members="${members}" d="M ${begin.toFixed(2)} ${baseline.toFixed(2)} q ${((end - begin) / 2).toFixed(2)} 7 ${(end - begin).toFixed(2)} 0" fill="none" stroke-width="${stroke}" stroke-linecap="round" />`,
+              `<path class="b2-technique-internal" data-technique="internal" data-members="${members}" stroke-dasharray="3 3" d="M ${begin.toFixed(2)} ${(baseline + 4).toFixed(2)} H ${rangeEnd.toFixed(2)}" fill="none" stroke-width="${stroke}" />`,
             ];
-          }
-          if (range.kind === "mute") {
-            return [
-              `<path class="b2-technique-mute" data-technique="mute" data-members="${members}" d="M ${(begin + 12).toFixed(2)} ${(baseline - 4).toFixed(2)} H ${(end - 6).toFixed(2)} v 5" fill="none" stroke-width="${stroke}" />`,
-            ];
-          }
-          return [
-            `<path class="b2-technique-internal" data-technique="internal" data-members="${members}" stroke-dasharray="3 3" d="M ${begin.toFixed(2)} ${(baseline + 4).toFixed(2)} H ${(end - 6).toFixed(2)}" fill="none" stroke-width="${stroke}" />`,
-          ];
-        },
-      };
-    });
+          },
+        };
+        if (below) {
+          lowerTechniques.push(placedDraft);
+          return null;
+        }
+        return placedDraft;
+      })
+      .filter((item): item is AnnotationDraft => item !== null);
     const { placed, edge } = placeRow(techniqueDrafts, cursorTop, "above", 2);
     commitAbove(placed);
     if (placed.length > 0) cursorTop = edge;
@@ -1396,19 +1539,17 @@ export function buildEngraving(
       for (let bar = 0; bar < chart.bars; bar += 1) {
         const beat = chart.pickup + bar * chart.beatsPerBar;
         const label = String((chart.firstBar ?? 0) + bar + 1);
-        const x = xBeat(beat) + 4;
+        const x = xBeat(beat) - 12;
         headerDrafts.push(
-          textDraft("measure", label, x, 9, "start", true, "b2-measure", x),
+          draftText("measure", label, x, 9, "end", true, "b2-measure", x),
         );
       }
     }
     if (flags.chords) {
       for (const chord of chart.chords) {
-        const x = xBeat(
-          chart.pickup + chord.bar * chart.beatsPerBar + chart.beatsPerBar / 2,
-        );
+        const x = xBeat(chart.pickup + chord.bar * chart.beatsPerBar);
         headerDrafts.push(
-          textDraft("chord", chord.name, x, 13, "middle", true, "b2-chord"),
+          draftText("chord", chord.name, x, 13, "start", true, "b2-chord"),
         );
       }
     }
@@ -1431,12 +1572,19 @@ export function buildEngraving(
         optional: item.draft.optional,
       });
       annotationLayer.push(item.draft.render(item.baseline, item.lane));
+      for (const extra of item.draft.after?.(item.baseline) ?? [])
+        annotationLayer.push(extra);
     }
   };
+  for (const drafts of [lowerTuplets, lowerTechniques]) {
+    const { placed, edge } = placeRow(drafts, bottomCursor, "below");
+    commitBelow(placed);
+    if (placed.length > 0) bottomCursor = edge;
+  }
 
   if (flags.counts && chart.counts.length > 0) {
     const countDrafts = chart.counts.map((token) =>
-      textDraft(
+      draftText(
         "count",
         token.text,
         xBeat(token.beat),
@@ -1461,7 +1609,7 @@ export function buildEngraving(
             : strum.strum === "ghost"
               ? "\u2193"
               : "\u2193";
-      return textDraft(
+      return draftText(
         "strum",
         symbol,
         xBeat(strum.beat),
@@ -1480,7 +1628,7 @@ export function buildEngraving(
     const lyrics = lyricRows(chart.events, projection.beatWidth);
     if (lyrics.length > 0) {
       const lyricDrafts = lyrics.map((label) =>
-        textDraft(
+        draftText(
           "lyric",
           label.text,
           xBeat(label.beat),
@@ -1629,6 +1777,8 @@ export function buildEngraving(
       right: Math.max(coreMaxX, width),
       bottom: coreMaxY,
     },
+    headerBounds,
+    headerClearance,
     layers,
     events: finalizedEvents,
     onsets: onsetList,
@@ -1660,6 +1810,8 @@ export interface ComposeOptions extends EngravingOptions {
   readonly availableHeight: number;
   /** Minimum legible staff space in CSS pixels (default 6). */
   readonly minStaffSpace?: number;
+  /** When true, seek the largest staff gap retaining the most requested aids. */
+  readonly optimizeStaffSpace?: boolean;
 }
 
 /**
@@ -1683,10 +1835,31 @@ export function composeEngraving(
   ) {
     throw new RangeError("availableHeight must be finite and positive");
   }
+  if (
+    !Number.isFinite(minStaffSpace) ||
+    minStaffSpace < 6 ||
+    minStaffSpace > 10
+  ) {
+    throw new RangeError("minStaffSpace must be between 6 and 10");
+  }
+  const preferred = Math.max(
+    minStaffSpace,
+    options.staffSpace ?? (options.optimizeStaffSpace ? 10 : 6),
+  );
+  if (!Number.isFinite(preferred) || preferred > 10)
+    throw new RangeError("staffSpace must be between 6 and 10");
+  const sizes = [preferred];
+  if (options.optimizeStaffSpace) {
+    for (let size = preferred - 0.5; size > minStaffSpace; size -= 0.5)
+      sizes.push(size);
+    if (sizes.at(-1) !== minStaffSpace) sizes.push(minStaffSpace);
+  }
   const baseOptions: EngravingOptions = {
     projection: options.projection,
-    staffSpace: Math.max(minStaffSpace, options.staffSpace ?? 6),
     pitch: options.pitch,
+    requiredAssistance: options.requiredAssistance,
+    visibleAssistance: options.visibleAssistance,
+    measureAnnotationText: options.measureAnnotationText,
   };
   const allPolicies: AnnotationPolicyId[] = ["full", "compact", "minimal"];
   const requested = options.policy;
@@ -1695,21 +1868,33 @@ export function composeEngraving(
     : allPolicies;
   let last: EngravingLayout | undefined;
   for (const policy of order) {
-    const layout = buildEngraving(chart, { ...baseOptions, policy });
-    last = layout;
-    if (layout.height <= options.availableHeight) {
-      return { layout, fits: true, overflowPx: 0, alternative: null };
+    for (const staffSpace of sizes) {
+      const layout = buildEngraving(chart, {
+        ...baseOptions,
+        policy,
+        staffSpace,
+      });
+      last = layout;
+      if (
+        layout.height <= options.availableHeight &&
+        layout.headerClearance >= 0
+      ) {
+        return { layout, fits: true, overflowPx: 0, alternative: null };
+      }
     }
   }
   if (!last) {
     throw new Error("Engraving composition produced no layout");
   }
-  const overflowPx = Number((last.height - options.availableHeight).toFixed(2));
+  const overflowPx = Math.max(
+    0,
+    Number((last.height - options.availableHeight).toFixed(2)),
+  );
   return {
     layout: last,
     fits: false,
     overflowPx,
-    alternative: `Minimal staff-only policy needs ${last.height.toFixed(1)} px at staff space ${last.staffSpace} px; allocate at least that height or scroll vertically. Non-uniform scaling is prohibited.`,
+    alternative: `Composition needs ${last.height.toFixed(1)} px at staff space ${last.staffSpace} px; allocate at least that height or scroll vertically.${last.headerClearance < 0 ? " Header clearance also requires a wider shared inset." : ""} Non-uniform scaling is prohibited.`,
   };
 }
 

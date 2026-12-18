@@ -2,7 +2,7 @@
 
 Fase 6 (Aplicación y audio real) implementada en práctica y **abierta**: faltan validación acústica, rendimiento y revisión en equipo físico, y la aprobación visual de transiciones. [Evidencia de fase 6](phase-6.md).
 
-- [Grabado](engraving-investigation.md): enmienda ADR-011 aprobada. Candidato B2 aislado en `src/engraving/` con 21 pruebas y evidencia en `docs/engraving-evidence/`; **integración bloqueada hasta aprobación visual explícita**. Producción ya usa escala uniforme, composición `full`/`compact`/`minimal` y Mock Loop apilado por debajo de 814 px, conservando 120/240.
+- [Grabado](engraving-investigation.md): enmienda ADR-011 aprobada. Candidato B2 aislado en `src/engraving/` con 26 pruebas y evidencia en `docs/engraving-evidence/`; correcciones de revisión externa aplicadas ([nota](engraving-b2-review/review-corrections.md)). **Integración bloqueada hasta aprobación visual explícita**. Producción ya usa escala uniforme, composición `full`/`compact`/`minimal` y Mock Loop apilado por debajo de 814 px, conservando 120/240.
 - [Validación de tickets](phase-2-6-validation.md): pendientes teléfono físico en paisaje, teclado/foco, aprobación de glifos/técnicas y escucha comparativa.
 - Staff pitch guarda guitarra/concierto (ADR-012). [Últimas comprobaciones](progress.md) y [política de modelos](model-routing.md).
 

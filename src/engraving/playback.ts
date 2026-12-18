@@ -107,7 +107,9 @@ export function bindEngravingPlayback(
   }
 
   let previousBeat = Number.NaN;
-  let previousActive = "";
+  let previousActive: string | undefined;
+  let previousLap: number | undefined;
+  let previousTraversal: number | undefined;
   const apply = (nowMs: number): PlaybackFrame | null => {
     if (!track) return null;
     const position = clock.loopAt(nowMs);
@@ -124,7 +126,13 @@ export function bindEngravingPlayback(
     if (frame.activeEventId !== previousActive) {
       previousActive = frame.activeEventId;
       track.dataset.eventId = frame.activeEventId;
+    }
+    if (frame.lap !== previousLap) {
+      previousLap = frame.lap;
       track.dataset.lap = String(frame.lap);
+    }
+    if (frame.traversal !== previousTraversal) {
+      previousTraversal = frame.traversal;
       track.dataset.traversal = String(frame.traversal);
     }
     return frame;

@@ -269,7 +269,7 @@ Capturas representativas de B2:
 
 ### 4.6 Pruebas y verificación
 
-- [tests/engraving-b2.test.ts](../tests/engraving-b2.test.ts): **21 pruebas, 0 fallos, 6982 aserciones**; cubre validación ruidosa, límites de hueco (6–10 px), corrección musical (ligaduras, tresillos, acordes/segundas, técnicas, altura guitarra/concierto), anclas y colisiones, composición responsive 240/120/minimal/no cabe, contrato SVG (escala uniforme, tokens, `<desc>`, escape, copias de bucle), proyección compartida, reproducción con reloj y benchmark estático determinista.
+- [tests/engraving-b2.test.ts](../tests/engraving-b2.test.ts): **26 pruebas, 0 fallos, 7506 aserciones**; cubre validación ruidosa (incluido quintillo no soportado), límites de hueco (6-10 px), corrección musical (ligaduras, tresillos, acordes/segundas, técnicas, altura guitarra/concierto), anclas y colisiones, composición responsive 240/120/minimal/no cabe con optimización de staff-space y ayudas requeridas, encabezado fijo, métricas de texto de navegador, contrato SVG (escala uniforme, tokens, `<desc>`, escape, copias de bucle), proyección compartida, reproducción con reloj (incluido evento único) y benchmark estático determinista.
 - Pruebas de producción/estilo: `tests/ui-components.test.ts` y `tests/player-stage.test.ts` siguen cubriendo tokens, contratos y stage; `bun run check`, `bun test` y `bun run build` se ejecutan al cierre de esta documentación.
 - **Sin afirmación de paridad profesional, 60 fps sostenidos ni exactitud acústica:** las mediciones de render son estáticas y no sustituyen dispositivo físico, escucha ni revisión humana independiente.
 
@@ -288,3 +288,7 @@ Capturas representativas de B2:
 3. Revisar `collision` (37 anotaciones, 2 carriles) y `unsupported` (error visible y ruidoso, sin sustitución silenciosa).
 4. Confirmar que las correcciones interim de producción son aceptables: escala uniforme, composición tight `full`/`compact`/`minimal`, Mock Loop apilado por debajo de 814 px y scroll horizontal de especímenes a 390.
 5. Aprobar o rechazar explícitamente la **integración de B2** y su alcance (Styleguide y/o `RhythmNotationView`, cableado de `playback.ts`, conservación de pastillas/tokens/interacciones) antes de modificar producción. Hasta entonces B2 permanece aislado en `src/engraving/`.
+
+### 4.9 Correcciones de revisión externa aplicadas (2026-12-17)
+
+Se aplicó el parche de revisión externa sobre B2 aislado (`src/engraving/engraver.ts`, `playback.ts`, `svg.ts`, nuevos `stage-layout.ts` y `text-metrics.ts`; `tests/engraving-b2.test.ts`, `tests/visual/engraving-eval.ts` y `.css`). Incluye encabezado fijo separado del track de bucle, despeje de encabezado y alteraciones, indicador de octava de guitarra, metadatos de vuelta/recorrido para evento único, acordes al inicio del compás, límites de rangos de técnica y tresillos, medición de texto opcional por Canvas, búsqueda adaptativa de staff-space con ayudas requeridas y plan experimental de altura (`planReviewStage`, sin usar aún en Styleguide). Detalles y verificación local en [review-corrections.md](engraving-b2-review/review-corrections.md); capturas en `docs/engraving-b2-review/07-revised-b2/`. La integración en el Mock Loop real y la aprobación visual humana siguen pendientes.
