@@ -6,6 +6,12 @@ Historial completo de fases y sesiones anteriores movido desde [docs/progress.md
 
 ## Sesión anterior
 
+- **2026-12-14 · Fase 4 · Player Lab**
+  - Guía con cuenta previa, clic, batería sintética, huecos, bucles A/B y respuestas simuladas. El transporte comparte evento, recorrido y vuelta entre pentagrama, TAB y mástil.
+  - Tiempo inyectado para 406 selecciones A/B y 120 ataques. [Mediciones y guion manual](../phase-4.md).
+  - Corregidos el inicio con audio suspendido, la reanudación fuera de fase y la recuperación durante la cuenta previa. Verificación global con `bun run check`, 241 pruebas y `bun run build`.
+  - Pendientes la comprobación acústica, la revisión física, el rendimiento sostenido y la aprobación visual.
+
 - **2026-12-14 · Harness P0–P2**
   - Selector por categoría, preferencias locales y fallos por hilo. Diagnóstico, revisión según riesgo, medición por tarea y [lista de Tiempo](phase-1.md).
   - Sol completó la prueba de lectura solo GPT. OpenCode rechazó el envío por límite gratuito. El selector propuso Luna sin ejecutar el relevo. Gemini excluido en este equipo.

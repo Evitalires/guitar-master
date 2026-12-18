@@ -4,6 +4,10 @@ Registro autoritativo de tareas de migración del harness. No sustituye el [esta
 
 Estados admitidos: Pendiente, Listo, En progreso, Bloqueado, Pendiente de revisión, Completado. Ninguna tarea pasa a Completado sin verificación y revisión exigidas.
 
+Propuesta del 18-12-2026 para revisión humana. Los 16 estados originales y actuales son Pendiente. La evidencia parcial no cierra tickets. «Dependencias» conserva el contrato original. Las propuestas solo separan entregas, sin dispensar verificaciones ni revisiones. Base H-001 significa la medición sin GLM. [Informe, orden, pruebas y reversión](archive/harness-v3-audit.md).
+
+P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 queda diferido. S indica cambio local, M cruza contratos y L requiere varios entornos o estado persistente. AL, AM y AH indican Astra Light, Medium y High en orden de intervención. Toda asignación es provisional.
+
 ## H-001 · Baseline y compatibilidad con GLM
 
 - **Objetivo:** medir el harness actual y verificar compatibilidad con GLM 5.3 Free sin cambiar contratos existentes.
@@ -15,9 +19,10 @@ Estados admitidos: Pendiente, Listo, En progreso, Bloqueado, Pendiente de revisi
 - **Aceptación:** pruebas de ruta y uso para GLM; comportamiento previo conservado.
 - **Revisión:** Estándar.
 - **Verificación:** `bun run check`, `bun test`, evidencia de línea base.
-- **Evidencia:** Pendiente.
+- **Evidencia:** Base d543554 verificada, siete claves estáticas. GLM ausente en modelKey y uso.
+- **Plan:** Dividir · P0 · S · AM.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** ejecutar la inspección inicial y registrar la línea base.
+- **Próximo paso:** Congelar referencia para comparar. Diferir GLM hasta disponer de ID y necesidad, probar ruta y uso antes del cierre.
 
 ## H-002 · Enrutamiento premium con Astra primero
 
@@ -30,9 +35,11 @@ Estados admitidos: Pendiente, Listo, En progreso, Bloqueado, Pendiente de revisi
 - **Aceptación:** decisión premium determinista y probada con catálogos de ejemplo.
 - **Revisión:** Arquitectónica.
 - **Verificación:** `bun test tests/task-router.test.ts`, `bun run route --catalog`.
-- **Evidencia:** Pendiente.
+- **Evidencia:** balanced inicia implementación con Sol, quality con Astra. P03 falló cierre, P04 100.
+- **Plan:** Revisar · P1 · M · AM.
+- **Dependencias propuestas:** Base H-001, inventario H-007, H-006, H-014 y H-011.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** comparar preferencias y documentar la política propuesta.
+- **Próximo paso:** Comparar Light acotado y Medium complejo en simulación para reducir coste de errores.
 
 ## H-003 · Selección según esfuerzo de razonamiento
 
@@ -45,9 +52,11 @@ Estados admitidos: Pendiente, Listo, En progreso, Bloqueado, Pendiente de revisi
 - **Aceptación:** decisiones y pruebas cubren categorías y esfuerzos; el anfitrión conserva la última palabra.
 - **Revisión:** Estándar.
 - **Verificación:** `bun test tests/task-router.test.ts`.
-- **Evidencia:** Pendiente.
+- **Evidencia:** Request y select no separan esfuerzo del ID.
+- **Plan:** Retener · P1 · S · AM.
+- **Dependencias propuestas:** Base H-001, H-002 e inventario H-007.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** definir el campo y su contrato de salida.
+- **Próximo paso:** Probar esfuerzo solicitado, soportado y efectivo para evitar equivalencias falsas.
 
 ## H-004 · Evaluación de Terra y Luna
 
@@ -60,9 +69,10 @@ Estados admitidos: Pendiente, Listo, En progreso, Bloqueado, Pendiente de revisi
 - **Aceptación:** Terra y Luna se enrutan solo cuando corresponda y las ausencias se explican.
 - **Revisión:** Estándar.
 - **Verificación:** `bun run route --catalog`, `bun test tests/task-router.test.ts`.
-- **Evidencia:** Pendiente.
+- **Evidencia:** Luna ya es candidata mecánica sin ejecución probada. Terra ausente.
+- **Plan:** Diferir · P3 · M · AM.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** incorporar entradas al catálogo con pruebas de exclusión.
+- **Próximo paso:** Medir solo con catálogo confirmado y ventaja plausible para ampliar alternativas.
 
 ## H-005 · Perfiles premium, híbrido y solo gratuito
 
@@ -75,9 +85,10 @@ Estados admitidos: Pendiente, Listo, En progreso, Bloqueado, Pendiente de revisi
 - **Aceptación:** cada perfil tiene reglas explícitas y pruebas de solape y exclusión.
 - **Revisión:** Arquitectónica.
 - **Verificación:** `bun test tests/task-router.test.ts`.
-- **Evidencia:** Pendiente.
+- **Evidencia:** Tres estrategias y exclusiones, sin perfil independiente.
+- **Plan:** Retener · P1 · M · AM.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** diseñar la matriz de perfiles.
+- **Próximo paso:** Cruzar perfil y estrategia para impedir consumo fuera del recurso autorizado.
 
 ## H-006 · Gestión compartida de cuotas
 
@@ -90,9 +101,11 @@ Estados admitidos: Pendiente, Listo, En progreso, Bloqueado, Pendiente de revisi
 - **Aceptación:** pruebas de cuota agotada, reinicio, ámbitos y recuperación sin bucles.
 - **Revisión:** Arquitectónica.
 - **Verificación:** `bun test tests/task-router.test.ts`, `bun test tests/harness.test.ts`.
-- **Evidencia:** Pendiente.
+- **Evidencia:** cooldowns cubre modelo e hilo o reset global por modelo, sin grupo compartido.
+- **Plan:** Dividir · P1 · L · AM.
+- **Dependencias propuestas:** Base H-001, inventario H-007 y contrato H-010.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** modelar ámbitos y migrar el formato local.
+- **Próximo paso:** Definir grupos confirmados y probar concurrencia para evitar reintentos sobre saldo común.
 
 ## H-007 · Integración de capacidades del anfitrión
 
@@ -105,9 +118,11 @@ Estados admitidos: Pendiente, Listo, En progreso, Bloqueado, Pendiente de revisi
 - **Aceptación:** matriz de capacidades documentada y comprobada cuando el host lo permita.
 - **Revisión:** Arquitectónica.
 - **Verificación:** pruebas de simulación y comprobación de anfitrión disponible.
-- **Evidencia:** Pendiente.
+- **Evidencia:** GM01 documenta ejecuciones, el selector solo expresa intención.
+- **Plan:** Dividir · P0 · M · AM.
+- **Dependencias propuestas:** Base H-001 para inventario, añadir H-002 para integración.
 - **Bloqueos:** Depende de capacidades observables de T3 Code, OpenCode, Codex y Antigravity.
-- **Próximo paso:** inventariar anfitriones y señales disponibles.
+- **Próximo paso:** Inventariar señales y permisos antes de diseñar rutas para evitar delegación ficticia.
 
 ## H-008 · Enrutamiento consciente de la continuidad de contexto
 
@@ -120,9 +135,11 @@ Estados admitidos: Pendiente, Listo, En progreso, Bloqueado, Pendiente de revisi
 - **Aceptación:** pruebas de cambio, permanencia y caché; decisión explicada en la salida del router.
 - **Revisión:** Arquitectónica.
 - **Verificación:** `bun test tests/task-router.test.ts`.
-- **Evidencia:** Pendiente.
+- **Evidencia:** small puede retener al padre, sin señal de reconstrucción.
+- **Plan:** Dividir · P1 · M · AM.
+- **Dependencias propuestas:** Inventario H-007 y H-010 para medir, H-007 completo y H-003 para decidir.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** definir la señal de continuidad.
+- **Próximo paso:** Medir continuidad sin cambiar modelo. Probar permanencia y cambio para evitar reconstrucción.
 
 ## H-009 · Recuperación de contexto con presupuesto
 
@@ -135,9 +152,11 @@ Estados admitidos: Pendiente, Listo, En progreso, Bloqueado, Pendiente de revisi
 - **Aceptación:** índice acotado, recuperación individual de H-XXX y pruebas de límites.
 - **Revisión:** Estándar.
 - **Verificación:** `bun test tests/harness.test.ts`, `bun .agents/context.ts harness H-001`.
-- **Evidencia:** `context.ts` ya reconoce H-XXX; falta presupuesto combinado y pruebas de truncado.
+- **Evidencia:** sections recupera H-001 con prueba, pero usa includes y no limita resultados.
+- **Plan:** Revisar · P0 · M · AM + AL.
+- **Dependencias propuestas:** Base H-001 y métricas H-010 para comparar.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** añadir presupuesto y pruebas de exceso.
+- **Próximo paso:** Fijar límites combinados, coincidencia delimitada y continuación explícita para reducir lecturas.
 
 ## H-010 · Telemetría automática de peticiones
 
@@ -150,9 +169,11 @@ Estados admitidos: Pendiente, Listo, En progreso, Bloqueado, Pendiente de revisi
 - **Aceptación:** esquema versionado, compatibilidad manual y pruebas de privacidad.
 - **Revisión:** Arquitectónica y privacidad.
 - **Verificación:** `bun test tests/harness.test.ts`, `bun run harness:usage`.
-- **Evidencia:** Pendiente.
+- **Evidencia:** usage exige caché numérica. GM01 recuperó totales externos, sin colector del proyecto.
+- **Plan:** Dividir · P0 · L · AM + AL.
+- **Dependencias propuestas:** Base H-001 e inventario H-007, validar cada fuente antes de automatizar.
 - **Bloqueos:** Depende de metadatos reales del anfitrión.
-- **Próximo paso:** documentar campos disponibles por host.
+- **Próximo paso:** Versionar esquema nullable y probar importación autorizada para atribuir consumo.
 
 ## H-011 · Medición de resultados por tarea
 
@@ -165,9 +186,10 @@ Estados admitidos: Pendiente, Listo, En progreso, Bloqueado, Pendiente de revisi
 - **Aceptación:** esquema de resultados, consultas y pruebas de compatibilidad.
 - **Revisión:** Estándar.
 - **Verificación:** `bun test tests/harness.test.ts`.
-- **Evidencia:** Pendiente.
+- **Evidencia:** summary agrupa aceptación por clave y rol, sin veredicto de cumplimiento.
+- **Plan:** Revisar · P0 · M · AM.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** definir el registro mínimo de resultado.
+- **Próximo paso:** Separar intento, coordinación, aceptación y ayuda para comparar tareas equivalentes.
 
 ## H-012 · Hooks portables y correcciones del doctor
 
@@ -180,9 +202,10 @@ Estados admitidos: Pendiente, Listo, En progreso, Bloqueado, Pendiente de revisi
 - **Aceptación:** doctor comprueba la configuración portable y falla ante desviaciones.
 - **Revisión:** Estándar.
 - **Verificación:** `bun run harness:doctor`, `bun test tests/harness.test.ts`.
-- **Evidencia:** Pendiente.
+- **Evidencia:** doctor.ts:79 falla con Pre-hook configuration mismatch. Tres comandos absolutos.
+- **Plan:** Retener · P0 · S · AL.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** normalizar el comando de hooks y su expectativa.
+- **Próximo paso:** Alinear pre, post y stop con la raíz real para evitar ejecutar otro checkout.
 
 ## H-013 · Integración de aplicación en tiempo de ejecución
 
@@ -195,9 +218,10 @@ Estados admitidos: Pendiente, Listo, En progreso, Bloqueado, Pendiente de revisi
 - **Aceptación:** matriz de enforcement observado con lecturas permitidas y escrituras protegidas denegadas.
 - **Revisión:** Arquitectónica.
 - **Verificación:** prueba real por anfitrión disponible y `bun run harness:doctor`.
-- **Evidencia:** Pendiente.
+- **Evidencia:** guard se prueba con payloads simulados, sin registro demostrado por cliente.
+- **Plan:** Dividir · P1 · L · AM.
 - **Bloqueos:** Depende de anfitriones disponibles.
-- **Próximo paso:** ejecutar una prueba controlada por anfitrión.
+- **Próximo paso:** Probar cada anfitrión autorizado en copia desechable para delimitar garantías reales.
 
 ## H-014 · Mejoras de verificación y estado
 
@@ -210,9 +234,10 @@ Estados admitidos: Pendiente, Listo, En progreso, Bloqueado, Pendiente de revisi
 - **Aceptación:** pruebas de huella, recibo, cambio de estado y fallo de enlace.
 - **Revisión:** Estándar.
 - **Verificación:** `bun test tests/harness.test.ts`, `bun run harness:doctor`.
-- **Evidencia:** Pendiente.
+- **Evidencia:** validateState ya detectó seis fechas en P03. Faltan comprobaciones de cierre P01 y P05.
+- **Plan:** Dividir · P0 · M · AL + AM.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** identificar brechas en las pruebas actuales.
+- **Próximo paso:** Exponer preflight con validateState y pruebas de límites primero. Después validar cierre y recibos para evitar fallos tardíos.
 
 ## H-015 · Cobertura de regresión
 
@@ -225,9 +250,11 @@ Estados admitidos: Pendiente, Listo, En progreso, Bloqueado, Pendiente de revisi
 - **Aceptación:** cada cambio del harness tiene prueba de comportamiento y borde.
 - **Revisión:** Estándar.
 - **Verificación:** `bun test tests/harness.test.ts tests/task-router.test.ts`.
-- **Evidencia:** Pendiente.
+- **Evidencia:** Tres pruebas de harness y trece de router cubren contratos parciales.
+- **Plan:** Retener · P0 · M · AL.
+- **Dependencias propuestas:** Base H-001, transversal desde la primera entrega.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** mantener la matriz de cobertura al cerrar cada tarea.
+- **Próximo paso:** Añadir caso normal y límite en cada entrega para detectar regresiones desde el inicio.
 
 ## H-016 · Benchmarks controlados de modelos y harness
 
@@ -240,6 +267,8 @@ Estados admitidos: Pendiente, Listo, En progreso, Bloqueado, Pendiente de revisi
 - **Aceptación:** protocolo reproducible y resultados registrados con límites.
 - **Revisión:** Arquitectónica.
 - **Verificación:** ejecución controlada y revisión de resultados.
-- **Evidencia:** Pendiente.
+- **Evidencia:** GM01 mide cinco implementaciones de una tarea, sin comparación entre harnesses.
+- **Plan:** Dividir · P0/P2 · L · AM + AH.
+- **Dependencias propuestas:** Base H-001 para protocolo. H-009 a H-011, H-014 y cobertura H-015 para GM02. Conservar dependencias originales para comparación completa.
 - **Bloqueos:** Depende de telemetría y perfiles estables.
-- **Próximo paso:** definir el protocolo mínimo de medición.
+- **Próximo paso:** Aislar efecto del contexto en GM02 antes de comparar rutas y proveedores.

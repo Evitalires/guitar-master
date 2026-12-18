@@ -9,6 +9,11 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 ## Últimas Sesiones Completadas
 
+- **2026-12-18 · Auditoría del harness**
+  - [Informe y protocolo GM02](archive/harness-v3-audit.md) y [registro de 16 tareas pendientes](harness-roadmap.md). Sin cambios de ejecución.
+  - Línea base con `bun run verify`, check sin errores ni avisos, 320 pruebas y 45 834 aserciones. Doctor falla por ruta de pre-hook (H-012, L-041).
+  - Pendiente aprobación del primer incremento H-014 con H-015. Router suspendido y B2 pendiente de aprobación visual.
+
 Archivo documental del 14 de diciembre de 2026 · [Conversación de diseño y Fase 0](archive/design-conversation/README.md). Se preservaron 33 mensajes, ocho citas y la imagen de referencia sin cambiar la fase activa.
 
 El 16 de diciembre, Astra 6.3 contrastó la evaluación del proyecto con la implementación. El [roadmap](phase-0/roadmap.md) enlaza 15 [tickets por fase](phase-0/tickets.md) con criterios de aceptación y dependencias.
@@ -46,11 +51,3 @@ El usuario aprobó la enmienda a ADR-012 y autorizó ejecutar los tickets pendie
   - Edge comprobó la continuidad de evento, recorrido y vuelta, la pausa y el movimiento reducido. El intervalo mediano de 17,24 ms superó el presupuesto de 16,67 ms. [Evidencia](phase-5.md).
   - La revisión corrigió los saltos al cambiar velocidad, las etiquetas bloqueadas por una cámara pendiente y los cortes prematuros cerca del retorno. Verificación global con 249 pruebas y build.
   - Pendientes la aprobación visual, la evaluación acústica y la medición física de rendimiento.
-
-- **2026-12-14 · Fase 4 · Player Lab**
-  - Guía con cuenta previa, clic, batería sintética, huecos, bucles A/B y respuestas simuladas. El transporte comparte evento, recorrido y vuelta entre pentagrama, TAB y mástil.
-  - Tiempo inyectado para 406 selecciones A/B y 120 ataques. [Mediciones y guion manual](phase-4.md).
-  - Corregidos el inicio con audio suspendido, la reanudación fuera de fase y la recuperación durante la cuenta previa. Verificación global con `bun run check`, 241 pruebas y `bun run build`.
-  - Pendientes la comprobación acústica, la revisión física, el rendimiento sostenido y la aprobación visual.
-
-

@@ -13,6 +13,11 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 - **Regla preventiva:** Regla concreta o check automático para que no vuelva a ocurrir.
 ```
 
+### [2026-12-18] L-041 [harness] Comandos de hooks en copias aisladas
+- **Síntoma:** `bun run harness:doctor` se detuvo en doctor.ts:79 con `Pre-hook configuration mismatch` aunque la suite pasó.
+- **Causa raíz:** El diagnóstico espera un comando relativo y hooks.json fija las tres rutas a una máquina y un directorio.
+- **Regla preventiva:** En H-012 comprobar el mismo contrato para pre, post y stop desde dos raíces distintas. Verificar aparte la ejecución real del cliente.
+
 ### [2026-12-14] L-040 [timing] Primer cuadro tras reanudar
 - **Síntoma:** En Edge, al iniciar [2,6) sin cuenta, el primer ID desaparecía un cuadro y regresaba sin cambiar de recorrido.
 - **Causa raíz:** El primer cuadro ya estaba en cola antes de fijar el ancla. Con ancla en 100 ms y lectura en 96 ms, el reloj extrapolaba hacia atrás y simulaba una entrada negativa.
