@@ -18,7 +18,10 @@ function check(name: string, run: () => void): void {
 }
 
 function view(svg: string): { left: number; right: number; width: number } {
-  const values = svg.match(/viewBox="([^"]+)"/)?.[1]?.split(/\s+/).map(Number);
+  const values = svg
+    .match(/viewBox="([^"]+)"/)?.[1]
+    ?.split(/\s+/)
+    .map(Number);
   assert.ok(values && values.length === 4 && values.every(Number.isFinite));
   const left = values[0] ?? 0;
   const width = values[2] ?? 0;
@@ -74,23 +77,37 @@ check("B1: a single selected non-zero lap is translated", () => {
     fixedSize: true,
     laps: [2],
   });
-  const match = svg.match(/data-lap-offset="2"[^>]*transform="translate\(\s*([\d.]+)[,\s]+0(?:\.0+)?\s*\)"/);
+  const match = svg.match(
+    /data-lap-offset="2"[^>]*transform="translate\(\s*([\d.]+)[,\s]+0(?:\.0+)?\s*\)"/,
+  );
   assert.ok(match, "missing translated lap 2");
   assert.ok(
-    Math.abs(Number(match[1]) - 2 * PHRASE.loopBeats * layout.projection.beatWidth) < 0.01,
+    Math.abs(
+      Number(match[1]) - 2 * PHRASE.loopBeats * layout.projection.beatWidth,
+    ) < 0.01,
   );
   assert.equal(view(svg).left, 0);
   assert.ok(!svg.includes('data-layer="clef"'));
 });
 
-check("B2: existing lap-zero and multiple-lap coordinates remain stable", () => {
-  const layout = buildEngraving(PHRASE);
-  const expected = layout.viewBox.width + 2 * PHRASE.loopBeats * layout.projection.beatWidth;
-  const svg = renderEngravingSvg(layout, { scrolling: true, laps: [0, 1, 2] });
-  assert.ok(Math.abs(view(svg).width - expected) < 0.01);
-  assert.equal(svg.match(/data-lap-offset="/g)?.length, 3);
-  assert.equal(view(renderEngravingSvg(layout, { laps: [0], scrolling: true })).left, 0);
-});
+check(
+  "B2: existing lap-zero and multiple-lap coordinates remain stable",
+  () => {
+    const layout = buildEngraving(PHRASE);
+    const expected =
+      layout.viewBox.width + 2 * PHRASE.loopBeats * layout.projection.beatWidth;
+    const svg = renderEngravingSvg(layout, {
+      scrolling: true,
+      laps: [0, 1, 2],
+    });
+    assert.ok(Math.abs(view(svg).width - expected) < 0.01);
+    assert.equal(svg.match(/data-lap-offset="/g)?.length, 3);
+    assert.equal(
+      view(renderEngravingSvg(layout, { laps: [0], scrolling: true })).left,
+      0,
+    );
+  },
+);
 
 function bindFixture() {
   const track = {
