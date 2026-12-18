@@ -220,6 +220,63 @@ const sample = {
 };
 const batch = (...items: unknown[]) =>
   decode(items.map((item) => JSON.stringify(item)).join("\n"));
+test("disjoint Codex turn totals reconcile with request totals even after replay", () => {
+  const first = { ...sample, cached: 12, reasoning: 1, calls: 1 };
+  const second = { ...first, event: "r2", input: 8, cached: 2 };
+  const third = { ...first, event: "r3", input: 10, cached: 5 };
+  const requests = report(batch(first, second, third)).tasks[0];
+  const turns = batch(
+    {
+      ...first,
+      unit: "turn",
+      event: "t1",
+      input: 28,
+      cached: 14,
+      output: 8,
+      reasoning: 2,
+      calls: 2,
+    },
+    { ...third, unit: "turn", event: "t2" },
+  );
+  const result = report([...turns, ...turns]).tasks[0];
+  const measured = {
+    input: 38,
+    cached: 19,
+    uncached: 19,
+    output: 12,
+    reasoning: 3,
+    calls: 3,
+  };
+  expect(requests).toMatchObject(measured);
+  expect(result).toMatchObject({ ...measured, records: 2, accepted: null });
+  expect(() => report([...turns, ...batch(first)])).toThrow("Overlapping");
+});
+
+test("unmapped Codex models cannot silently acquire a model identity or a verdict", () => {
+  const turn = { ...sample, unit: "turn", provider: "openai", passed: null };
+  expect(() => batch({ ...turn, model: "unmapped-model" })).toThrow(
+    "Invalid telemetry",
+  );
+  const anonymous = {
+    ...turn,
+    model: null,
+    previous: turn.event,
+    event: "second",
+  };
+  const task = report(batch(turn, anonymous)).tasks[0];
+  expect(task?.continuity[0]?.change).toBe("unknown");
+  expect(task?.accepted).toBeNull();
+  const missing = report(
+    batch({ ...turn, input: null, cached: null, output: null }),
+  ).tasks[0];
+  expect(missing).toMatchObject({
+    input: null,
+    uncached: null,
+    output: null,
+    calls: null,
+  });
+});
+
 test("telemetry preserves unknown values, rejects secrets and never counts a replay twice", () => {
   const events = batch(sample, sample);
   expect(JSON.stringify(events)).not.toContain("private-");

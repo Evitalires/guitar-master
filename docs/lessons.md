@@ -13,6 +13,11 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 - **Regla preventiva:** Regla concreta o check automático para que no vuelva a ocurrir.
 ```
 
+### [2026-12-18] L-046 [harness] Consumo por turno en sesiones largas
+- **Síntoma:** El contador acumulado excedió el consumo del turno en 10 de 14 turnos medibles.
+- **Causa raíz:** El acumulado de hilo puede incluir peticiones anteriores al inicio del intervalo observado.
+- **Regla preventiva:** Contrastar incrementos de petición con el total del turno y restar solo una base de hilo conocida. Mantener el contraste pendiente si falta esa base.
+
 ### [2026-12-18] L-045 [harness] Recibo anterior tras un fallo inicial
 - **Síntoma:** Una comprobación fallida por un enlace roto al inicio podía dejar disponible el recibo de una ejecución anterior.
 - **Causa raíz:** La invalidación ocurría después de validar el estado y calcular la huella.

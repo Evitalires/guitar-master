@@ -9,6 +9,12 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 ## Últimas Sesiones Completadas
 
+- **2026-12-18 · H-010, validación puntual de Codex**
+  - Cambios · [Resultados agregados](model-routing.md#compatibilidad-de-codex-en-sesiones-de-proyecto) y dos regresiones sintéticas. De 15 turnos completos, 9 admitieron identidad v2 y 7 también se contrastaron con el acumulado sin suponer un saldo previo desconocido.
+  - Verificación · `bun test tests/harness.test.ts tests/codex-gm01.test.ts` — 27 pruebas, 218 aserciones.
+  - Visual · No aplica. H-010 sigue abierto por cobertura parcial. Sin importaciones ni activación de recogida o routing.
+  - Incidente · L-046
+
 - **2026-12-18 · H-014 y cobertura H-015**
   - Cambios · Verificación de cierre y lecciones en state.ts, invalidación de recibos en verify.ts y pruebas de integración con repositorios temporales.
   - Verificación · `bun test tests/harness.test.ts tests/task-router.test.ts` — 31 pruebas, 246 aserciones.
@@ -40,16 +46,3 @@ El usuario aprobó la enmienda a ADR-012 y autorizó ejecutar los tickets pendie
   - Prototipos aislados en `tests/visual/` con contornos Bravura/SMuFL propios y referencia VexFlow; capturas y `measurements.json` en `docs/engraving-evidence/`. Sin cambios en producción ni en `package.json`; assets de evaluación ignorados en Biome.
   - Informe [engraving-investigation.md](engraving-investigation.md) con comparativa y recomendación de la estrategia B (contornos Bravura/SMuFL) más propuesta de enmienda a ADR-011 sin aplicar.
   - Verificación global con `bun run check`, 294 pruebas y `bun run build`. Pendiente la aprobación visual y de la enmienda antes de integrar.
-
-- **2026-12-14 · Fase 6 · Aplicación y audio real**
-  - Práctica con cinco melodías en **Song**, junto a Scale y Chord, transporte y cola existentes, calibración de ruido, compensación manual de latencia y grabación privada opcional en memoria.
-  - Edge comprobó cuatro ventanas y fallos con entrada virtual. La evaluación omite entradas inciertas. [Mediciones y límites](phase-6.md).
-  - Revisión aplicada a la evaluación de acordes, los impulsos de ruido, el cambio automático de velocidad y la máscara de cuenta previa. Verificación global con `bun run check`, 258 pruebas y `bun run build`.
-  - Pendientes las pruebas acústicas y de rendimiento en equipo físico y la aprobación visual.
-  - Mock Loop comparte barras y pulsos entre pentagrama y TAB. Las pastillas muestran la duración escrita y el retorno A/B se marca por separado. Cinco pruebas cubren compases, anacrusa, ligaduras, silencios y movimiento reducido. Verificación global con 263 pruebas y build. Pendiente revisión visual.
-  - TechniquePill comparte el cuerpo y los símbolos entre la guía y Mock Loop. Pasaron 31 comparaciones visuales en tres tamaños, con acierto, fallo, duraciones distintas y seis cuerdas simultáneas. [Regresión visual](../tests/visual/README.md). Pendiente la comparación auditiva con Songsterr.
-  - 2026-12-15 · Guía: restaurado el aspecto aprobado de **Articulation & technique visuals** con extrusión 3D tipo NotePill, estados default/hit/missed/ghost y demostración interactiva en la sección 05.
-  - 2026-12-15 · Guía: la insignia de técnica y el conector quedaron dentro de la píldora con letra mayor (14px) y la marca de palm mute pasó de `P.M.` a `M`.
-  - Notas de 3D Highway sin brillo: `drawNotePill` perdió el glint superior y las píldoras de técnica usan caras planas sin gradiente. Verificación global con `bun run check`, 275 pruebas y `bun run build`.
-  - 2026-12-15 · Guía: los especímenes Full, Power y Dead rake de **ChordSlab & FretboardPlane** comparten la geometría de `Cmaj7` (chevrones anchos, bisel y etiqueta ajustada) y el slab cubre solo las cuerdas del voicing (G5: E-A-D; C: A-e; dead rake: las seis). Down dibuja chevrones hacia arriba y Up hacia abajo; Hit usa escala verde, Missed roja, y Active/Hit anima el flujo direccional de chevrones respetando movimiento reducido.
-  - Pendiente la revisión visual de la nueva demo interactiva y del contraste de las caras 3D.

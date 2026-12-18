@@ -96,6 +96,22 @@ Se valida cada línea completa sin deserializar mensajes ni argumentos. Las clav
 
 En v2, cuando se conocen ambos valores, reasoning no puede superar output y el proveedor debe corresponder al modelo según el catálogo actual. OpenAI corresponde a Codex y DeepSeek a OpenCode. Se conservan los desconocidos. El [dictamen independiente de H-010](harness-roadmap.md#h-010--telemetría-automática-de-peticiones) aprueba únicamente el adaptador manual de solo lectura para P01–P04. La recogida automática sigue desactivada y sin autorización.
 
+### Compatibilidad de Codex en sesiones de proyecto
+
+**Resultado del 18-12-2026 · compatibilidad parcial.** En una comprobación puntual autorizada de solo lectura se eligieron cinco sesiones recientes del directorio exacto de Guitar Master, excluido el chat activo. Todas declararon CLI 0.179.0-alpha.5.1. Tres tenían varios turnos completos. Solo se conservaron resultados agregados. El alcance del dictamen GM01 permanece limitado a P01–P04.
+
+| Comprobación | Resultado |
+|---|---|
+| Cobertura | 15 turnos completos. 14 con 33 registros de petición, 33 confirmaciones y 19 llamadas externas. Un turno sin peticiones observables queda sin medición. |
+| Reconciliación | En los 14 medibles la suma de `usage` coincidió con `turn_token_usage` y el acumulado de hilo con el contador de sesión. Se compararon entrada, caché, salida y razonamiento por separado. |
+| Arrastre entre turnos | En 10 de 14 el acumulado final del hilo difería del turno. En 8 se observó el saldo anterior y la diferencia coincidió con el turno. En 2 faltaba un saldo inicial distinto de cero. En los otros 4 el acumulado coincidía directamente. |
+| Validación v2 en memoria | 9 turnos (28 peticiones) conservaron identidad y métricas. Repetir esos eventos no alteró los totales. Cinco turnos (5 peticiones) tenían identificadores de modelo fuera del catálogo. El control con modelo nulo aisló el motivo del rechazo. No se asignó ningún alias. |
+| Criterio conservador para una prueba comparativa | 7 turnos (26 peticiones) superaron tanto la validación v2 como la comprobación del acumulado sin depender de un saldo previo desconocido. Los otros dos de los nueve no permiten esa segunda comprobación. |
+
+**Método.** Se utilizó en memoria la lectura selectiva de campos del formato observado, con contadores de hilo adicionales. Se delimitaron los turnos por inicio y fin, se contrastaron directorio, identificador de turno, orden, tiempos, modelo y correspondencia entre peticiones y confirmaciones. Para ensayar `decode` y `report` se usaron claves, categoría y rol de prueba. No se importaron eventos ni se escribieron trazas. Los tests sintéticos comprueban equivalencia entre turnos y peticiones disjuntos, repetición, identidad desconocida y métricas ausentes.
+
+**Límites.** Es una comprobación de coherencia interna de una versión. No mide ahorro, cuota, corrección técnica, aceptación, intervención ni calidad relativa. No valida otras versiones, compactaciones o proveedores. Para GM02, usar sesiones nuevas con modelo y esfuerzo confirmados, una tarea por sesión y un observador idéntico en ambas condiciones. Sumar solo incrementos disjuntos y contrastar el acumulado con una base conocida. Si faltan datos o la identidad no es representable, marcar el par para revisión y conservar la razón de exclusión. No sustituir el identificador ni registrar ceros. Otra lectura de sesiones, una importación o la automatización requieren autorización propia.
+
 ### Eventos v2 de H-010 y H-011
 
 H-011 · Para peticiones y turnos, `attempts` cuenta identificadores distintos. `failedAttempts` cuenta una vez cada intento con algún `passed: false`, aunque otra petición indique éxito o no tenga resultado. Si algún intento carece por completo de resultado, el total de fallos es desconocido. Con un único agregado de tarea ambos recuentos son desconocidos. Un reintento usa otro identificador. El veredicto de tarea se registra por separado.

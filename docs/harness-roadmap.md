@@ -170,10 +170,11 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 - **Revisión:** Arquitectónica y privacidad.
 - **Verificación:** `bun test tests/harness.test.ts`, `bun run harness:usage`.
 - **Evidencia:** [Validación Codex GM01](model-routing.md#codex-gm01) repetida con 69 peticiones y 65 llamadas en cuatro turnos. Corregidos el total, las claves escapadas, los intervalos y la coherencia del esquema v2 (L-043).
+- **Validación puntual separada:** [Cinco sesiones del proyecto](model-routing.md#compatibilidad-de-codex-en-sesiones-de-proyecto), 15 turnos completos. 14 medibles, 9 compatibles con v2 y 7 con contraste adicional del acumulado. No amplía la aprobación GM01.
 - **Plan:** Dividir · P0 · L · AM + AL.
 - **Dependencias propuestas:** Base H-001 e inventario H-007, validar cada fuente antes de automatizar.
 - **Bloqueos:** La recogida automática sigue desactivada y sin autorización. El dictamen no cubre sesiones adicionales, proveedores, versiones, importaciones, hooks ni activación de la recogida.
-- **Próximo paso:** H-010 permanece abierto para validar otras fuentes y abordar la recogida automática. Se requiere autorización aparte antes de ampliar el alcance o activar la recogida.
+- **Próximo paso:** Mantener H-010 abierto. Antes de GM02 verificar la identidad seleccionada y la base del contador en ambos grupos. Revisar por separado la compatibilidad de identificadores sin ampliar el router. Cualquier nueva lectura o automatización requiere autorización aparte.
 
 ### Dictamen independiente de arquitectura y privacidad · APPROVED
 
