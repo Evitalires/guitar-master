@@ -3,7 +3,7 @@
 ## Gobierno
 Rige AGENTS.md, luego docs/decisions.md. Ante contradicciones entre documentos o con ideas centrales, detente y pide feedback antes de programar. Lee docs/permissions.md antes de comandos o ediciones sensibles. Respeta niveles y bloqueos. docs/test.md siempre de solo lectura en ejecución.
 
-El agente principal aplica .agents/skills/task-router/SKILL.md al iniciar tareas del proyecto. Antes de investigar, ejecuta el selector de la skill, anuncia modelo, modo y razón, y delega según disponibilidad y permisos. Los ejecutores no delegan.
+**Router de modelos: SUSPENDIDO temporalmente para benchmarks.** Hasta autorización explícita del usuario para reactivarlo, el agente principal no aplica .agents/skills/task-router/SKILL.md, no ejecuta el selector y no realiza selección automática, sustitución de modelos ni delegación a otros modelos, incluida la revisión delegada. Ejecuta las tareas con el modelo seleccionado manualmente por el usuario; si una revisión independiente es necesaria y no está disponible, informa la limitación y conserva las aprobaciones obligatorias. Los ejecutores no delegan. Se conservan intactos el router, su skill y las reglas de enrutamiento para su posterior reactivación. Las demás reglas del harness siguen vigentes.
 
 ## Invariantes
 - TypeScript strict + noUncheckedIndexedAccess, Svelte 5 runes. Sin any injustificado, export let ni $:.
