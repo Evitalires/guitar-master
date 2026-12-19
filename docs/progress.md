@@ -9,10 +9,10 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 ## Últimas Sesiones Completadas
 
-- **2026-12-19 · H-007, H-011 y H-015, ejecución y calidad**
-  - Cambios · [Contrato por intento](model-routing.md#contrato-de-ejecución-por-intento), calidad declarada por tarea y pruebas Python integradas en Bun. [GM02](archive/gm-bench-02.md) sigue detenido.
+- **2026-12-19 · H-007, H-011, H-015 y H-016, ejecución y calidad**
+  - Cambios · [Contrato por intento](model-routing.md#contrato-de-ejecución-por-intento), calidad declarada por tarea y pruebas Python integradas en Bun. [GM02](archive/gm-bench-02.md) incorpora herramientas de planificación, evaluación y comparación. Piloto detenido.
   - Verificación · `bun test tests/gm02-python.test.ts tests/harness.test.ts tests/execution.test.ts` — 29 pruebas, 222 aserciones.
-  - Pruebas adicionales · Fallo Python simulado en un repositorio temporal. El recibo previo quedó invalidado.
+  - Pruebas adicionales · 13 pruebas Python correctas. Fallo Python simulado en un repositorio temporal. El recibo previo quedó invalidado.
   - Visual · Sin entrega SVG ni capturas nuevas. H-016 sigue abierto.
   - Incidente · L-048
 

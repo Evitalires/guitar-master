@@ -187,3 +187,25 @@ El 19 de diciembre se repitió el encargo del paso 15 una vez en un repositorio 
 En ambos casos terminó el turno y el filtro procesó el flujo sin errores ni categorías de fallo estructuradas en los campos examinados. No se conservaron mensajes, argumentos ni salidas de herramientas.
 
 La reproducción no requiere los archivos ni las instrucciones del proyecto. El mismo código no demuestra una causa común ni identifica el componente responsable. La escritura correcta del paso 11 sigue siendo evidencia de otra operación. Se detienen las pruebas repetidas y se mantiene GM02 suspendido. Antes de nuevos intentos, revisar la configuración compartida del lanzador y el entorno de shell sin cambiar permisos ni acceder a sesiones.
+
+## Paso 28 · herramientas reproducibles para la segunda ronda
+
+Ejecutar desde la raíz con Python 3.10+, Git y Bun 1.4.5. El [programa local](../../benchmarks/gm02/gm02.py) no lanza modelos, lee sesiones ni escribe informes. El piloto sigue suspendido. Los comandos de evaluación ejecutan código del participante. Usarlos solo en copias aisladas y revisadas.
+
+```powershell
+python -B benchmarks/gm02/gm02.py plan
+python -B benchmarks/gm02/gm02.py check-pair <control> <candidato>
+python -B benchmarks/gm02/gm02.py grade <directorio> <A|B> <clip|cue|tick>
+python -B -m unittest discover -s benchmarks/gm02
+```
+
+1. plan recupera el encargo de 32b5698 y aplica el cambio de preparación de la segunda ronda. Requiere ese objeto Git. Imprime las bases, el orden fijado BA/AB/BA y las versiones históricas. La CLI 0.177.4 corresponde a esa ronda. La instalación actual 0.179.0 requiere otro plan antes de medir. No mezclar reinicios con el recorrido original.
+2. En cada copia nueva instalar con `bun install --offline --frozen-lockfile --ignore-scripts` y ejecutar `bun run verify` antes de cronometrar. check-pair comprueba raíces, revisiones, estado limpio, Bun y coincidencia de dependencias. No acredita permisos de una sesión. El ensayo H-009 sigue disponible por separado en rehearse.py.
+3. grade exige una entrega válida antes de ejecutar los [casos externos](../../benchmarks/gm02/grade.py), comprueba archivo y progreso, ejecuta los 37 archivos comunes, pruebas propias y verificación fresca y vuelve a revisar el alcance. Puede actualizar recibos locales en la copia. Para SVG comprueba ocho geometrías. Mantiene pendientes capturas, revisión visual y evaluación de arquitectura. La revisión ciega requiere un evaluador separado que no reciba la asignación.
+4. summary lee de entrada estándar una lista JSON de intentos normalizados en el orden del plan. Solo admite task, arm, status y metrics. Usar estados del contrato del paso 26 tras evaluar cada entrega. Las cuatro métricas son enteros no negativos o null. La entrada neta se deriva de input menos cached. No registrar eventos ni identificadores privados. Ejemplo sintético truncado para comprobar la parada:
+
+```powershell
+'[{"task":"clip","arm":"B","status":"failed","metrics":{"input":null,"cached":null,"calls":null,"ms":null}}]' | python -B benchmarks/gm02/gm02.py summary
+```
+
+La salida 1 de summary conserva la parada por fallo, ayuda o incertidumbre. La salida 2 indica error de validación o de ejecución. Los intentos posteriores a una parada se rechazan. Se publican reducciones por par completo y cobertura y rango por métrica. Sin tres comparaciones válidas la mediana y su contraste con el objetivo quedan indeterminados. Una salida cero no autoriza reactivación.
