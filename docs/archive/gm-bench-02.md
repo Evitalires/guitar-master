@@ -174,3 +174,16 @@ El 19 de diciembre se pidió una sola operación aritmética en PowerShell sin r
 El flujo JSONL registró un inicio y un final de command_execution con estado failed y exit_code −1. El turno terminó y la CLI salió con código 0. El filtro temporal, probado con un evento sintético, procesó el flujo sin errores y no detectó categorías de error en los campos estructurados examinados. Se excluyeron comandos, argumentos, mensajes y salidas de herramientas. No se consultaron sesiones.
 
 El fallo se reproduce sin pedir escritura de archivos al participante. El código −1 no identifica la causa ni confirma que PowerShell llegara a iniciarse. Mantener la parada. Para aislar el contexto del proyecto, repetir la misma operación con el mismo lanzador en un repositorio temporal vacío y comparar los estados de ejecución.
+
+### Paso 16 · contraste aritmético en repositorio vacío
+
+El 19 de diciembre se repitió el encargo del paso 15 una vez en un repositorio Git temporal vacío con la misma CLI 0.177.4, modelo y esfuerzo solicitados, revisión de permisos y filtro de eventos. El directorio quedó vacío salvo por .git y se descartó tras la prueba.
+
+| Entorno | Intentos | Estado de ejecución | Código de comando | Código de CLI |
+| --- | ---: | --- | ---: | ---: |
+| Control 8a8ed66 | 1 | failed | −1 | 0 |
+| Repositorio vacío | 1 | failed | −1 | 0 |
+
+En ambos casos terminó el turno y el filtro procesó el flujo sin errores ni categorías de fallo estructuradas en los campos examinados. No se conservaron mensajes, argumentos ni salidas de herramientas.
+
+La reproducción no requiere los archivos ni las instrucciones del proyecto. El mismo código no demuestra una causa común ni identifica el componente responsable. La escritura correcta del paso 11 sigue siendo evidencia de otra operación. Se detienen las pruebas repetidas y se mantiene GM02 suspendido. Antes de nuevos intentos, revisar la configuración compartida del lanzador y el entorno de shell sin cambiar permisos ni acceder a sesiones.
