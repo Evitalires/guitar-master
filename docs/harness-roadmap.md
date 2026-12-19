@@ -291,8 +291,8 @@ No se encontraron impedimentos dentro del alcance aprobado. El adaptador conserv
 - **Aceptación:** protocolo reproducible y resultados registrados con límites.
 - **Revisión:** Arquitectónica.
 - **Verificación:** ejecución controlada y revisión de resultados.
-- **Evidencia:** GM01 mide cinco implementaciones de una tarea, sin comparación entre harnesses. [GM02](archive/gm-bench-02.md) completó seis intentos y no alcanzó los objetivos de eficiencia. [Segunda ronda](archive/gm-bench-02.md#segunda-ronda-detenida-en-svg) detenida tras cuatro intentos por falta de entrega de SVG en B.
+- **Evidencia:** GM01 mide cinco implementaciones de una tarea, sin comparación entre harnesses. [GM02](archive/gm-bench-02.md) completó seis intentos y no alcanzó los objetivos de eficiencia. [Segunda ronda](archive/gm-bench-02.md#segunda-ronda-detenida-en-svg) detenida tras cuatro intentos por falta de entrega de SVG en B. El [paso 10](archive/gm-bench-02.md#paso-10--parada-en-el-control-svg) se detuvo al detectar el mismo síntoma en A.
 - **Plan:** Dividir · P0/P2 · L · AM + AH.
 - **Dependencias propuestas:** Base H-001 para protocolo. H-009 a H-011, H-014 y cobertura H-015 para GM02. Conservar dependencias originales para comparación completa.
 - **Bloqueos:** Depende de telemetría y perfiles estables.
-- **Próximo paso:** [Diagnóstico y comprobación de archivos](archive/gm-bench-02.md#paso-9--diagnóstico-del-lanzamiento-y-la-entrega) completados. La causa del abandono sigue indeterminada. Mantener la parada hasta una nueva decisión sobre SVG y regresión. Repetir la preparación antes de reanudar.
+- **Próximo paso:** Mantener la parada. Aislar el problema de entrega con una prueba de escritura del lanzador antes de repetir pares. Requiere nueva autorización para sesiones.

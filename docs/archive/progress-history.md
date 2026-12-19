@@ -6,6 +6,12 @@ Historial completo de fases y sesiones anteriores movido desde [docs/progress.md
 
 ## Sesión anterior
 
+- **2026-12-16 · Investigación de grabado musical**
+  - Medición en Chrome headless (1440×900 y 553×320) de A/B/C/Astage sobre los cuatro fixtures canónicos: deformación no uniforme de 17,08–39,70 %, cabezas de proporción 1,33 frente a 1,18 de Bravura y anclaje fijo pulso→x.
+  - Prototipos aislados en `tests/visual/` con contornos Bravura/SMuFL propios y referencia VexFlow; capturas y `measurements.json` en `docs/engraving-evidence/`. Sin cambios en producción ni en `package.json`; assets de evaluación ignorados en Biome.
+  - Informe [engraving-investigation.md](../engraving-investigation.md) con comparativa y recomendación de la estrategia B (contornos Bravura/SMuFL) más propuesta de enmienda a ADR-011 sin aplicar.
+  - Verificación global con `bun run check`, 294 pruebas y `bun run build`. Pendiente la aprobación visual y de la enmienda antes de integrar.
+
 - **2026-12-14 · Fase 6 · Aplicación y audio real**
   - Práctica con cinco melodías en **Song**, junto a Scale y Chord, transporte y cola existentes, calibración de ruido, compensación manual de latencia y grabación privada opcional en memoria.
   - Edge comprobó cuatro ventanas y fallos con entrada virtual. La evaluación omite entradas inciertas. [Mediciones y límites](../phase-6.md).

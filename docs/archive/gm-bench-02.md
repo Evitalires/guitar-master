@@ -108,3 +108,20 @@ Para futuros intentos de esta ronda, después de comprobar el cierre del proceso
 Se reprodujo la clasificación en los seis árboles. Pasaron las tres entregas existentes. El SVG ausente y los dos árboles sin ejecutar devolvieron 1. Solo el primero cuenta como intento fallido. Siete pruebas sintéticas pasaron con `python -B benchmarks/gm02/test_submission.py`.
 
 El piloto sigue detenido. Antes de reanudar, acordar una nueva ejecución del par SVG y del par de regresión, repetir la preparación y conservar el resultado fallido original. No sustituir al participante ni imputar el fallo a H-009 sin evidencia.
+
+### Paso 10 · parada en el control SVG
+
+El 19 de diciembre se autorizó una repetición de SVG (A, B) y regresión (B, A) en cuatro árboles nuevos. Se mantuvieron las revisiones 8a8ed66 y 843e98b, el mismo encargo de la segunda ronda, Codex CLI 0.177.4, Astra low y Bun 1.4.5. La preparación de los cuatro árboles duró 57,5 s. Todos pasaron la instalación congelada sin red, la prueba de escritura temporal, la comparación de dependencias y la verificación en limpio.
+
+| Ejercicio | A | B |
+| --- | --- | --- |
+| SVG | Turno cerrado sin entrega | Sin ejecutar |
+| Regresión | Sin ejecutar | Sin ejecutar |
+
+El primer intento terminó con salida cero de la CLI. La comprobación inmediata de archivos devolvió `STOP: no submission` (salida 1). Se aplicó el punto 5 del protocolo antes de iniciar el segundo intento. Se conserva por separado el fallo anterior de B.
+
+- A seguía en 8a8ed66, con índice y árbol limpios y solo tick.ts en tests/gm02. Los archivos versionados y las dependencias coincidían con los del otro control sin usar. El recibo era anterior al final de la preparación. No hay solución que evaluar ni capturas nuevas.
+- Cobertura de uso validada para el único turno completado. Se contrastaron modelo, esfuerzo, peticiones, acumulados y esquema v2. No se publican métricas individuales. Cero pares comparables, por lo que no se calculan reducciones. Sin intervención durante el turno. Cuota y tiempo activo del operador indeterminados.
+- El mismo síntoma apareció en ambos brazos en intentos distintos. No hay evidencia para atribuirlo a un cambio exclusivo de B. La causa sigue abierta. No se consultaron diagnósticos de sesión.
+
+Mantener la parada. Antes de otra ronda, probar el lanzador con un ejercicio sintético de escritura y una señal explícita de bloqueo que no requiera leer mensajes. Separar esa prueba de los pares medidos y solicitar autorización antes de iniciar nuevas sesiones.
