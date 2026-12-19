@@ -12,8 +12,8 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 - **2026-12-19 · Harness, ejecución, calidad y catálogo**
   - Cambios · [Contrato por intento](model-routing.md#contrato-de-ejecución-por-intento), calidad declarada por tarea y pruebas Python integradas en Bun. [GM02](archive/gm-bench-02.md) incorpora herramientas de planificación, evaluación y comparación. Piloto detenido. [Catálogo y política](model-routing.md#identidad-y-política) separados sin cambiar preferencias. [Simulación Astra](model-routing.md#simulación-de-esfuerzo-astra) sin despacho. [Lanzador Node](model-routing.md#portabilidad-del-harness) opcional para estado, contexto y verificación.
   - Verificación · `bun test tests/gm02-python.test.ts` — 2 pruebas, 6 aserciones.
-  - Pruebas adicionales · Paso 31.9. [Protocolo propuesto](gm02-split-protocol.md) con huella de los 37 archivos comunes, revisión de las 14 diferencias y criterios para ensayar dos copias temporales. Sin sesiones ni revisiones derivadas.
-  - Visual · Sin entrega SVG ni capturas nuevas. H-016 sigue abierto.
+  - Pruebas adicionales · [Paso 31.10](gm02-split-protocol.md). A1 y B1 pasaron bajo MXC y las seis entregas superaron la evaluación automática. No se alcanzaron los objetivos. Finaliza el trabajo de infraestructura de GM02.
+  - Visual · Coincidencia de píxeles del marcador en ambos tamaños. Sin aprobación visual ni revisión ciega independiente. H-016 sigue abierto.
   - Incidente · L-048, L-049, L-050, L-051, L-052
 
 - **2026-12-18 · H-010 y H-016, validación de Codex y GM02**

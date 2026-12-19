@@ -300,4 +300,4 @@ No se encontraron impedimentos dentro del alcance aprobado. El adaptador conserv
 - **Dependencias propuestas:** Base H-001 para protocolo. H-009 a H-011, H-014 y cobertura H-015 para GM02. Conservar dependencias originales para comparación completa.
 - **Bloqueos:** Depende de telemetría y perfiles estables.
 - **Herramientas:** [Paso 28](archive/gm-bench-02.md#paso-28--herramientas-reproducibles-para-la-segunda-ronda) con plan, comparación de entornos, evaluación local y resumen por pares. Sin despacho ni recogida.
-- **Paso 31.9:** [Protocolo propuesto para GM02 con verificación dividida](gm02-split-protocol.md). Próximo paso: ensayar la adaptación común en dos copias temporales y auditar las diferencias antes de congelar revisiones. Conservar Bun por defecto y GM02 suspendido.
+- **Paso 31.10:** [Cierre de infraestructura y medición GM02](gm02-split-protocol.md). Seis entregas pasaron los controles automáticos. B1 no alcanzó los objetivos medibles y faltó evidencia de llamadas. Conservar el control y Bun por defecto. Sin más inversión prevista en GM02 ni reactivación del enrutamiento.

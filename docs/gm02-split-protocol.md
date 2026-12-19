@@ -1,4 +1,40 @@
-# GM02 · Propuesta de comparación con verificación dividida
+# GM02 · Comparación con verificación dividida
+
+## Paso 31.10 · Resultado y decisión
+
+**Finaliza la inversión en infraestructura del piloto.** Conservar el control como referencia. No promover B1 ni cambiar las preferencias de modelos. La verificación dividida sigue disponible como opción para MXC. Las tres métricas con objetivo medible quedaron por debajo del umbral. Volver al trabajo de producto de [Fase 6](current.md).
+
+### Bases locales y comprobaciones
+
+- A1 en `codex/gm02-split-a`, revisión `5bc4fe23b1f1ece24093f3442fa84d46a7d75473`. Pasaron 304 pruebas Bun y 16 Node.
+- B1 en `codex/gm02-split-b`, revisión `5cc08669482632e00339e19d5454f96ac1f15cc3`. Pasaron 304 pruebas Bun y 40 Node.
+- Se conservaron las 14 rutas con diferencias entre brazos, incluidas las diferencias de validación de recibos. Los 37 archivos comunes coinciden entre derivados. Solo cambió task-router.test.ts respecto del conjunto común original. Nueva huella SHA-256 `d4180e92bf5ddf1869027ea5929c172df28812dab08a1a4411b29e63b18576c2`.
+- Coincidieron las dependencias y los títulos y multiplicidades de las pruebas con cada padre. En MXC ambos brazos pasaron comprobación estática, ejecución completa, cambio de modo y confirmación. Un archivo sin grupo y fallos inducidos por separado en Bun y Node vaciaron el recibo. Se comprobaron el alcance con entregas sintéticas y la parada ante intentos posteriores a un fallo.
+
+### Medición autorizada
+
+Seis turnos efímeros en serie con Codex CLI 0.179.0, Windows, MXC, revisión automática, Node 24.11.0 y Bun 1.4.5. Se solicitó gpt-6.3-astra con esfuerzo low en ambos brazos. Se prepararon dos copias nuevas por par y se verificaron acceso, instalación, huellas y estado limpio antes de medir. Duración desde el arranque del proceso hasta su salida, sin preparación ni evaluación externa. Los seis turnos se completaron y entregaron dentro del alcance. Solo se conservaron agregados. Las copias de ejecución se eliminaron.
+
+Reducciones de B1 frente a A1 en porcentaje. Un valor negativo indica aumento.
+
+| Par y orden | Entrada | Entrada neta | Salida | Duración |
+| --- | ---: | ---: | ---: | ---: |
+| Intervalos sin cubrir · BA | 23,49 | 50,67 | −8,71 | −9,33 |
+| Marcador SVG · AB | 0,34 | 0,25 | −12,43 | −20,44 |
+| Temporizador y recuperación de errores · BA | 20,19 | 4,13 | 4,90 | 1,88 |
+| Mediana de tres pares | 20,19 | 4,13 | −8,71 | −9,33 |
+| Objetivo mínimo | 30 | 20 | Sin objetivo | 15 |
+
+| Totales por brazo | Entrada | Caché | Neta | Salida | Razonamiento incluido | Segundos |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A1 | 678 467 | 629 665 | 48 802 | 5 718 | 17 | 227,324 |
+| B1 | 570 388 | 534 625 | 35 763 | 5 997 | 16 | 247,789 |
+
+Las seis entregas pasaron alcance, archivo, recibo, casos externos, pruebas propias y verificación fresca. Para SVG coincidieron las dos salidas renderizadas en Chrome a 553×320 y 1280×720 con posición 0,375. Se corrigió la barra de desplazamiento de la página de evaluación y se usó el mismo contenedor para ambos brazos. Se comprobaron doce geometrías por entrega. Las capturas no equivalen a aprobación visual.
+
+**Límites.** La salida de uso de los turnos completados no acreditó llamadas (0/3 pares, objetivo del 20 % indeterminado) ni confirmó de forma independiente modelo y esfuerzo efectivos. La caché inicial era desconocida. La revisión fue interna y conocía los brazos. No hubo evaluación ciega independiente ni medición de tiempo activo del operador. Los resultados son exploratorios, sin atribución a H-009, extrapolación económica ni comparación de Light con Medium. La autorización de seis sesiones quedó agotada. Sin nuevas rondas programadas.
+
+## Diseño previo a la medición
 
 Paso 31.9 de H-016. Diseño para revisión, sin autorización de ejecución en vivo. GM02, el enrutamiento y la recogida automática siguen suspendidos. Se conservan el [protocolo original](archive/harness-v3-audit.md), las [rondas históricas](archive/gm-bench-02.md) y sus herramientas.
 
@@ -40,4 +76,4 @@ La simulación del paso 31.7 solo cubre la rama actual. No valida los brazos der
 - Conservar el resultado de cada intento. Detener la serie ante fallo, ayuda, incertidumbre, sustitución, recibo obsoleto, incumplimiento, regresión o desigualdad externa. Solo una diferencia externa documentada permite proponer repetir el par completo con nueva autorización. Mantener los fallos de solución en el informe.
 - Para cada par independiente y cada métrica calcular `100 × (A1 − B1) / A1`. Informar cobertura, rango y mediana solo con tres pares válidos. Un dato ausente o denominador cero deja el resultado afectado indeterminado. Objetivos exploratorios de reducción de entrada total ≥30 %, entrada neta ≥20 %, llamadas ≥20 % y duración ≥15 %. Entrada neta equivale a entrada menos caché. Separar caché, salida, razonamiento y ayuda. Exigir cumplimiento completo y ninguna pérdida de corrección, arquitectura o calidad visual.
 
-Si falta evidencia o falla algún criterio, conservar el control. Tres pares solo orientan un piloto. Ningún resultado cambia preferencias ni reactiva el enrutamiento. El siguiente paso autorizado por separado sería ensayar la adaptación en dos copias temporales, sin crear todavía las revisiones definitivas.
+Si falta evidencia o falla algún criterio, conservar el control. Tres pares solo orientan un piloto. Ningún resultado cambia preferencias ni reactiva el enrutamiento.
