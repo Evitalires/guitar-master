@@ -95,4 +95,16 @@ En SVG, B terminó con estado de turno completo y árbol limpio en 843e98b. Solo
 
 Los cuatro turnos conciliaron uso por petición, turno, acumulado final e identidad v2 sin saldo inicial observado. Consumo conjunto de los cuatro intentos, incluido el fallido: 29 peticiones, 25 llamadas, 582473 tokens de entrada, 538684 en caché, 43789 netos, 7033 de salida con 136 de razonamiento y 295,990 s de turno. Cuota y reintentos internos indeterminados. Sin conservar trazas ni identificadores de telemetría en el informe.
 
-Antes de reanudar, revisar el motivo de la falta de entrega con evidencia autorizada, repetir la puerta de preparación y solicitar una nueva decisión sobre la repetición de SVG y la ejecución del último par. No sustituir al participante ni imputar el fallo a H-009 sin evidencia.
+### Paso 9 · diagnóstico del lanzamiento y la entrega
+
+La revisión se limitó al lanzador y los árboles de trabajo. No se consultaron sesiones ni se repitieron turnos.
+
+- El lanzador construyó el mismo encargo de 1211 caracteres ASCII para ambos intentos SVG, con los mismos parámetros de modelo y la misma ruta de trabajo en `cwd` y `-C` dentro de cada intento. La salida cero de la CLI y la presencia de `turn.completed` en la salida indicaban fin de ejecución. La comprobación de archivos solo se hacía después, al evaluar el par.
+- B conservó HEAD en 843e98b, el índice y el árbol limpios y únicamente el fixture tick.ts en tests/gm02. Git no ignoraba los destinos SVG. Los archivos versionados y la huella de node_modules coincidieron con la copia B preparada para regresión y sin usar. El recibo de verificación conservaba la fecha de preparación, anterior al último entorno preparado. No acredita una verificación nueva de la solución.
+- El fallo de entrega está confirmado. Estas comprobaciones no permiten determinar si se intentó editar, si hubo una denegación de permisos o por qué terminó el turno. Tampoco demuestran que H-009 o el modelo causaran el fallo.
+
+Para futuros intentos de esta ronda, después de comprobar el cierre del proceso y antes de iniciar otro participante, ejecutar desde la raíz `python -B benchmarks/gm02/submission.py <directorio> <A|B> <clip|cue|tick>`. Usar la ruta, el brazo y el ejercicio previstos en el plan. La herramienta es manual y de solo lectura. Comprueba la revisión inicial y los archivos cambiados, incluidos los nuevos visibles para Git. Exige módulo, prueba, progreso y archivo, además de lección para tick. Salida 1 detiene por entrega incorrecta y 2 por error de inspección. Salida 0 solo habilita la evaluación externa, que mantiene los casos reservados y la verificación en fresco.
+
+Se reprodujo la clasificación en los seis árboles. Pasaron las tres entregas existentes. El SVG ausente y los dos árboles sin ejecutar devolvieron 1. Solo el primero cuenta como intento fallido. Siete pruebas sintéticas pasaron con `python -B benchmarks/gm02/test_submission.py`.
+
+El piloto sigue detenido. Antes de reanudar, acordar una nueva ejecución del par SVG y del par de regresión, repetir la preparación y conservar el resultado fallido original. No sustituir al participante ni imputar el fallo a H-009 sin evidencia.

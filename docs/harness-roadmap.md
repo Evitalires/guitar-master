@@ -295,4 +295,4 @@ No se encontraron impedimentos dentro del alcance aprobado. El adaptador conserv
 - **Plan:** Dividir · P0/P2 · L · AM + AH.
 - **Dependencias propuestas:** Base H-001 para protocolo. H-009 a H-011, H-014 y cobertura H-015 para GM02. Conservar dependencias originales para comparación completa.
 - **Bloqueos:** Depende de telemetría y perfiles estables.
-- **Próximo paso:** Investigar la entrega ausente con evidencia autorizada y repetir la puerta antes de reanudar.
+- **Próximo paso:** [Diagnóstico y comprobación de archivos](archive/gm-bench-02.md#paso-9--diagnóstico-del-lanzamiento-y-la-entrega) completados. La causa del abandono sigue indeterminada. Mantener la parada hasta una nueva decisión sobre SVG y regresión. Repetir la preparación antes de reanudar.

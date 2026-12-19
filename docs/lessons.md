@@ -16,7 +16,7 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 ### [2026-12-18] L-048 [harness] Turno completo sin entregable
 - **Síntoma:** El cuarto turno de la segunda ronda GM02 terminó sin módulo SVG, pruebas ni cambios de documentación.
 - **Causa raíz:** El estado de finalización acredita el cierre del turno, sin comprobar la entrega. La causa de la ausencia de archivos sigue sin determinar.
-- **Regla preventiva:** Comprobar el conjunto de archivos esperado contra la base antes de comparar eficiencia. Ante un incumplimiento, conservar el intento y detener el piloto.
+- **Regla preventiva:** En GM02, ejecutar `benchmarks/gm02/submission.py` con la base y el ejercicio previstos al terminar cada intento, antes de lanzar el siguiente. Conservar el fallo y detener el piloto si falta la entrega.
 
 ### [2026-12-18] L-047 [harness] Preparación de GM02
 - **Síntoma:** Dos entregas del candidato registraron EBADF durante la instalación dentro del turno medido.

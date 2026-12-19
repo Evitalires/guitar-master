@@ -10,7 +10,8 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 ## Últimas Sesiones Completadas
 
 - **2026-12-18 · H-010 y H-016, validación de Codex y GM02**
-  - Cambios · [Resultados agregados](model-routing.md#compatibilidad-de-codex-en-sesiones-de-proyecto) y dos regresiones sintéticas. De 15 turnos completos, 9 admitieron identidad v2 y 7 también se contrastaron con el acumulado sin suponer un saldo previo desconocido. [GM02](archive/gm-bench-02.md) completó tres pares. Sin alcanzar los objetivos de ahorro. Ensayo local de H-009 con dependencias idénticas y cinco consultas reconstruidas sin pérdidas. Segunda ronda detenida tras cuatro turnos por falta de entrega SVG.
+  - Cambios · [H-010](model-routing.md#compatibilidad-de-codex-en-sesiones-de-proyecto) con identidad v2 en 9 de 15 turnos y contraste acumulado en 7. [GM02](archive/gm-bench-02.md) sin ahorro en tres pares. H-009 reconstruyó cinco consultas sin pérdidas. Segunda ronda detenida por falta de entrega SVG. La comprobación manual de archivos distinguió las tres entregas de los tres árboles sin cambios.
+  - Pruebas adicionales · `python -B benchmarks/gm02/test_submission.py` — 7 pruebas correctas.
   - Verificación · `bun test tests/harness.test.ts tests/codex-gm01.test.ts` — 27 pruebas, 218 aserciones.
   - Visual · Capturas SVG del control medidas, aprobación humana pendiente. H-010 y H-016 abiertos. Sin importaciones ni activación de recogida o routing.
   - Incidente · L-046, L-047, L-048
