@@ -71,3 +71,28 @@ Las dos ejecuciones dieron los mismos valores. Con lectura completa, la consulta
 ### Condiciones para otra ronda
 
 Antes del cronómetro, repetir la preparación en cada entorno real con sus permisos efectivos, validar lectura, escritura temporal y ejecución, y rechazar todo par con preparación desigual. Para comparar paquetes, aplicar los mismos datos iniciales de progreso y archivo y medir por separado la suite común y la propia de cada harness. Para aislar el límite, usar la misma revisión en ambos brazos y cambiar únicamente el presupuesto de la consulta fijada. Registrar tiempo de operador fuera del turno y entregar las soluciones sin indicación de brazo al evaluador. La prueba local no acredita permisos de futuros entornos Codex ni sustituye una evaluación ciega. Se requiere autorización nueva para repetir sesiones o consultar metadatos.
+
+## Segunda ronda detenida en SVG
+
+**Parada por incumplimiento de entrega** según el punto 5 del [protocolo](harness-v3-audit.md). Cuatro de seis intentos iniciados, cuatro turnos completos y tres soluciones entregadas. Sin intervención para corregir entregas. No se iniciaron los dos intentos de regresión. No mezclar estas cifras con la primera ronda ni modificar preferencias de modelo.
+
+### Preparación y alcance
+
+- A en 8a8ed66 y B en 843e98b. A incorporó los mismos documentos de progreso, archivo, lecciones, medición y auditoría enlazada de B. La primera preparación de A detectó un enlace ausente antes de iniciar sesiones. Se conservó esa copia sin usar. Los seis árboles definitivos pasaron instalación congelada sin red ni scripts, escritura temporal, huella idéntica de dependencias y verificación en limpio. La pasada final de preparación duró 100,1 s. El tiempo activo del operador no se midió.
+- Windows, LF, Bun 1.4.5, Codex CLI 0.177.4 con revisión automática de permisos en workspace-write, gpt-6.3-astra low. La CLI permitió iniciar cada turno después de preparar el árbol. No se verificó por separado el permiso efectivo de cada herramienta dentro de las sesiones. Caché inicial del modelo desconocida.
+- Mismos encargos y límites de la primera ronda. Se sustituyó la instrucción de instalación por «Dependencies are preinstalled. Stop if missing. Archive the oldest entry in docs/archive/progress-history.md.» Orden con Random(217), BA, AB y BA previsto. Evaluación automática en orden aleatorio sin etiquetas de brazo. El operador conocía la asignación y comprobó el árbol fallido después de la alerta. Sin revisión humana independiente.
+- Los tres entregables pasaron casos externos, pruebas dirigidas, suite común de 37 archivos y verificación propia. Cinco entradas y archivo de la más antigua comprobados. SVG de A pasó las cuatro posiciones a ambos tamaños y las dos capturas con margen de 2 px y error máximo de 0,125 px. Aprobación visual humana pendiente.
+
+### Resultados y límites
+
+| Par | Resultado | Reducción de entrada | Neta | Llamadas | Duración |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Intervalos | A y B entregaron | −12,73 % | −2,15 % | −14,29 % | −9,44 % |
+| SVG | A entregó, B sin cambios | No comparable | — | — | — |
+| Regresión | Sin ejecutar | — | — | — | — |
+
+En SVG, B terminó con estado de turno completo y árbol limpio en 843e98b. Solo estaba el fixture tick.ts en tests/gm02. Se desconoce la causa. La presencia de dependencias y la verificación previa no garantizan la entrega. Se conserva el fallo en la cobertura y el consumo total. No interpretar el tiempo reducido del intento fallido como ahorro. Un único par completo no permite evaluar las medianas previstas.
+
+Los cuatro turnos conciliaron uso por petición, turno, acumulado final e identidad v2 sin saldo inicial observado. Consumo conjunto de los cuatro intentos, incluido el fallido: 29 peticiones, 25 llamadas, 582473 tokens de entrada, 538684 en caché, 43789 netos, 7033 de salida con 136 de razonamiento y 295,990 s de turno. Cuota y reintentos internos indeterminados. Sin conservar trazas ni identificadores de telemetría en el informe.
+
+Antes de reanudar, revisar el motivo de la falta de entrega con evidencia autorizada, repetir la puerta de preparación y solicitar una nueva decisión sobre la repetición de SVG y la ejecución del último par. No sustituir al participante ni imputar el fallo a H-009 sin evidencia.

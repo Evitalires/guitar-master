@@ -13,6 +13,11 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 - **Regla preventiva:** Regla concreta o check automático para que no vuelva a ocurrir.
 ```
 
+### [2026-12-18] L-048 [harness] Turno completo sin entregable
+- **Síntoma:** El cuarto turno de la segunda ronda GM02 terminó sin módulo SVG, pruebas ni cambios de documentación.
+- **Causa raíz:** El estado de finalización acredita el cierre del turno, sin comprobar la entrega. La causa de la ausencia de archivos sigue sin determinar.
+- **Regla preventiva:** Comprobar el conjunto de archivos esperado contra la base antes de comparar eficiencia. Ante un incumplimiento, conservar el intento y detener el piloto.
+
 ### [2026-12-18] L-047 [harness] Preparación de GM02
 - **Síntoma:** Dos entregas del candidato registraron EBADF durante la instalación dentro del turno medido.
 - **Causa raíz:** La preparación bajo demanda incluyó el acceso al directorio temporal en el tiempo de solución. No se comprobó la equivalencia de ese acceso antes de medir.

@@ -291,8 +291,8 @@ No se encontraron impedimentos dentro del alcance aprobado. El adaptador conserv
 - **Aceptación:** protocolo reproducible y resultados registrados con límites.
 - **Revisión:** Arquitectónica.
 - **Verificación:** ejecución controlada y revisión de resultados.
-- **Evidencia:** GM01 mide cinco implementaciones de una tarea, sin comparación entre harnesses. [GM02](archive/gm-bench-02.md) completó seis intentos y no alcanzó los objetivos de eficiencia.
+- **Evidencia:** GM01 mide cinco implementaciones de una tarea, sin comparación entre harnesses. [GM02](archive/gm-bench-02.md) completó seis intentos y no alcanzó los objetivos de eficiencia. [Segunda ronda](archive/gm-bench-02.md#segunda-ronda-detenida-en-svg) detenida tras cuatro intentos por falta de entrega de SVG en B.
 - **Plan:** Dividir · P0/P2 · L · AM + AH.
 - **Dependencias propuestas:** Base H-001 para protocolo. H-009 a H-011, H-014 y cobertura H-015 para GM02. Conservar dependencias originales para comparación completa.
 - **Bloqueos:** Depende de telemetría y perfiles estables.
-- **Próximo paso:** Aplicar la [preparación ensayada](archive/gm-bench-02.md#paso-7--diagnóstico-y-ensayo-local-de-h-009) a entornos reales y repetir con evaluación ciega solo con autorización nueva.
+- **Próximo paso:** Investigar la entrega ausente con evidencia autorizada y repetir la puerta antes de reanudar.
