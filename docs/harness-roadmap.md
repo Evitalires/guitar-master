@@ -295,4 +295,4 @@ No se encontraron impedimentos dentro del alcance aprobado. El adaptador conserv
 - **Plan:** Dividir · P0/P2 · L · AM + AH.
 - **Dependencias propuestas:** Base H-001 para protocolo. H-009 a H-011, H-014 y cobertura H-015 para GM02. Conservar dependencias originales para comparación completa.
 - **Bloqueos:** Depende de telemetría y perfiles estables.
-- **Próximo paso:** Mantener la parada. Aislar el problema de entrega con una prueba de escritura del lanzador antes de repetir pares. Requiere nueva autorización para sesiones.
+- **Próximo paso:** La [prueba aislada de escritura](archive/gm-bench-02.md#paso-11--escritura-aislada-del-lanzador) pasó. Mantener la parada y contrastar la escritura en una copia desechable del proyecto con autorización nueva.

@@ -125,3 +125,11 @@ El primer intento terminó con salida cero de la CLI. La comprobación inmediata
 - El mismo síntoma apareció en ambos brazos en intentos distintos. No hay evidencia para atribuirlo a un cambio exclusivo de B. La causa sigue abierta. No se consultaron diagnósticos de sesión.
 
 Mantener la parada. Antes de otra ronda, probar el lanzador con un ejercicio sintético de escritura y una señal explícita de bloqueo que no requiera leer mensajes. Separar esa prueba de los pares medidos y solicitar autorización antes de iniciar nuevas sesiones.
+
+### Paso 11 · escritura aislada del lanzador
+
+El 19 de diciembre se ejecutó una única prueba fuera de los pares medidos. Se creó un repositorio Git temporal vacío, sin instrucciones ni dependencias de Guitar Master. Se mantuvieron Codex CLI 0.177.4, `exec --approve-for-me`, modelo solicitado `gpt-6.3-astra` con esfuerzo low, JSON por salida estándar, encargo por entrada estándar y directorio de trabajo igual a `-C`.
+
+Se pidió crear únicamente probe.txt con un marcador ASCII aleatorio de prefijo GM02-, sin BOM ni salto final, y comprobar la lectura. La señal final prevista era WRITE_OK o un bloqueo de permiso, política, herramienta, verificación u otro motivo. La CLI terminó con código cero, turno completo y señal WRITE_OK. El comprobador externo confirmó los bytes exactos, ningún otro archivo en la raíz aparte de .git y ninguna confirmación Git. Se descartó el entorno temporal. No se consultaron sesiones ni se recopilaron métricas.
+
+Resultado positivo en un intento. Se demuestra la capacidad de escritura en ese entorno, sin determinar la fiabilidad del lanzador ni explicar las dos entregas ausentes. El siguiente contraste sería repetir solo la escritura en un árbol desechable de Guitar Master con sus instrucciones y permisos. Mantener la parada de GM02 y separar las pruebas diagnósticas de las mediciones.
