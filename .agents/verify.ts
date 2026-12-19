@@ -1,9 +1,41 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { delimiter, isAbsolute, join } from "node:path";
 
-import { validateState } from "./state";
+import { validateState } from "./state.ts";
+
+// Node cannot spawn npm's Windows .cmd shim without a shell.
+function bunExecutable() {
+  if (process.versions.bun) return process.execPath;
+  if (process.platform !== "win32") return "bun";
+  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+    if (!isAbsolute(dir)) continue;
+    const direct = join(dir, "bun.exe");
+    if (existsSync(direct)) return direct;
+    const npm = join(dir, "node_modules", "bun", "bin", "bun.exe");
+    if (existsSync(join(dir, "bun.cmd")) && existsSync(npm)) return npm;
+  }
+  throw Error("Bun executable not found on PATH");
+}
+
+function runtimeIdentity(root: string) {
+  const executable = bunExecutable();
+  if (process.versions.bun)
+    return JSON.stringify(["bun", process.versions.bun, executable]);
+  const result = spawnSync(executable, ["--version"], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  if (result.status !== 0 || !result.stdout.trim())
+    throw Error("Cannot verify Bun version");
+  return JSON.stringify([
+    process.release.name,
+    process.version,
+    executable,
+    result.stdout.trim(),
+  ]);
+}
 
 export function isVerificationInput(name: string) {
   return name !== "docs/current.md" && name !== "docs/progress.md";
@@ -17,7 +49,7 @@ function git(root: string, args: string[]) {
 }
 
 export function fingerprint(root: string) {
-  const hash = createHash("sha256").update(Bun.version);
+  const hash = createHash("sha256").update(runtimeIdentity(root));
   const files = git(root, [
     "ls-files",
     "--cached",
@@ -98,7 +130,7 @@ export function verify(
   const commands = [["run", "check"], ["test"]];
   if (build) commands.push(["run", "build"]);
   for (const args of commands) {
-    const result = spawnSync("bun", args, {
+    const result = spawnSync(bunExecutable(), args, {
       cwd: root,
       encoding: "utf8",
       maxBuffer: 16 * 1024 * 1024,
@@ -164,6 +196,11 @@ export function verifyStop(root: string) {
   }
   verify(root, plan === "build", "stop");
 }
+
+if (typeof import.meta.main !== "boolean")
+  throw Error(
+    "This entry point requires Bun or Node with import.meta.main support",
+  );
 
 if (import.meta.main)
   verify(

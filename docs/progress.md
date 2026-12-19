@@ -10,11 +10,11 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 ## Últimas Sesiones Completadas
 
 - **2026-12-19 · Harness, ejecución, calidad y catálogo**
-  - Cambios · [Contrato por intento](model-routing.md#contrato-de-ejecución-por-intento), calidad declarada por tarea y pruebas Python integradas en Bun. [GM02](archive/gm-bench-02.md) incorpora herramientas de planificación, evaluación y comparación. Piloto detenido. [Catálogo y política](model-routing.md#identidad-y-política) separados sin cambiar preferencias. [Simulación Astra](model-routing.md#simulación-de-esfuerzo-astra) sin despacho.
-  - Verificación · `bun test tests/recommendation.test.ts` — 6 pruebas, 62 aserciones.
-  - Pruebas adicionales · 13 pruebas Python correctas. Fallo Python simulado en un repositorio temporal. El recibo previo quedó invalidado.
+  - Cambios · [Contrato por intento](model-routing.md#contrato-de-ejecución-por-intento), calidad declarada por tarea y pruebas Python integradas en Bun. [GM02](archive/gm-bench-02.md) incorpora herramientas de planificación, evaluación y comparación. Piloto detenido. [Catálogo y política](model-routing.md#identidad-y-política) separados sin cambiar preferencias. [Simulación Astra](model-routing.md#simulación-de-esfuerzo-astra) sin despacho. [Lanzador Node](model-routing.md#portabilidad-del-harness) opcional para estado, contexto y verificación.
+  - Verificación · `bun test tests/harness.test.ts` — 21 pruebas, 181 aserciones.
+  - Pruebas adicionales · Paridad Node/Bun comprobada en fixture. En MXC falló la suite completa y el recibo quedó vacío.
   - Visual · Sin entrega SVG ni capturas nuevas. H-016 sigue abierto.
-  - Incidente · L-048, L-049
+  - Incidente · L-048, L-049, L-050
 
 - **2026-12-18 · H-010 y H-016, validación de Codex y GM02**
   - Cambios · [H-010](model-routing.md#compatibilidad-de-codex-en-sesiones-de-proyecto) con identidad v2 en 9 de 15 turnos y contraste acumulado en 7. [GM02](archive/gm-bench-02.md) sin ahorro en tres pares. H-009 reconstruyó cinco consultas sin pérdidas. Segunda ronda detenida por falta de entrega SVG. La comprobación manual de archivos distinguió las tres entregas de los tres árboles sin cambios.

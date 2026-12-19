@@ -108,6 +108,11 @@ export function contextPage(args: string[]) {
           },
   };
 }
+if (typeof import.meta.main !== "boolean")
+  throw Error(
+    "This entry point requires Bun or Node with import.meta.main support",
+  );
+
 if (import.meta.main) {
   try {
     const page = contextPage(process.argv.slice(2));

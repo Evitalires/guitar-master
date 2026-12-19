@@ -184,3 +184,14 @@ Por defecto se propone la identidad exacta de Astra 6.3. Los mínimos son hipót
 El escenario debe suministrar una única opción por modelo con autorización de política, disponibilidad y cuota confirmadas y esfuerzos admitidos. La ausencia de esos datos bloquea la propuesta. El contador de fallos corresponde al mismo problema y debe conservarse al cambiar de modelo. Dos fallos detienen la simulación. Los problemas de infraestructura no son intentos de corrección de código.
 
 La arquitectura, el riesgo crítico y la revisión final señalan necesidad de revisión independiente. Una revisión final exclusivamente local queda bloqueada. La independencia efectiva, los permisos, la aprobación humana y la identidad de ejecución siguen pendientes de evidencia externa. H-002 y H-003 permanecen abiertos.
+
+## Portabilidad del harness
+
+Paso 31.3, 19 de diciembre. Bun conserva la ejecución predeterminada de los scripts y las pruebas. Node 24.11.0 puede ejecutar directamente estos puntos de entrada TypeScript con Bun 1.4.5 instalado para las puertas de proyecto.
+
+- `node .agents/state.ts` valida documentación sin publicar recibos.
+- `node .agents/context.ts harness H-009` conserva el presupuesto UTF-8, las continuaciones y los códigos de salida.
+- `node .agents/verify.ts` o `bun run verify:node` ejecuta los mismos comandos Bun que `bun run verify`. Admite --confirm y --build. En Windows busca bun.exe en PATH o junto al lanzador npm en node_modules/bun/bin. No se ejecuta un archivo cmd desde otro shell.
+- `bun tests/runtime-parity.ts` compara ambos lanzadores en un repositorio temporal. Requiere Node con ejecución TypeScript e import.meta.main. La huella incluye el runtime del lanzador y la versión de Bun. Cambiar de lanzador exige una ejecución nueva.
+
+En una copia aislada con MXC y perfil :workspace, Node pudo validar el estado y recuperar contexto. La comprobación estática pasó, pero la suite Bun completa falló y el recibo quedó vacío. El ensayo anterior detectó EPERM al importar módulos de .agents desde Bun. No se omiten pruebas ni se relajan permisos. Mantener GM02 suspendido. No se ha migrado el router, la telemetría ni los hooks.

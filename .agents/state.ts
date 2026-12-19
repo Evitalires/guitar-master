@@ -94,6 +94,11 @@ export function validateState(root = process.cwd()) {
   return JSON.stringify([current, progress]);
 }
 
+if (typeof import.meta.main !== "boolean")
+  throw Error(
+    "This entry point requires Bun or Node with import.meta.main support",
+  );
+
 if (import.meta.main) {
   try {
     validateState();

@@ -13,6 +13,11 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 - **Regla preventiva:** Regla concreta o check automático para que no vuelva a ocurrir.
 ```
 
+### [2026-12-19] L-050 [harness] Etiquetas de cierre en Windows
+- **Síntoma:** Cuatro pruebas fallaron al no reconocer los campos de cierre.
+- **Causa raíz:** Una edición leyó UTF-8 con la codificación local y alteró acentos y separadores en state.ts.
+- **Regla preventiva:** Especificar UTF-8 para lectura y escritura y probar etiquetas acentuadas en ambos runtimes.
+
 ### [2026-12-19] L-049 [harness] Aislamiento de informes
 - **Síntoma:** Falló la primera prueba de informes con Bun en un directorio temporal.
 - **Causa raíz:** La prueba dependía de un programa intermedio con bun -e y no conservaba el diagnóstico del proceso. No se determinó el error exacto del primer intento.
