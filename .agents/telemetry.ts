@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-import { catalog, policies } from "./router";
+import { catalog, categories } from "./catalog";
 
 const file = ".telemetry.local";
 const fail = (): never => {
@@ -83,7 +83,7 @@ function parse(raw: unknown, stored: boolean) {
     ...base,
     kind: "usage" as const,
     attempt: key(r.attempt, stored),
-    category: choice(r.category, Object.keys(policies.balanced)),
+    category: choice(r.category, categories),
     risk:
       r.risk == null
         ? null

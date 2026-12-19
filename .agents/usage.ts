@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-import { modelKey, policies } from "./router";
+import { isWork, modelKey } from "./catalog";
 
 import { telemetry } from "./telemetry";
 
@@ -34,7 +34,7 @@ export function attempt(args: string[]): Usage {
   if (
     !model ||
     !task ||
-    !Object.hasOwn(policies.balanced, task) ||
+    !isWork(task) ||
     (outcome !== "pass" && outcome !== "fail") ||
     ![6, 8, 9].includes(args.length) ||
     args

@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 
-import { catalog, localPreferences, policies } from "./router";
+import { catalog } from "./catalog";
+import { localPreferences, policies } from "./policy";
 import { reusable } from "./verify";
 
 import { validateLinks, validateState } from "./state";

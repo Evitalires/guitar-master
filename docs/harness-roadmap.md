@@ -19,7 +19,7 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 - **Aceptación:** pruebas de ruta y uso para GLM; comportamiento previo conservado.
 - **Revisión:** Estándar.
 - **Verificación:** `bun run check`, `bun test`, evidencia de línea base.
-- **Evidencia:** Base d543554 verificada, siete claves estáticas. GLM ausente en modelKey y uso.
+- **Evidencia:** Base d543554 verificada, siete claves estáticas. GLM ausente en modelKey y uso. [Paso 29](model-routing.md#identidad-y-política) con catálogo separado y compatibilidad sintética de las siete claves en ambos formatos.
 - **Plan:** Dividir · P0 · S · AM.
 - **Bloqueos:** Ninguno.
 - **Próximo paso:** Congelar referencia para comparar. Diferir GLM hasta disponer de ID y necesidad, probar ruta y uso antes del cierre.

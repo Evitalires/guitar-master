@@ -13,6 +13,11 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 - **Regla preventiva:** Regla concreta o check automático para que no vuelva a ocurrir.
 ```
 
+### [2026-12-19] L-049 [harness] Aislamiento de informes
+- **Síntoma:** Falló la primera prueba de informes con Bun en un directorio temporal.
+- **Causa raíz:** La prueba dependía de un programa intermedio con bun -e y no conservaba el diagnóstico del proceso. No se determinó el error exacto del primer intento.
+- **Regla preventiva:** Invocar directamente usage.ts con el ejecutable de Bun de la prueba, entradas sintéticas y diagnóstico de fallo explícito.
+
 ### [2026-12-18] L-048 [harness] Turno completo sin entregable
 - **Síntoma:** En GM02 faltaron el módulo SVG, las pruebas y la documentación en B en la segunda ronda y en A al reanudarla. La comprobación del paso 10 detectó el segundo caso de inmediato. Los pasos 12 y 13 devolvieron BLOCKED_TOOL y UNAVAILABLE respectivamente con salida cero y sin archivo.
 - **Causa raíz:** El estado de finalización acredita el cierre del turno, sin comprobar la entrega. El paso 14 registró cuatro ejecuciones fallidas pese al cierre correcto de la CLI. Los pasos 15 y 16 registraron código −1 en la prueba aritmética tanto en el control como en un repositorio vacío. La causa de la ausencia de archivos sigue sin determinar.

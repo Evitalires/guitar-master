@@ -160,3 +160,11 @@ Son declaraciones finales de tarea. No prueban identidad, entrega o ejecución d
 ## Regresiones Python de GM02
 
 La suite Bun incluye [el puente de pruebas](../tests/gm02-python.test.ts) para descubrir las pruebas unittest en benchmarks/gm02 con Python 3.10+ y sin escribir bytecode. La verificación falla si falta el intérprete, la suite de entrega o una prueba falla o se omite. Los cambios .py solicitan verificación completa en Stop y conservan la prioridad de build cuando corresponde. No se ejecuta el ensayo de instalación ni se lanzan sesiones.
+
+## Identidad y política
+
+El paso 29 separa los datos de identidad de las preferencias. El [catálogo](../.agents/catalog.ts) conserva las siete claves, sus identificadores exactos y las cuatro categorías históricas. Mantener estables las claves y sus significados. Para retirar una preferencia, modificar las cadenas de [política](../.agents/policy.ts) y preservar la identidad necesaria para leer eventos anteriores. Un cambio de identificador requiere una clave distinta y pruebas de compatibilidad.
+
+La política define el orden y valida las preferencias. El router conserva la selección, las cuotas y su interfaz anterior mediante reexportaciones. El doctor consulta catálogo y política directamente. Los dos formatos de medición validan identidades y categorías sin cargar el router ni la política. La admisión de un modelo en el catálogo no prueba que el anfitrión pueda ejecutarlo. La suspensión sigue vigente.
+
+La [prueba de aislamiento](../tests/catalog.test.ts) ejecuta los dos formatos sobre ejemplos sintéticos en un directorio temporal sin política ni router. No se migran registros ni se modifica el esquema v2.
