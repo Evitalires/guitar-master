@@ -300,4 +300,4 @@ No se encontraron impedimentos dentro del alcance aprobado. El adaptador conserv
 - **Dependencias propuestas:** Base H-001 para protocolo. H-009 a H-011, H-014 y cobertura H-015 para GM02. Conservar dependencias originales para comparación completa.
 - **Bloqueos:** Depende de telemetría y perfiles estables.
 - **Herramientas:** [Paso 28](archive/gm-bench-02.md#paso-28--herramientas-reproducibles-para-la-segunda-ronda) con plan, comparación de entornos, evaluación local y resumen por pares. Sin despacho ni recogida.
-- **Próximo paso:** [Paso 31.3](model-routing.md#portabilidad-del-harness) con soporte Node parcial. Resolver la ejecución de la suite completa bajo MXC antes de reanudar GM02.
+- **Próximo paso:** El [paso 31.4](model-routing.md#portabilidad-del-harness) probó las 362 pruebas bajo MXC en dos grupos. Validar la equivalencia de las aserciones y la invalidación del recibo ante fallos de cada grupo antes de integrar la división. GM02 sigue suspendido.

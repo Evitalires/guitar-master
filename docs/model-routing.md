@@ -195,3 +195,12 @@ Paso 31.3, 19 de diciembre. Bun conserva la ejecución predeterminada de los scr
 - `bun tests/runtime-parity.ts` compara ambos lanzadores en un repositorio temporal. Requiere Node con ejecución TypeScript e import.meta.main. La huella incluye el runtime del lanzador y la versión de Bun. Cambiar de lanzador exige una ejecución nueva.
 
 En una copia aislada con MXC y perfil :workspace, Node pudo validar el estado y recuperar contexto. La comprobación estática pasó, pero la suite Bun completa falló y el recibo quedó vacío. El ensayo anterior detectó EPERM al importar módulos de .agents desde Bun. No se omiten pruebas ni se relajan permisos. Mantener GM02 suspendido. No se ha migrado el router, la telemetría ni los hooks.
+
+**Paso 31.4 · Evaluación de la suite dividida.** En una copia temporal de `7042be8` con dependencias del lockfile instaladas sin red ni scripts, MXC mantuvo el perfil `:workspace`. Los 43 archivos se repartieron sin solapamiento.
+
+- Bun 1.4.5 ejecutó los 36 archivos de aplicación sin cambios. Pasaron 304 pruebas con 45 732 llamadas a `expect`.
+- Node 24.11.0 ejecutó en serie los siete archivos de harness (catalog, codex-gm01, execution, gm02-python, harness, recommendation y task-router). Pasaron 58 pruebas sin omisiones. Una segunda ejecución con salida TAP coincidió con la referencia Bun original fuera de MXC en los 58 nombres y las 468 llamadas a `expect`.
+
+Solo en la copia se adaptaron las importaciones TypeScript, el directorio del módulo, stdin, la búsqueda de Python y los subprocesos del harness. Un adaptador temporal tradujo las aserciones a `node:assert/strict` y las pruebas a `node:test`. Los conteos no demuestran que los comparadores rechacen los mismos casos inválidos. El ensayo tampoco valida la puerta completa ni genera un recibo de proyecto.
+
+La división es viable como prototipo. Antes de integrarla, probar los comparadores con casos negativos, comprobar que cada archivo se ejecute exactamente una vez y verificar que un fallo en cualquiera de los dos grupos invalide el recibo. Bun sigue siendo la referencia. GM02 y el enrutamiento siguen suspendidos.

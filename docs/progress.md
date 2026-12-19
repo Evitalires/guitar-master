@@ -11,8 +11,8 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 - **2026-12-19 · Harness, ejecución, calidad y catálogo**
   - Cambios · [Contrato por intento](model-routing.md#contrato-de-ejecución-por-intento), calidad declarada por tarea y pruebas Python integradas en Bun. [GM02](archive/gm-bench-02.md) incorpora herramientas de planificación, evaluación y comparación. Piloto detenido. [Catálogo y política](model-routing.md#identidad-y-política) separados sin cambiar preferencias. [Simulación Astra](model-routing.md#simulación-de-esfuerzo-astra) sin despacho. [Lanzador Node](model-routing.md#portabilidad-del-harness) opcional para estado, contexto y verificación.
-  - Verificación · `bun test tests/harness.test.ts` — 21 pruebas, 181 aserciones.
-  - Pruebas adicionales · Paridad Node/Bun comprobada en fixture. En MXC falló la suite completa y el recibo quedó vacío.
+  - Verificación · `bun test tests/catalog.test.ts tests/codex-gm01.test.ts tests/execution.test.ts tests/gm02-python.test.ts tests/harness.test.ts tests/recommendation.test.ts tests/task-router.test.ts` — 58 pruebas, 468 aserciones.
+  - Pruebas adicionales · En MXC el prototipo temporal pasó 304 pruebas de aplicación con Bun y 58 de harness con Node. Coincidieron nombres y llamadas a expect del harness. Sigue pendiente la puerta integrada con recibo.
   - Visual · Sin entrega SVG ni capturas nuevas. H-016 sigue abierto.
   - Incidente · L-048, L-049, L-050
 
