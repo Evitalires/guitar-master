@@ -1,6 +1,8 @@
 # Roadmap del harness · V3 y Routing V2
 
-Registro autoritativo de tareas de migración del harness. No sustituye el [estado actual](current.md), el [progreso](progress.md), las [decisiones](decisions.md) ni las políticas de [enrutamiento](model-routing.md). Las tareas se recuperan con `bun .agents/context.ts harness H-XXX`.
+**Plan en pausa.** Este registro conserva los tickets y sus revisiones pendientes. Los próximos pasos de cada ticket solo se retoman por petición explícita. Para trabajo de producto, sigue [AGENTS.md](../AGENTS.md) y el [estado actual](current.md). El catálogo, la selección de modelos y las mediciones quedan fuera del flujo habitual.
+
+Puedes leer directamente las secciones o usar `bun .agents/context.ts harness H-XXX`. El asistente de consulta admite `--also` y un presupuesto conjunto de 8192 bytes ajustable con `--bytes`. Si devuelve código 2, continúa desde el `--offset` indicado para recuperar el resto.
 
 Estados admitidos: Pendiente, Listo, En progreso, Bloqueado, Pendiente de revisión, Completado. Ninguna tarea pasa a Completado sin verificación y revisión exigidas.
 

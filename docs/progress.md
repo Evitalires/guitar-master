@@ -1,18 +1,18 @@
 # Estado y Progreso del Proyecto (`docs/progress.md`)
 
-Seguimiento acotado de las **últimas sesiones activas** y bloqueos de **Guitar Master**.
+Registro de hitos, cambios de fase y bloqueos de **Guitar Master**. Los cambios rutinarios se consultan en Git.
 Para historial de Fases 1–5 anteriores, ver [docs/archive/progress-history.md](archive/progress-history.md).
 
 ---
 
 Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión](archive/styleguide-history.md). Conserva hasta cinco entradas recientes y archiva las anteriores sin perder pendientes.
 
-## Últimas Sesiones Completadas
+## Hitos y bloqueos recientes
 
 - **2026-12-19 · Harness, ejecución, calidad y catálogo**
   - Cambios · [Contrato por intento](model-routing.md#contrato-de-ejecución-por-intento), calidad declarada por tarea y pruebas Python integradas en Bun. [GM02](archive/gm-bench-02.md) incorpora herramientas de planificación, evaluación y comparación. Piloto detenido. [Catálogo y política](model-routing.md#identidad-y-política) separados sin cambiar preferencias. [Simulación Astra](model-routing.md#simulación-de-esfuerzo-astra) sin despacho. [Lanzador Node](model-routing.md#portabilidad-del-harness) opcional para estado, contexto y verificación.
-  - Verificación · `bun test tests/gm02-python.test.ts` — 2 pruebas, 6 aserciones.
-  - Pruebas adicionales · [Paso 31.10](gm02-split-protocol.md). A1 y B1 pasaron bajo MXC y las seis entregas superaron la evaluación automática. No se alcanzaron los objetivos. Finaliza el trabajo de infraestructura de GM02.
+  - Verificación · `bun test tests/harness.test.ts` — 23 pruebas, 212 aserciones. `bun run verify` pasó 364 pruebas sin editar progreso, estado ni lecciones.
+  - [GM02](gm02-split-protocol.md) · A1 y B1 pasaron bajo MXC y las seis entregas superaron la evaluación automática. No se alcanzaron los objetivos. [Plan del harness](harness-roadmap.md) en pausa. Selección manual y contexto a demanda.
   - Visual · Coincidencia de píxeles del marcador en ambos tamaños. Sin aprobación visual ni revisión ciega independiente. H-016 sigue abierto.
   - Incidente · L-048, L-049, L-050, L-051, L-052
 

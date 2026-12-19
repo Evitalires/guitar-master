@@ -1,6 +1,10 @@
 # Selección de modelos en Guitar Master
 
-**Suspensión vigente según [AGENTS.md](../AGENTS.md).** Las instrucciones de selección que siguen quedan inactivas hasta autorización explícita. El inventario H-007 es de solo lectura.
+**Selección manual según [AGENTS.md](../AGENTS.md).** Cambia de modelo desde el cliente. Al retomar una tarea, consulta [el estado del proyecto](current.md) y el diff local. No hace falta actualizar el catálogo, calcular una ruta ni registrar uso. La selección automática, la delegación y la recogida automática siguen suspendidas hasta autorización explícita.
+
+## Referencia histórica del selector
+
+Las instrucciones de enrutamiento siguientes están inactivas. El inventario H-007 es de solo lectura.
 
 El padre aplica [task-router](../.agents/skills/task-router/SKILL.md) antes de investigar. Recomendada una sesión con Sol Low. El [selector local](../.agents/router.ts) ordena candidatos y explica exclusiones. El padre interpreta la tarea y consulta el catálogo de T3. Sólo el anfitrión puede delegar. Un resultado `delegate` indica intención. Para confirmar ejecución comprueba el modelo ejecutado y el estado del agente.
 
