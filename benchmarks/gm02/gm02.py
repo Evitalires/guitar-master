@@ -16,6 +16,21 @@ ORDER = [(task, arm) for task, arms in (("clip", "BA"), ("cue", "AB"), ("tick", 
 TARGETS = {"input": 30, "net": 20, "calls": 20, "ms": 15}
 
 
+def dry_run():
+    """Exercise only the current checkout's split gate, never a participant."""
+    gate = ["node", ".agents/verify.ts", "--split"]
+    fresh = subprocess.run(gate, cwd=ROOT, capture_output=True, timeout=180)
+    require(fresh.returncode == 0, "split verification failed")
+    lines = fresh.stdout.splitlines()
+    for stage in (b"bun run check OK", b"bun test OK", b"node --test OK"):
+        require(any(line.startswith(stage) for line in lines), "missing verification stage")
+    confirm = subprocess.run([*gate, "--confirm"], cwd=ROOT,
+                             capture_output=True, timeout=180)
+    require(confirm.returncode == 0 and confirm.stdout.strip() ==
+            b"Receipt matched. State checked, no commands rerun.", "receipt not reused")
+    return {"mode": "offline", "splitVerification": "passed", "receiptReused": True}
+
+
 def plan():
     doc = subprocess.check_output(["git", "show", SPEC], cwd=ROOT).decode("utf8")
     lines = doc.splitlines()
@@ -87,6 +102,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("plan")
+    commands.add_parser("dry-run", help="Check the current split gate without grading or dispatch")
     commands.add_parser("summary")
     pair = commands.add_parser("check-pair")
     pair.add_argument("control", type=Path)
@@ -99,6 +115,8 @@ def main():
     try:
         if args.command == "plan":
             result = plan()
+        elif args.command == "dry-run":
+            result = dry_run()
         elif args.command == "summary":
             result = summarize(json.load(sys.stdin))
         elif args.command == "check-pair":

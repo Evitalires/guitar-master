@@ -2,8 +2,9 @@ import unittest
 from pathlib import Path
 import subprocess
 import tempfile
+from unittest.mock import patch
 
-from gm02 import ORDER, summarize
+from gm02 import ORDER, dry_run, summarize
 from grade import BUN, PROBES, geometry
 
 
@@ -14,6 +15,21 @@ def attempts():
 
 
 class ProtocolTests(unittest.TestCase):
+    @patch("gm02.subprocess.run")
+    def test_offline_gate_requires_all_stages_and_receipt_reuse(self, run):
+        passed = subprocess.CompletedProcess([], 0, b"bun run check OK\nbun test OK\nnode --test OK\n")
+        confirmed = subprocess.CompletedProcess([], 0, b"Receipt matched. State checked, no commands rerun.\n")
+        run.side_effect = [passed, confirmed]
+        self.assertTrue(dry_run()["receiptReused"])
+        gate = ["node", ".agents/verify.ts", "--split"]
+        self.assertEqual([call.args[0] for call in run.call_args_list], [gate, gate + ["--confirm"]])
+        for results in ([subprocess.CompletedProcess([], 1, passed.stdout)],
+                        [subprocess.CompletedProcess([], 0, b"bun test OK")],
+                        [passed, passed], [passed, subprocess.CompletedProcess([], 1, confirmed.stdout)]):
+            run.side_effect = results
+            with self.assertRaises(RuntimeError):
+                dry_run()
+
     def test_frozen_order_and_paired_statistics(self):
         self.assertEqual("".join(a for _, a in ORDER), "BAABBA")
         rows = attempts()
