@@ -156,7 +156,7 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 - **Plan:** Revisar · P0 · M · AM + AL.
 - **Dependencias propuestas:** Base H-001 y métricas H-010 para comparar.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** Ninguno en H-009. H-016 medirá el efecto de los 8192 bytes iniciales en GM02.
+- **Próximo paso:** Ninguno en H-009. El piloto GM02 de H-016 comparó el paquete completo. Sigue pendiente aislar los 8192 bytes iniciales.
 
 ## H-010 · Telemetría automática de peticiones
 
@@ -283,7 +283,7 @@ No se encontraron impedimentos dentro del alcance aprobado. El adaptador conserv
 ## H-016 · Benchmarks controlados de modelos y harness
 
 - **Objetivo:** medir coste, latencia, calidad y reutilización con condiciones comparables.
-- **Estado:** Pendiente.
+- **Estado:** En curso.
 - **Riesgo:** Medio.
 - **Dependencias:** H-002, H-004, H-005, H-006, H-010, H-011, H-015.
 - **Archivos:** `.agents/usage.ts`, documentación de resultados, pruebas de harness.
@@ -291,8 +291,8 @@ No se encontraron impedimentos dentro del alcance aprobado. El adaptador conserv
 - **Aceptación:** protocolo reproducible y resultados registrados con límites.
 - **Revisión:** Arquitectónica.
 - **Verificación:** ejecución controlada y revisión de resultados.
-- **Evidencia:** GM01 mide cinco implementaciones de una tarea, sin comparación entre harnesses.
+- **Evidencia:** GM01 mide cinco implementaciones de una tarea, sin comparación entre harnesses. [GM02](archive/gm-bench-02.md) completó seis intentos y no alcanzó los objetivos de eficiencia.
 - **Plan:** Dividir · P0/P2 · L · AM + AH.
 - **Dependencias propuestas:** Base H-001 para protocolo. H-009 a H-011, H-014 y cobertura H-015 para GM02. Conservar dependencias originales para comparación completa.
 - **Bloqueos:** Depende de telemetría y perfiles estables.
-- **Próximo paso:** Aislar efecto del contexto en GM02 antes de comparar rutas y proveedores.
+- **Próximo paso:** Igualar preparación y fixtures, repetir con evaluación ciega y autorización nueva antes de aislar H-009.

@@ -13,6 +13,11 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 - **Regla preventiva:** Regla concreta o check automático para que no vuelva a ocurrir.
 ```
 
+### [2026-12-18] L-047 [harness] Preparación de GM02
+- **Síntoma:** Dos entregas del candidato registraron EBADF durante la instalación dentro del turno medido.
+- **Causa raíz:** La preparación bajo demanda incluyó el acceso al directorio temporal en el tiempo de solución. No se comprobó la equivalencia de ese acceso antes de medir.
+- **Regla preventiva:** Preparar la instalación congelada y validar permisos en ambos entornos antes del inicio. Repetir los pares afectados con autorización.
+
 ### [2026-12-18] L-046 [harness] Consumo por turno en sesiones largas
 - **Síntoma:** El contador acumulado excedió el consumo del turno en 10 de 14 turnos medibles.
 - **Causa raíz:** El acumulado de hilo puede incluir peticiones anteriores al inicio del intervalo observado.

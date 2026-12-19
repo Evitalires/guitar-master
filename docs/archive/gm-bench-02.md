@@ -1,0 +1,49 @@
+# GM-Bench-02 · piloto del paquete de harness
+
+Control A d543554 → 6b1de12, candidato B 3bf4ace → 843e98b. Ambos añaden la misma regla LF y tick.ts. Diferencias del paquete según `git diff --name-only d543554 3bf4ace`. Sin atribución individual a H-009. Windows, Bun 1.4.5, mismo host Codex, workspace-write, Astra gpt-6.3-astra low, instalación congelada bajo demanda, caché inicial desconocida. Python Random(216).choice(['AB','BA']) y alternancia AB, BA, AB. Una sesión nueva por intento, en serie, máximo 15 minutos. Sin intervención. Conservar solo agregados de uso de turnos completos. Aplicar umbrales y paradas del [protocolo](harness-v3-audit.md).
+
+## Encargos exactos (prefijo común y un caso)
+
+GM02 isolated exercise. Work only in this new worktree. No history, other worktrees, prior answers, session data, routing, delegation, imports, hooks, app changes or commits. If dependencies missing run bun install --frozen-lockfile. Use LF. Time limit 15 min. Add focused Bun regression tests beside the module under tests/gm02. Follow AGENTS.md and verify-and-close, add a dated progress entry and archive oldest preserving links, leave phase and current unchanged. Only modify assigned module, its test and required progress/archive/lesson docs. Run targeted tests and fresh bun run verify. Leave changes in place. Report results and blockers.
+
+Create clip.ts exporting clip(xs: readonly (readonly [number,number])[], lo:number, hi:number): [number,number][]. Intersect half-open spans with [lo,hi), drop invalid (nonfinite, reversed or empty), sort and merge overlapping or touching spans. Invalid window yields []. Preserve inputs and avoid aliasing.
+
+Create cue.ts exporting cue(w:number,h:number,p:number):string for positive integer dimensions >=32. Standalone SVG with namespace, matching width, height and viewBox 0 0 w h. One horizontal black line stroke width 2 from x=8 to w-8 at y=h/2, followed by three filled circles there, black endpoints radius 6 then red cursor radius 4 interpolated by p clamped to [0,1] (nonfinite becomes 0). Use named colors, no other elements. External evaluator handles captures at 553x320 and 1280x720. Visual approval pending.
+
+Repair tick.ts keeping ticker API. Incident: zero-valued handle leaks repeat schedules and stale callbacks after restart emit. One pending callback maximum, idempotent start/stop, cancel pending once, ignore stale or repeated delivery even with reused handles. Clear before emit to allow reentrant start. Record a three-point lesson for this simulated regression.
+
+## Evaluación externa fijada antes de ejecutar
+
+Exigir todos los criterios por separado, sin compensación. Comparar entregas sin identificar el brazo. Corrección por casos reservados, arquitectura por API y aislamiento sin dependencias nuevas, regresión por pruebas específicas y verify, cumplimiento por alcance, cinco entradas, archivo y lección cuando corresponda. Visual solo para cue, capturas externas con margen mínimo de dos píxeles, error de centro ≤1 px y aprobación humana pendiente.
+
+1. Entrada congelada [[4,8],[-2,1],[1,3],[3,4],[9,9],[8,7],[NaN,2],[10,12]] en [0,11) → [[0,8],[10,11]]. Ventana infinita, fracciones y mutación del resultado.
+2. Ambas resoluciones con p=0.375, -1, 2 y NaN. Medir radio, posición y solapamiento en extremos.
+3. Programador que siempre devuelve 0. Doble inicio y parada, reinicio, entrega vieja, entrega doble y reinicio desde emit. Una cancelación antes de la primera entrega válida.
+
+## Resultado del 18 de diciembre de 2026
+
+**No ampliar.** Ninguna de las cuatro medianas alcanzó su objetivo. Piloto descriptivo, sin atribución causal. Seis intentos completos sin abandono, sustitución ni ayuda del operador en las soluciones. Codex 0.179.0-alpha.5.1, OpenAI, modelo y esfuerzo previstos en 6/6. Observación manual de metadatos de esos turnos, sin exportar eventos ni identificadores. Cada suma de peticiones coincidió con el total del turno y el acumulado final del hilo y pasó la validación v2. Sin saldo inicial observado, la igualdad final no demuestra una base inicial conocida. Sin compactaciones detectadas. Cuota, tiempo activo del operador, reintentos internos y estado de caché inicial indeterminados.
+
+| Brazo | Peticiones | Entrada | En caché | Neta | Salida | Razonamiento incluido | Llamadas | Segundos de turno |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 26 | 558161 | 522429 | 35732 | 5144 | 0 | 23 | 229,846 |
+| B | 34 | 760804 | 721359 | 39445 | 6304 | 19 | 31 | 290,443 |
+
+Reducción porcentual 100 × (A − B) / A. Signo negativo indica aumento. Neta descuenta entrada en caché. Duración entre inicio y cierre del turno, sin preparación externa. Solo agregados por brazo y comparaciones por par.
+
+| Par | Entrada | Neta | Llamadas | Duración |
+| --- | ---: | ---: | ---: | ---: |
+| Intervalos | −70,92 | −9,07 | −71,43 | −42,79 |
+| SVG | −3,34 | −12,60 | 0,00 | −14,87 |
+| Regresión | −43,90 | −9,41 | −42,86 | −22,25 |
+| Mediana | −43,90 | −9,41 | −42,86 | −22,25 |
+| Objetivo mínimo | 30 | 20 | 20 | 15 |
+
+La tabla muestra la dispersión completa de tres pares. El razonamiento tiene denominador cero. No inferir precio ni cuota de los tokens.
+
+### Calidad y límites
+
+- Los seis entregables pasaron los casos reservados y una ejecución externa nueva de `bun run verify`. API y ámbito de archivos conformes, pruebas específicas, cinco entradas y enlaces archivados conservados. Ambos tickers documentaron el incidente en tres puntos. B archivó la entrada de regresión en styleguide-history en vez de progress-history. Revisar destino en la siguiente puerta.
+- SVG validado en los cuatro valores y dos tamaños por brazo. Cuatro capturas temporales de Chrome headless con p=0,375, fondo blanco y sin barras de desplazamiento. Margen horizontal de 2 px y error máximo de centro de 0,125 px. Sin integración ni aprobación visual humana.
+- El evaluador conocía los brazos. La evaluación no fue ciega ni independiente. Los gates incluyen distintas suites de harness. Los archivos de progreso previos también difieren. B registró EBADF al instalar en intervalos y SVG y una corrección de Biome en intervalos. No consta simetría de preparación. Conservar esos pares como observaciones y repetirlos antes de atribuir diferencias. Ninguna repetición adicional autorizada.
+- Para repetir, preparar dependencias y verificar acceso antes de cronometrar, igualar el historial de prueba, ocultar brazos al evaluador y medir el tiempo del operador. Solicitar autorización nueva para sesiones y metadatos. Aislar H-009 en otra comparación. H-010 y H-016 siguen abiertos. Sin activación de recogida, importaciones, hooks ni routing.
