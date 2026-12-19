@@ -118,7 +118,7 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 - **Aceptación:** matriz de capacidades documentada y comprobada cuando el host lo permita.
 - **Revisión:** Arquitectónica.
 - **Verificación:** pruebas de simulación y comprobación de anfitrión disponible.
-- **Evidencia:** [Inventario local por versión](model-routing.md#inventario-local-h-007) del 18-12-2026 y contraste con GM01. Simulación de harness y router, 19 pruebas y 127 aserciones.
+- **Evidencia:** [Contrato de intento del paso 26](model-routing.md#contrato-de-ejecución-por-intento) con seis pruebas sintéticas. Sin adaptadores activos. [Inventario local por versión](model-routing.md#inventario-local-h-007) del 18-12-2026 y contraste con GM01. Simulación de harness y router, 19 pruebas y 127 aserciones.
 - **Plan:** Dividir · P0 · M · AM.
 - **Dependencias propuestas:** Base H-001 para inventario, añadir H-002 para integración.
 - **Bloqueos:** Integración condicionada a H-002, autorización de enrutamiento y revisión arquitectónica independiente. Antigravity sin CLI confirmada.

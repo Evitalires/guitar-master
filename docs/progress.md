@@ -9,10 +9,10 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 ## Últimas Sesiones Completadas
 
-- **2026-12-19 · H-016, nuevo intento de GM02**
-  - Cambios · [Paso 10](archive/gm-bench-02.md#paso-10--parada-en-el-control-svg) detenido tras el primer turno. El control no entregó archivos. Tres sesiones sin iniciar y ningún par comparable. [Paso 11](archive/gm-bench-02.md#paso-11--escritura-aislada-del-lanzador) correcto en un repositorio vacío. [Paso 12](archive/gm-bench-02.md#paso-12--escritura-en-el-control) con BLOCKED_TOOL. [Paso 13](archive/gm-bench-02.md#paso-13--disponibilidad-de-herramientas) con UNAVAILABLE desde la comprobación de shell. [Paso 14](archive/gm-bench-02.md#paso-14--eventos-de-ejecución-del-lanzador) con cuatro ejecuciones fallidas. [Paso 15](archive/gm-bench-02.md#paso-15--operación-aritmética-aislada) y [paso 16](archive/gm-bench-02.md#paso-16--contraste-aritmético-en-repositorio-vacío) con código −1 en el control y en un repositorio vacío. Pruebas de ejecución suspendidas.
-  - Pruebas adicionales · `python -B benchmarks/gm02/test_submission.py` — 7 pruebas correctas.
-  - Verificación · `bun test tests/harness.test.ts tests/codex-gm01.test.ts` — 27 pruebas, 218 aserciones.
+- **2026-12-19 · H-007 y H-016, contrato de ejecución**
+  - Cambios · [Contrato por intento](model-routing.md#contrato-de-ejecución-por-intento) con identidad efectiva, evidencias de ejecución y resultado externo. Sin integración automática. [GM02](archive/gm-bench-02.md) sigue detenido tras las entregas ausentes y los fallos de ejecución.
+  - Verificación · `bun test tests/execution.test.ts` — 6 pruebas, 35 aserciones.
+  - Pruebas previas · 7 pruebas de entrega y 27 de harness y GM01 (218 aserciones).
   - Visual · Sin entrega SVG ni capturas nuevas. H-016 sigue abierto.
   - Incidente · L-048
 
