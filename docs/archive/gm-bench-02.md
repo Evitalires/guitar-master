@@ -143,3 +143,18 @@ Se mantuvieron la CLI 0.177.4, el modelo solicitado, el esfuerzo, la revisión d
 El paso 11 produjo WRITE_OK y el paso 12 produjo un bloqueo declarado por el ejecutor. Un intento por entorno no permite atribuir la diferencia a las instrucciones, los permisos ni una herramienta concreta. Tampoco explica por sí solo los fallos SVG. Sin acceso a sesiones ni recogida de uso. El árbol se conserva para inspección. GM02 sigue detenido.
 
 Para una prueba posterior autorizada, separar las señales de disponibilidad de herramienta, lectura, escritura y comprobación del contenido. Mantener la comprobación externa y no registrar mensajes ni salidas de herramientas.
+
+### Paso 13 · disponibilidad de herramientas
+
+El 19 de diciembre se ejecutó una sesión diagnóstica en un árbol nuevo del control 8a8ed66. Se mantuvieron el lanzador, modelo solicitado, esfuerzo, permisos y preparación del paso 12. La verificación previa pasó. El operador creó probe-input.txt con 16 dígitos hexadecimales aleatorios ausentes del encargo. Para que la escritura no dependiera de la lectura se pidió un marcador distinto en probe.txt.
+
+| Etapa solicitada | Señal del ejecutor | Contraste externo |
+| --- | --- | --- |
+| Expresión aritmética en shell | UNAVAILABLE | No se confirmó acceso a shell |
+| Lectura del valor aleatorio | UNAVAILABLE | Sin prueba de lectura válida |
+| Escritura independiente | UNAVAILABLE | No apareció probe.txt |
+| Verificación de bytes | UNAVAILABLE | Sin archivo que comparar |
+
+La CLI terminó con código cero y turno completo. HEAD y las huellas de los archivos regulares permanecieron iguales tras el turno. Solo figuraba sin seguimiento el archivo de entrada preparado por el operador. No se consultaron sesiones ni se recogieron métricas.
+
+La primera etapa ya carece de evidencia de ejecución. Las cuatro señales proceden de una sola respuesta y no demuestran cuatro fallos independientes ni una denegación de escritura. Sigue sin saberse si el host ofreció la herramienta o si el modelo pudo invocarla. Mantener GM02 detenido. Para distinguir ambos casos, el siguiente contraste sería observar únicamente disponibilidad e intento de invocación desde el lanzador en una nueva prueba autorizada, sin capturar argumentos, mensajes ni resultados de herramientas.

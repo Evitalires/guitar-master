@@ -10,7 +10,7 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 ## Últimas Sesiones Completadas
 
 - **2026-12-19 · H-016, nuevo intento de GM02**
-  - Cambios · [Paso 10](archive/gm-bench-02.md#paso-10--parada-en-el-control-svg) detenido tras el primer turno. El control no entregó archivos. Tres sesiones sin iniciar y ningún par comparable. [Paso 11](archive/gm-bench-02.md#paso-11--escritura-aislada-del-lanzador) correcto en un repositorio vacío. [Paso 12](archive/gm-bench-02.md#paso-12--escritura-en-el-control) con BLOCKED_TOOL y sin archivo en el control. Causa pendiente.
+  - Cambios · [Paso 10](archive/gm-bench-02.md#paso-10--parada-en-el-control-svg) detenido tras el primer turno. El control no entregó archivos. Tres sesiones sin iniciar y ningún par comparable. [Paso 11](archive/gm-bench-02.md#paso-11--escritura-aislada-del-lanzador) correcto en un repositorio vacío. [Paso 12](archive/gm-bench-02.md#paso-12--escritura-en-el-control) con BLOCKED_TOOL. [Paso 13](archive/gm-bench-02.md#paso-13--disponibilidad-de-herramientas) con UNAVAILABLE desde la comprobación de shell. Causa pendiente.
   - Pruebas adicionales · `python -B benchmarks/gm02/test_submission.py` — 7 pruebas correctas.
   - Verificación · `bun test tests/harness.test.ts tests/codex-gm01.test.ts` — 27 pruebas, 218 aserciones.
   - Visual · Sin entrega SVG ni capturas nuevas. H-016 sigue abierto.
