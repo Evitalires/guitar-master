@@ -158,3 +158,11 @@ El 19 de diciembre se ejecutó una sesión diagnóstica en un árbol nuevo del c
 La CLI terminó con código cero y turno completo. HEAD y las huellas de los archivos regulares permanecieron iguales tras el turno. Solo figuraba sin seguimiento el archivo de entrada preparado por el operador. No se consultaron sesiones ni se recogieron métricas.
 
 La primera etapa ya carece de evidencia de ejecución. Las cuatro señales proceden de una sola respuesta y no demuestran cuatro fallos independientes ni una denegación de escritura. Sigue sin saberse si el host ofreció la herramienta o si el modelo pudo invocarla. Mantener GM02 detenido. Para distinguir ambos casos, el siguiente contraste sería observar únicamente disponibilidad e intento de invocación desde el lanzador en una nueva prueba autorizada, sin capturar argumentos, mensajes ni resultados de herramientas.
+
+### Paso 14 · eventos de ejecución del lanzador
+
+El 19 de diciembre se repitió una vez el ejercicio del paso 13 en un árbol nuevo de 8a8ed66. Se mantuvieron Codex CLI 0.177.4, Astra low solicitado, revisión de permisos, instalación congelada y verificación previa. Un contador temporal probado con un evento sintético filtró el flujo JSONL en memoria. Solo se conservaron recuentos por tipo, estado y condición de salida cero o distinta de cero. Se excluyeron mensajes, comandos, argumentos y resultados de herramientas. No se abrieron registros de sesiones.
+
+La CLI terminó con código cero y registró un turno completo. Hubo cuatro inicios de command_execution y cuatro finales con estado failed y código distinto de cero. No se observó un inventario explícito de herramientas. El árbol conservó HEAD y la entrada sintética sin cambios. No apareció probe.txt.
+
+Los eventos confirman intentos de ejecución en esta prueba. No permiten asignar cada intento a una etapa, saber si llegó a iniciarse el intérprete ni identificar el motivo del fallo. Tampoco explican retrospectivamente las entregas SVG. Mantener la parada. El siguiente contraste propuesto es una sola operación aritmética sin archivos con registro del código de salida numérico y de la categoría de error si el lanzador la expone por separado.

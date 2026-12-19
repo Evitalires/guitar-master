@@ -295,4 +295,4 @@ No se encontraron impedimentos dentro del alcance aprobado. El adaptador conserv
 - **Plan:** Dividir · P0/P2 · L · AM + AH.
 - **Dependencias propuestas:** Base H-001 para protocolo. H-009 a H-011, H-014 y cobertura H-015 para GM02. Conservar dependencias originales para comparación completa.
 - **Bloqueos:** Depende de telemetría y perfiles estables.
-- **Próximo paso:** El [paso 13](archive/gm-bench-02.md#paso-13--disponibilidad-de-herramientas) registró UNAVAILABLE desde la primera etapa. Mantener la parada. Con autorización nueva, comprobar desde el lanzador si se ofrece e invoca la herramienta.
+- **Próximo paso:** El [paso 14](archive/gm-bench-02.md#paso-14--eventos-de-ejecución-del-lanzador) confirmó cuatro intentos fallidos. Mantener la parada. Con nueva autorización, aislar una operación aritmética y su código de salida.
