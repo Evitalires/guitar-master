@@ -10,7 +10,7 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 ## Últimas Sesiones Completadas
 
 - **2026-12-18 · H-010 y H-016, validación de Codex y GM02**
-  - Cambios · [Resultados agregados](model-routing.md#compatibilidad-de-codex-en-sesiones-de-proyecto) y dos regresiones sintéticas. De 15 turnos completos, 9 admitieron identidad v2 y 7 también se contrastaron con el acumulado sin suponer un saldo previo desconocido. [GM02](archive/gm-bench-02.md) completó tres pares. Seis verificaciones correctas, sin alcanzar los objetivos de ahorro. Repetición pendiente.
+  - Cambios · [Resultados agregados](model-routing.md#compatibilidad-de-codex-en-sesiones-de-proyecto) y dos regresiones sintéticas. De 15 turnos completos, 9 admitieron identidad v2 y 7 también se contrastaron con el acumulado sin suponer un saldo previo desconocido. [GM02](archive/gm-bench-02.md) completó tres pares. Sin alcanzar los objetivos de ahorro. Ensayo local de H-009 con dependencias idénticas y cinco consultas reconstruidas sin pérdidas. Repetición en sesiones pendiente.
   - Verificación · `bun test tests/harness.test.ts tests/codex-gm01.test.ts` — 27 pruebas, 218 aserciones.
   - Visual · No aplica. H-010 sigue abierto por cobertura parcial. Sin importaciones ni activación de recogida o routing.
   - Incidente · L-046, L-047

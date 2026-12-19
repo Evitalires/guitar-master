@@ -47,3 +47,27 @@ La tabla muestra la dispersión completa de tres pares. El razonamiento tiene de
 - SVG validado en los cuatro valores y dos tamaños por brazo. Cuatro capturas temporales de Chrome headless con p=0,375, fondo blanco y sin barras de desplazamiento. Margen horizontal de 2 px y error máximo de centro de 0,125 px. Sin integración ni aprobación visual humana.
 - El evaluador conocía los brazos. La evaluación no fue ciega ni independiente. Los gates incluyen distintas suites de harness. Los archivos de progreso previos también difieren. B registró EBADF al instalar en intervalos y SVG y una corrección de Biome en intervalos. No consta simetría de preparación. Conservar esos pares como observaciones y repetirlos antes de atribuir diferencias. Ninguna repetición adicional autorizada.
 - Para repetir, preparar dependencias y verificar acceso antes de cronometrar, igualar el historial de prueba, ocultar brazos al evaluador y medir el tiempo del operador. Solicitar autorización nueva para sesiones y metadatos. Aislar H-009 en otra comparación. H-010 y H-016 siguen abiertos. Sin activación de recogida, importaciones, hooks ni routing.
+
+## Paso 7 · diagnóstico y ensayo local de H-009
+
+El candidato sumó 202643 tokens de entrada adicionales. De ellos, 198930 (98,17 %) correspondieron a caché y 3713 a entrada neta. El número de peticiones pasó de 26 a 34 (+30,77 %) y la entrada media por petición de 21468 a 22377 (+4,23 %). La neta media bajó de 1374 a 1160. En conjunto hubo más peticiones y cada una reutilizó más contexto. Las llamadas aumentaron de 23 a 31. La coincidencia de ambos incrementos no identifica qué herramientas se ejecutaron. Los agregados no permiten imputar llamadas a la instalación, las verificaciones o H-009 ni estimar cuota. La primera investigación debe separar la preparación y contar las operaciones necesarias para completar cada encargo.
+
+### Comparación reproducible sin sesiones
+
+Ejecutar `python benchmarks/gm02/rehearse.py` desde la raíz con Python 3.10+, Git, Bun 1.4.5 y caché local preparada. El ensayo usa dos copias temporales de 843e98b con idénticos documentos, pruebas y fixture. Instala en ambas con `bun install --offline --frozen-lockfile --ignore-scripts` antes de consultar. Exige check, test, archivos congelados intactos y la misma huella del contenido y rutas de node_modules. Abortar si falta caché o hay diferencias. Ambas copias superaron estas comprobaciones.
+
+Solo varía el límite inicial de la misma CLI, 1048576 frente a 8192 bytes. La referencia cabe en una llamada en cada caso. El ensayo sigue cada continuación de salida 2 y exige igualdad byte por byte del texto completo.
+
+| Consulta | Bytes completos | Primera página limitada | Llamadas limitadas | Bytes de avisos |
+| --- | ---: | ---: | ---: | ---: |
+| H-009 | 1233 | 1233 | 1 | 0 |
+| H-009 y H-016 con --also | 2349 | 2349 | 1 | 0 |
+| Índice de harness | 874 | 874 | 1 | 0 |
+| harness Estado: | 20597 | 8161 | 3 | 283 |
+| H-010 | 4447 | 4447 | 1 | 0 |
+
+Las dos ejecuciones dieron los mismos valores. Con lectura completa, la consulta amplia añade dos invocaciones y avisos sin reducir el texto recuperado. Las cuatro consultas pequeñas no cambian. Esto mide bytes y operaciones locales, sin inferir tokens del modelo, duración de sesión ni uso real de la CLI durante GM02. La coincidencia exacta y la agrupación permanecen constantes. Mantener el límite actual y priorizar identificadores concretos cuando se conozcan. Recuperar siempre el contexto obligatorio completo.
+
+### Condiciones para otra ronda
+
+Antes del cronómetro, repetir la preparación en cada entorno real con sus permisos efectivos, validar lectura, escritura temporal y ejecución, y rechazar todo par con preparación desigual. Para comparar paquetes, aplicar los mismos datos iniciales de progreso y archivo y medir por separado la suite común y la propia de cada harness. Para aislar el límite, usar la misma revisión en ambos brazos y cambiar únicamente el presupuesto de la consulta fijada. Registrar tiempo de operador fuera del turno y entregar las soluciones sin indicación de brazo al evaluador. La prueba local no acredita permisos de futuros entornos Codex ni sustituye una evaluación ciega. Se requiere autorización nueva para repetir sesiones o consultar metadatos.

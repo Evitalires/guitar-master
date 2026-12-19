@@ -156,7 +156,7 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 - **Plan:** Revisar · P0 · M · AM + AL.
 - **Dependencias propuestas:** Base H-001 y métricas H-010 para comparar.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** Ninguno en H-009. El piloto GM02 de H-016 comparó el paquete completo. Sigue pendiente aislar los 8192 bytes iniciales.
+- **Próximo paso:** Ninguno en H-009. El piloto GM02 de H-016 comparó el paquete completo. El ensayo local aisló los 8192 bytes en cinco consultas. Queda pendiente medir su efecto en sesiones.
 
 ## H-010 · Telemetría automática de peticiones
 
@@ -295,4 +295,4 @@ No se encontraron impedimentos dentro del alcance aprobado. El adaptador conserv
 - **Plan:** Dividir · P0/P2 · L · AM + AH.
 - **Dependencias propuestas:** Base H-001 para protocolo. H-009 a H-011, H-014 y cobertura H-015 para GM02. Conservar dependencias originales para comparación completa.
 - **Bloqueos:** Depende de telemetría y perfiles estables.
-- **Próximo paso:** Igualar preparación y fixtures, repetir con evaluación ciega y autorización nueva antes de aislar H-009.
+- **Próximo paso:** Aplicar la [preparación ensayada](archive/gm-bench-02.md#paso-7--diagnóstico-y-ensayo-local-de-h-009) a entornos reales y repetir con evaluación ciega solo con autorización nueva.
