@@ -306,6 +306,54 @@ test("telemetry preserves unknown values, rejects secrets and never counts a rep
     report(batch(sample, { ...sample, event: "2", unit: "turn" })),
   ).toThrow("Overlapping");
 });
+test("quality counts disjoint task outcomes without rewriting historical acceptance", () => {
+  const good = {
+    version: 2,
+    kind: "outcome",
+    task: "good",
+    event: "final",
+    host: "manual",
+    accepted: true,
+    technical: true,
+    compliant: true,
+    assisted: false,
+  };
+  const events = batch(
+    good,
+    good,
+    { ...good, task: "help", assisted: true },
+    { ...good, task: "incomplete", assisted: null },
+    { ...good, task: "missing-check", technical: null },
+    {
+      ...good,
+      task: "incident",
+      technical: false,
+      compliant: false,
+      assisted: true,
+    },
+    { ...good, task: "noncompliant", compliant: false, assisted: null },
+    { ...good, task: "rejected", accepted: false },
+    { ...sample, task: "usage-only" },
+  );
+  expect(report(events)).toMatchObject({
+    acceptedTasks: 6,
+    unassistedQualifiedTasks: 1,
+    assistedQualifiedTasks: 1,
+    failedQualityTasks: 3,
+    unknownQualityTasks: 3,
+  });
+  expect(report(events).tasks.map((t) => t.quality)).toEqual([
+    "unassisted",
+    "assisted",
+    "unknown",
+    "unknown",
+    "failed",
+    "failed",
+    "failed",
+    "unknown",
+  ]);
+});
+
 test("explicit outcome separates acceptance, intervention and compliance from coordination and retries", () => {
   const parent = {
     ...sample,

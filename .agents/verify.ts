@@ -146,7 +146,7 @@ export function stopPlan(changes: string[]) {
     return "build";
   if (
     changes.some((line) =>
-      /\.(ts|js|svelte|css|json|lock|html)$|public\//i.test(line),
+      /\.(ts|js|svelte|css|json|lock|html|py)$|public\//i.test(line),
     )
   )
     return "check";

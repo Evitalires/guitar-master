@@ -215,6 +215,8 @@ No se encontraron impedimentos dentro del alcance aprobado. El adaptador conserv
 - **Bloqueos:** Ninguno.
 - **Próximo paso:** Ninguno en H-011. H-014 conserva la validación de cierre.
 
+- **Paso 27:** [Calidad declarada por tarea](model-routing.md#calidad-declarada-por-tarea) separada de la aceptación histórica y del contrato por intento.
+
 ## H-012 · Hooks portables y correcciones del doctor
 
 - **Objetivo:** eliminar rutas absolutas dependientes de la máquina y alinear doctor con la configuración real.
@@ -279,6 +281,8 @@ No se encontraron impedimentos dentro del alcance aprobado. El adaptador conserv
 - **Dependencias propuestas:** Base H-001, transversal desde la primera entrega.
 - **Bloqueos:** Ninguno.
 - **Próximo paso:** Añadir caso normal y límite en cada entrega para detectar regresiones desde el inicio.
+
+- **Paso 27:** [Regresiones Python](model-routing.md#regresiones-python-de-gm02) incluidas en Bun y Stop. Un fallo sintético invalidó el recibo previo en un repositorio temporal.
 
 ## H-016 · Benchmarks controlados de modelos y harness
 

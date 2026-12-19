@@ -144,4 +144,19 @@ El paso 26 define [tipos y evaluación en memoria](../.agents/execution.ts) para
 - El evaluador externo suministra OutcomeEvidence para esa entrega. Comprueba presencia y alcance de entregables, pruebas frescas sobre la entrega final, cumplimiento de permisos y revisiones obligatorias, aceptación y ayuda recibida. Si cambia la entrega, invalidar la evaluación. No incluir contenido, rutas privadas o credenciales.
 - assessAttempt devuelve failed ante referencias inválidas, sustitución o requisito incumplido. Sin fallos conocidos, la incertidumbre produce unknown. Conserva ambas listas de motivos. Solo una entrega completa puede ser assisted o independent según la intervención. Solo se omite la comprobación del shell si se declaró innecesario antes del intento.
 
-El estado independent se refiere a la autonomía de la ejecución. No acredita por sí mismo una revisión independiente ni permite despachar otra tarea. La consolidación por tarea y la integración con informes quedan pendientes. Casos sintéticos en [tests/execution.test.ts](../tests/execution.test.ts).
+El estado independent se refiere a la autonomía de la ejecución. No acredita por sí mismo una revisión independiente ni permite despachar otra tarea. La vinculación del intento verificado al resultado final sigue pendiente. Casos sintéticos en [tests/execution.test.ts](../tests/execution.test.ts).
+
+## Calidad declarada por tarea
+
+En el paso 27 el informe v2 mantiene acceptedTasks como recuento histórico de aceptación. Cada tarea deduplicada aporta exactamente una categoría quality. Los cuatro contadores son disjuntos y su suma coincide con el número de tareas. No sumar acceptedTasks a esos contadores.
+
+- failedQualityTasks (failed) si accepted, technical o compliant es falso, incluso si faltan otros datos.
+- unknownQualityTasks (unknown) si no hay fallo conocido y falta algún indicador, incluida la asistencia o el resultado final.
+- assistedQualifiedTasks (assisted) si los tres requisitos son verdaderos y hubo asistencia.
+- unassistedQualifiedTasks (unassisted) si los tres son verdaderos y la asistencia es explícitamente falsa.
+
+Son declaraciones finales de tarea. No prueban identidad, entrega o ejecución de un intento concreto. No inferir autonomía de datos antiguos ni activar selección automática con estas cifras.
+
+## Regresiones Python de GM02
+
+La suite Bun incluye [el puente de pruebas](../tests/gm02-python.test.ts) para descubrir las pruebas unittest en benchmarks/gm02 con Python 3.10+ y sin escribir bytecode. La verificación falla si falta el intérprete, la suite de entrega o una prueba falla o se omite. Los cambios .py solicitan verificación completa en Stop y conservan la prioridad de build cuando corresponde. No se ejecuta el ensayo de instalación ni se lanzan sesiones.

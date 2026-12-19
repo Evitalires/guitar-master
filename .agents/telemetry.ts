@@ -222,7 +222,17 @@ function taskReport(events: Event[]) {
   const cached = total((r) => r.cached);
   const parents = rows.filter((r) => r.role === "parent");
   const outcome = outcomes[0];
+  // v2 reports final task outcomes, not proof of a particular execution.
+  const checks = [outcome?.accepted, outcome?.technical, outcome?.compliant];
+  const quality = checks.includes(false)
+    ? "failed"
+    : checks.some((value) => value !== true) || outcome?.assisted == null
+      ? "unknown"
+      : outcome.assisted
+        ? "assisted"
+        : "unassisted";
   return {
+    quality,
     task: events[0]?.task,
     records: rows.length,
     continuity: continuity(rows),
@@ -260,6 +270,12 @@ export function report(events: Event[]) {
   const tasks = [...groups.values()].map(taskReport);
   return {
     acceptedTasks: tasks.filter((t) => t.accepted === true).length,
+    unassistedQualifiedTasks: tasks.filter((t) => t.quality === "unassisted")
+      .length,
+    assistedQualifiedTasks: tasks.filter((t) => t.quality === "assisted")
+      .length,
+    failedQualityTasks: tasks.filter((t) => t.quality === "failed").length,
+    unknownQualityTasks: tasks.filter((t) => t.quality === "unknown").length,
     tasks,
   };
 }
