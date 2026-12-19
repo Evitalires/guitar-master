@@ -35,11 +35,11 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 - **Aceptación:** decisión premium determinista y probada con catálogos de ejemplo.
 - **Revisión:** Arquitectónica.
 - **Verificación:** `bun test tests/task-router.test.ts`, `bun run route --catalog`.
-- **Evidencia:** balanced inicia implementación con Sol, quality con Astra. P03 falló cierre, P04 100.
+- **Evidencia:** [Paso 30](model-routing.md#simulación-de-esfuerzo-astra) con escenarios sintéticos sin despacho. La política balanced inicia implementación con Sol, quality con Astra. P03 falló cierre, P04 100.
 - **Plan:** Revisar · P1 · M · AM.
 - **Dependencias propuestas:** Base H-001, inventario H-007, H-006, H-014 y H-011.
 - **Bloqueos:** Ninguno.
-- **Próximo paso:** Comparar Light acotado y Medium complejo en simulación para reducir coste de errores.
+- **Próximo paso:** Revisión arquitectónica independiente y evaluación de coste y calidad antes de cambiar preferencias.
 
 ## H-003 · Selección según esfuerzo de razonamiento
 
@@ -52,7 +52,7 @@ P0 prepara medición y cierre, P1 permite ensayos aislados, P2 compara y P3 qued
 - **Aceptación:** decisiones y pruebas cubren categorías y esfuerzos; el anfitrión conserva la última palabra.
 - **Revisión:** Estándar.
 - **Verificación:** `bun test tests/task-router.test.ts`.
-- **Evidencia:** Request y select no separan esfuerzo del ID.
+- **Evidencia:** Request y select siguen sin cambios. La simulación del paso 30 distingue el esfuerzo mínimo del recomendado y comprueba el soporte declarado.
 - **Plan:** Retener · P1 · S · AM.
 - **Dependencias propuestas:** Base H-001, H-002 e inventario H-007.
 - **Bloqueos:** Ninguno.

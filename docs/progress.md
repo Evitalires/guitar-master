@@ -10,8 +10,8 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 ## Últimas Sesiones Completadas
 
 - **2026-12-19 · Harness, ejecución, calidad y catálogo**
-  - Cambios · [Contrato por intento](model-routing.md#contrato-de-ejecución-por-intento), calidad declarada por tarea y pruebas Python integradas en Bun. [GM02](archive/gm-bench-02.md) incorpora herramientas de planificación, evaluación y comparación. Piloto detenido. [Catálogo y política](model-routing.md#identidad-y-política) separados sin cambiar preferencias.
-  - Verificación · `bun test tests/catalog.test.ts tests/harness.test.ts tests/codex-gm01.test.ts` — 31 pruebas, 291 aserciones.
+  - Cambios · [Contrato por intento](model-routing.md#contrato-de-ejecución-por-intento), calidad declarada por tarea y pruebas Python integradas en Bun. [GM02](archive/gm-bench-02.md) incorpora herramientas de planificación, evaluación y comparación. Piloto detenido. [Catálogo y política](model-routing.md#identidad-y-política) separados sin cambiar preferencias. [Simulación Astra](model-routing.md#simulación-de-esfuerzo-astra) sin despacho.
+  - Verificación · `bun test tests/recommendation.test.ts` — 6 pruebas, 62 aserciones.
   - Pruebas adicionales · 13 pruebas Python correctas. Fallo Python simulado en un repositorio temporal. El recibo previo quedó invalidado.
   - Visual · Sin entrega SVG ni capturas nuevas. H-016 sigue abierto.
   - Incidente · L-048, L-049

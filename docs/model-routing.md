@@ -168,3 +168,19 @@ El paso 29 separa los datos de identidad de las preferencias. El [catálogo](../
 La política define el orden y valida las preferencias. El router conserva la selección, las cuotas y su interfaz anterior mediante reexportaciones. El doctor consulta catálogo y política directamente. Los dos formatos de medición validan identidades y categorías sin cargar el router ni la política. La admisión de un modelo en el catálogo no prueba que el anfitrión pueda ejecutarlo. La suspensión sigue vigente.
 
 La [prueba de aislamiento](../tests/catalog.test.ts) ejecuta los dos formatos sobre ejemplos sintéticos en un directorio temporal sin política ni router. No se migran registros ni se modifica el esquema v2.
+
+## Simulación de esfuerzo Astra
+
+El paso 30 añade [simulateRecommendation](../.agents/recommendation.ts) para escenarios internos tipados. Solo se usa en [pruebas sintéticas](../tests/recommendation.test.ts). No lee cuentas, preferencias ni diarios. No llama al selector, envía trabajo ni modifica las políticas existentes. Toda salida lleva dispatch=false.
+
+| Escenario | Esfuerzo mínimo propuesto |
+| --- | --- |
+| Mecánica, implementación o trabajo visual acotado | Light (low) |
+| Trabajo no acotado o arquitectura | Medium (medium) |
+| Riesgo crítico o revisión final | High (high) |
+
+Por defecto se propone la identidad exacta de Astra 6.3. Los mínimos son hipótesis de diseño sin validación de coste. Se conserva un pin viable o la identidad local cuando se exige ejecución local. Los conflictos bloquean la propuesta. No se propone una alternativa automática. La continuidad compara identidad y esfuerzo, sin inferir caché ni independencia del revisor.
+
+El escenario debe suministrar una única opción por modelo con autorización de política, disponibilidad y cuota confirmadas y esfuerzos admitidos. La ausencia de esos datos bloquea la propuesta. El contador de fallos corresponde al mismo problema y debe conservarse al cambiar de modelo. Dos fallos detienen la simulación. Los problemas de infraestructura no son intentos de corrección de código.
+
+La arquitectura, el riesgo crítico y la revisión final señalan necesidad de revisión independiente. Una revisión final exclusivamente local queda bloqueada. La independencia efectiva, los permisos, la aprobación humana y la identidad de ejecución siguen pendientes de evidencia externa. H-002 y H-003 permanecen abiertos.
