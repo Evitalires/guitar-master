@@ -166,3 +166,11 @@ El 19 de diciembre se repitió una vez el ejercicio del paso 13 en un árbol nue
 La CLI terminó con código cero y registró un turno completo. Hubo cuatro inicios de command_execution y cuatro finales con estado failed y código distinto de cero. No se observó un inventario explícito de herramientas. El árbol conservó HEAD y la entrada sintética sin cambios. No apareció probe.txt.
 
 Los eventos confirman intentos de ejecución en esta prueba. No permiten asignar cada intento a una etapa, saber si llegó a iniciarse el intérprete ni identificar el motivo del fallo. Tampoco explican retrospectivamente las entregas SVG. Mantener la parada. El siguiente contraste propuesto es una sola operación aritmética sin archivos con registro del código de salida numérico y de la categoría de error si el lanzador la expone por separado.
+
+### Paso 15 · operación aritmética aislada
+
+El 19 de diciembre se pidió una sola operación aritmética en PowerShell sin reintentos ni acceso a archivos. Se mantuvieron la preparación del control 8a8ed66, Codex CLI 0.177.4, Astra low solicitado y revisión de permisos. El árbol separado quedó limpio y HEAD no cambió.
+
+El flujo JSONL registró un inicio y un final de command_execution con estado failed y exit_code −1. El turno terminó y la CLI salió con código 0. El filtro temporal, probado con un evento sintético, procesó el flujo sin errores y no detectó categorías de error en los campos estructurados examinados. Se excluyeron comandos, argumentos, mensajes y salidas de herramientas. No se consultaron sesiones.
+
+El fallo se reproduce sin pedir escritura de archivos al participante. El código −1 no identifica la causa ni confirma que PowerShell llegara a iniciarse. Mantener la parada. Para aislar el contexto del proyecto, repetir la misma operación con el mismo lanzador en un repositorio temporal vacío y comparar los estados de ejecución.
