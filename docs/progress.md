@@ -12,7 +12,7 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 - **2026-12-19 · Harness, ejecución, calidad y catálogo**
   - Cambios · [Contrato por intento](model-routing.md#contrato-de-ejecución-por-intento), calidad declarada por tarea y pruebas Python integradas en Bun. [GM02](archive/gm-bench-02.md) incorpora herramientas de planificación, evaluación y comparación. Piloto detenido. [Catálogo y política](model-routing.md#identidad-y-política) separados sin cambiar preferencias. [Simulación Astra](model-routing.md#simulación-de-esfuerzo-astra) sin despacho. [Lanzador Node](model-routing.md#portabilidad-del-harness) opcional para estado, contexto y verificación.
   - Verificación · `bun test tests/gm02-python.test.ts` — 2 pruebas, 6 aserciones.
-  - Pruebas adicionales · Paso 31.7. Pasaron 14 pruebas Python. GM02 dry-run en MXC confirmó la puerta dividida y reutilizó el recibo. Una prueba sin grupo provocó salida 2 y recibo vacío en la copia temporal.
+  - Pruebas adicionales · Paso 31.8. Coinciden los 37 archivos comunes de GM02. Ambas bases rechazaron el arranque Node en MXC por la importación sin extensión de state. La puerta dividida requiere otra pareja de revisiones.
   - Visual · Sin entrega SVG ni capturas nuevas. H-016 sigue abierto.
   - Incidente · L-048, L-049, L-050, L-051, L-052
 

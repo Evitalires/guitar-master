@@ -220,3 +220,18 @@ La división es viable como prototipo. Antes de integrarla, probar los comparado
 **Paso 31.7 · Simulación local de GM02.** Ejecutar `python -B benchmarks/gm02/gm02.py dry-run` en una copia preparada con las dependencias instaladas. Usa la raíz del propio script. Solicita una verificación dividida fresca, comprueba los tres resultados y exige que `--confirm` reutilice el recibo. Puede escribir el recibo y el diagnóstico local. No inicia sesiones, lee telemetría ni califica entregas.
 
 En una copia temporal de la rama bajo MXC con perfil `:workspace`, la simulación devolvió 0 y confirmó el recibo. Al añadir un archivo de prueba sin grupo en esa copia, devolvió 2 y el recibo quedó vacío. El ensayo solo valida la versión actual del harness. Las bases congeladas, el plan y el evaluador histórico conservan sus contratos. GM02 y el enrutamiento siguen suspendidos.
+
+**Paso 31.8 · Compatibilidad de las bases GM02.** Para medir con la puerta dividida se requiere otra pareja de revisiones y un protocolo separado. Las revisiones históricas siguen siendo la referencia para reproducir su propio protocolo.
+
+| Evidencia | A · 8a8ed66 | B · 843e98b | Rama · 733368e |
+| --- | --- | --- | --- |
+| Archivos de prueba antes de entregas | 38 | 39 | 43 |
+| Archivos seleccionados por el filtro histórico de grade.py | 37 | 37 | 41 |
+| Puerta dividida | Ausente | Ausente | Disponible |
+| Ejercicio inicial tick.ts | Idéntico a B | Idéntico a A | Ausente |
+
+Las tres revisiones comparten el mismo objeto Git de bun.lock. Los 37 archivos comunes coinciden byte a byte entre A y B. Uno de ellos, `tests/task-router.test.ts`, importa módulos de .agents. El evaluador histórico lo ejecuta con Bun dentro del grupo común antes de la verificación final. Cambiar solo el último comando dejaría ese riesgo de acceso bajo MXC.
+
+En extracciones temporales de .agents, package.json y tests de cada base, con MXC y perfil `:workspace`, `node .agents/verify.ts --split` devolvió 1 sin recibo en ambos casos. Node no resolvió la importación `./state` sin extensión (ERR_MODULE_NOT_FOUND). La prueba comprobó el arranque, sin instalar dependencias ni ejecutar las suites históricas. Ambos verificadores usan Bun.version, carecen de modo dividido y ejecutan las pruebas con Bun. El encargo congelado exige `bun run verify` y check-pair e inspect fijan las revisiones exactas.
+
+Para una nueva comparación, partir de A y B y aplicar a ambas solo la misma adaptación de ejecución, preservando las diferencias funcionales del harness que se pretende medir. Sustituir ambos verificadores por el actual borraría parte de esa diferencia. Revisar el diff entre los brazos, fijar los archivos comunes por nombre y contenido y repartirlos por runtime sin omitir el router. Versionar por separado las revisiones, el encargo, el evaluador y las versiones de herramientas. Exigir simulaciones locales satisfactorias en ambos brazos antes de considerar sesiones. No combinar resultados con la ronda histórica.

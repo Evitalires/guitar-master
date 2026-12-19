@@ -300,4 +300,4 @@ No se encontraron impedimentos dentro del alcance aprobado. El adaptador conserv
 - **Dependencias propuestas:** Base H-001 para protocolo. H-009 a H-011, H-014 y cobertura H-015 para GM02. Conservar dependencias originales para comparación completa.
 - **Bloqueos:** Depende de telemetría y perfiles estables.
 - **Herramientas:** [Paso 28](archive/gm-bench-02.md#paso-28--herramientas-reproducibles-para-la-segunda-ronda) con plan, comparación de entornos, evaluación local y resumen por pares. Sin despacho ni recogida.
-- **Paso 31.7:** [Simulación local de GM02](model-routing.md#portabilidad-del-harness) validada en MXC con reutilización del recibo y parada ante una prueba sin asignar. Pendiente evaluar la compatibilidad de las bases congeladas con la puerta dividida antes de proponer otra ronda. Conservar Bun por defecto y GM02 suspendido.
+- **Paso 31.8:** [Compatibilidad de GM02](model-routing.md#portabilidad-del-harness) evaluada. Ninguna base histórica admite la puerta dividida. Próximo paso: diseñar el protocolo y la adaptación común de dos revisiones derivadas sin modificar las bases ni el evaluador histórico. Conservar Bun por defecto y GM02 suspendido.
