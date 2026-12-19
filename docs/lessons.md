@@ -13,6 +13,11 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 - **Regla preventiva:** Regla concreta o check automático para que no vuelva a ocurrir.
 ```
 
+### [2026-12-19] L-051 [harness] Paridad de aserciones entre runtimes
+- **Síntoma:** Coincidieron las 468 llamadas a expect del harness, pero tres controles dieron resultados distintos.
+- **Causa raíz:** Los comparadores parciales de arrays, la coerción numérica y las propiedades con valor undefined tenían semánticas distintas en el adaptador y en Bun.
+- **Regla preventiva:** Comparar aceptación y rechazo por operación con Bun como referencia y distinguir los casos parametrizados por valor al comprobar la cobertura.
+
 ### [2026-12-19] L-050 [harness] Etiquetas de cierre en Windows
 - **Síntoma:** Cuatro pruebas fallaron al no reconocer los campos de cierre.
 - **Causa raíz:** Una edición leyó UTF-8 con la codificación local y alteró acentos y separadores en state.ts.
