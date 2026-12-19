@@ -14,7 +14,7 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 ```
 
 ### [2026-12-18] L-048 [harness] Turno completo sin entregable
-- **Síntoma:** En GM02 faltaron el módulo SVG, las pruebas y la documentación en B en la segunda ronda y en A al reanudarla. La comprobación del paso 10 detectó el segundo caso de inmediato.
+- **Síntoma:** En GM02 faltaron el módulo SVG, las pruebas y la documentación en B en la segunda ronda y en A al reanudarla. La comprobación del paso 10 detectó el segundo caso de inmediato. El ejercicio aislado del paso 12 devolvió BLOCKED_TOOL con salida cero y sin archivo.
 - **Causa raíz:** El estado de finalización acredita el cierre del turno, sin comprobar la entrega. La causa de la ausencia de archivos sigue sin determinar.
 - **Regla preventiva:** En GM02, ejecutar `benchmarks/gm02/submission.py` con la base y el ejercicio previstos al terminar cada intento, antes de lanzar el siguiente. Conservar el fallo y detener el piloto si falta la entrega.
 

@@ -133,3 +133,13 @@ El 19 de diciembre se ejecutó una única prueba fuera de los pares medidos. Se 
 Se pidió crear únicamente probe.txt con un marcador ASCII aleatorio de prefijo GM02-, sin BOM ni salto final, y comprobar la lectura. La señal final prevista era WRITE_OK o un bloqueo de permiso, política, herramienta, verificación u otro motivo. La CLI terminó con código cero, turno completo y señal WRITE_OK. El comprobador externo confirmó los bytes exactos, ningún otro archivo en la raíz aparte de .git y ninguna confirmación Git. Se descartó el entorno temporal. No se consultaron sesiones ni se recopilaron métricas.
 
 Resultado positivo en un intento. Se demuestra la capacidad de escritura en ese entorno, sin determinar la fiabilidad del lanzador ni explicar las dos entregas ausentes. El siguiente contraste sería repetir solo la escritura en un árbol desechable de Guitar Master con sus instrucciones y permisos. Mantener la parada de GM02 y separar las pruebas diagnósticas de las mediciones.
+
+### Paso 12 · escritura en el control
+
+El 19 de diciembre se repitió una vez la prueba del paso 11 en un árbol nuevo de Guitar Master con HEAD separado en 8a8ed66, el control del paso 10. Se conservaron instrucciones y permisos. Bun 1.4.5 instaló las dependencias sin red, con lockfile congelado y sin scripts. La verificación previa pasó y el árbol estaba limpio.
+
+Se mantuvieron la CLI 0.177.4, el modelo solicitado, el esfuerzo, la revisión de permisos, la tarea y las señales del paso 11. Se cambió la referencia al repositorio vacío por la del árbol del proyecto y se generó otro marcador. La CLI terminó con código 0 y turno completo. La respuesta fue `BLOCKED_TOOL`. Faltaba probe.txt, HEAD seguía en la base y no cambió la huella de ningún archivo regular comparado.
+
+El paso 11 produjo WRITE_OK y el paso 12 produjo un bloqueo declarado por el ejecutor. Un intento por entorno no permite atribuir la diferencia a las instrucciones, los permisos ni una herramienta concreta. Tampoco explica por sí solo los fallos SVG. Sin acceso a sesiones ni recogida de uso. El árbol se conserva para inspección. GM02 sigue detenido.
+
+Para una prueba posterior autorizada, separar las señales de disponibilidad de herramienta, lectura, escritura y comprobación del contenido. Mantener la comprobación externa y no registrar mensajes ni salidas de herramientas.
