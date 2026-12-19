@@ -3,7 +3,7 @@ import { createReadStream, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
-import { decode } from "./telemetry";
+import { decode } from "./telemetry.ts";
 
 // Only the four independently evaluated single-turn Codex sessions.
 const allowedNames = [
@@ -323,7 +323,7 @@ if (import.meta.main) {
     const result = await extract(
       lines,
       id ?? "",
-      resolve(import.meta.dir, ".."),
+      resolve(import.meta.dirname, ".."),
     );
     console.log(JSON.stringify(option ? result.event : result));
   } catch {

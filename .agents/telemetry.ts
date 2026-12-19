@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-import { catalog, categories } from "./catalog";
+import { catalog, categories } from "./catalog.ts";
 
 const file = ".telemetry.local";
 const fail = (): never => {

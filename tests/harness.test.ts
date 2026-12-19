@@ -1,4 +1,3 @@
-import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
@@ -11,11 +10,18 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { contextPage, sections } from "../.agents/context";
-import { validateHooks } from "../.agents/doctor";
-import { validateState } from "../.agents/state";
-import { decode, report } from "../.agents/telemetry";
-import { fingerprint, reusable, verify, verifyStop } from "../.agents/verify";
+import { contextPage, sections } from "../.agents/context.ts";
+import { validateHooks } from "../.agents/doctor.ts";
+import { validateState } from "../.agents/state.ts";
+import { decode, report } from "../.agents/telemetry.ts";
+import {
+  fingerprint,
+  reusable,
+  splitTests,
+  verify,
+  verifyStop,
+} from "../.agents/verify.ts";
+import { expect, nodeExpect, test } from "./harness-runtime.ts";
 
 function withFixture(run: (root: string) => void) {
   const root = mkdtempSync(join(tmpdir(), "Guitar Master "));
@@ -53,7 +59,7 @@ test("documentation preflight checks both budgets and broken links without a rec
     expect(() => validateState(root)).toThrow("1,400");
     writeFileSync(current, "[missing](missing.md)");
     const run = () =>
-      spawnSync("bun", [resolve(".agents/state.ts")], {
+      spawnSync(process.execPath, [resolve(".agents/state.ts")], {
         cwd: root,
         encoding: "utf8",
       });
@@ -91,11 +97,15 @@ test("portable hooks resolve from two distinct project roots with spaces", () =>
         copyFileSync(join(".agents", name), join(root, ".agents", name));
       }
       const run = (mode: string, payload: unknown) => {
-        const result = spawnSync("bun", ["./.agents/hooks/guard.ts", mode], {
-          cwd: root,
-          input: JSON.stringify(payload),
-          encoding: "utf8",
-        });
+        const result = spawnSync(
+          process.execPath,
+          ["./.agents/hooks/guard.ts", mode],
+          {
+            cwd: root,
+            input: JSON.stringify(payload),
+            encoding: "utf8",
+          },
+        );
         expect(result.status).toBe(0);
         return JSON.parse(result.stdout);
       };
@@ -158,7 +168,7 @@ test("targeted context isolates decisions, lessons and multiline specimen sectio
 });
 
 function decision(payload: unknown) {
-  const run = spawnSync("bun", [".agents/hooks/guard.ts", "pre"], {
+  const run = spawnSync(process.execPath, [".agents/hooks/guard.ts", "pre"], {
     input: JSON.stringify(payload),
     encoding: "utf8",
   });
@@ -394,7 +404,7 @@ test("explicit outcome separates acceptance, intervention and compliance from co
 test("usage CLI keeps legacy summaries separate and imports sanitized JSONL once", () => {
   withFixture((root) => {
     const run = (args: string[], input = "") =>
-      spawnSync("bun", [resolve(".agents/usage.ts"), ...args], {
+      spawnSync(process.execPath, [resolve(".agents/usage.ts"), ...args], {
         cwd: root,
         input,
         encoding: "utf8",
@@ -441,9 +451,13 @@ test("context bundles deduplicate exact IDs and enforce one UTF-8 budget", () =>
     "No match",
   );
   expect(() => contextPage([...q, "--bytes", "0"])).toThrow("Invalid");
-  const run = spawnSync("bun", [".agents/context.ts", ...q, "--bytes", "1"], {
-    encoding: "utf8",
-  });
+  const run = spawnSync(
+    process.execPath,
+    [".agents/context.ts", ...q, "--bytes", "1"],
+    {
+      encoding: "utf8",
+    },
+  );
   expect(run.status).toBe(2);
   expect(run.stdout).toBe("");
   expect(run.stderr).toContain("--offset 0");
@@ -491,7 +505,7 @@ test("exact lookup ignores cross references in other titles", () => {
         `${first}\n${heading}${other} · see ${id}\n`,
       );
       const result = spawnSync(
-        "bun",
+        process.execPath,
         [resolve(".agents/context.ts"), kind, id.toLowerCase()],
         { cwd: root, encoding: "utf8" },
       );
@@ -568,7 +582,7 @@ test("attempt verdicts apply once across requests regardless of arrival order", 
 test("appending a verdict preserves a valid unterminated JSONL record and task isolation", () => {
   withFixture((root) => {
     const cli = (args: string[], input = "") =>
-      spawnSync("bun", [resolve(".agents/usage.ts"), ...args], {
+      spawnSync(process.execPath, [resolve(".agents/usage.ts"), ...args], {
         cwd: root,
         input,
         encoding: "utf8",
@@ -658,10 +672,14 @@ test("P01 requires an exact three-point lesson, missing signals require review a
 });
 
 function runFixtureGate(root: string, ...args: string[]) {
-  const result = spawnSync("bun", [resolve(".agents/verify.ts"), ...args], {
-    cwd: root,
-    encoding: "utf8",
-  });
+  const result = spawnSync(
+    process.execPath,
+    [resolve(".agents/verify.ts"), ...args],
+    {
+      cwd: root,
+      encoding: "utf8",
+    },
+  );
   if (result.status !== 0) throw Error(result.stderr);
   return result.stdout;
 }
@@ -754,3 +772,69 @@ test("failed runs and source or state mutations cannot publish reusable receipts
     }
   });
 }, 15000);
+
+test("Node matchers preserve the Bun boundary cases", async () => {
+  for (const check of [nodeExpect, expect]) {
+    const optional: { field?: undefined } = { field: undefined };
+    check(optional).toEqual({});
+    check({ a: [{ b: 1, c: 2 }] }).toMatchObject({ a: [{ b: 1 }] });
+    expect(() => check({ a: [0, 1] }).toMatchObject({ a: [1] })).toThrow();
+    expect(() => check("2").toBeGreaterThan(1)).toThrow();
+    expect(() => check({ a: 2 }).toEqual({ a: 1 })).toThrow();
+    await check(Promise.reject(Error("bad input"))).rejects.toThrow("bad");
+  }
+});
+
+test("split gate isolates receipts and invalidates failures in either group", () => {
+  withVerificationProject((root) => {
+    const receipt = () =>
+      readFileSync(join(root, ".verification.local"), "utf8");
+    const write = (file: string, data: string) =>
+      writeFileSync(join(root, file), data);
+    copyFileSync("tests/harness-runtime.ts", join(root, "harness-runtime.ts"));
+    write(
+      "split.test.ts",
+      `import {test} from "./harness-runtime.ts";
+ import {existsSync} from "node:fs";
+ test("split",()=>{if(existsSync("node.local"))throw Error("injected")});`,
+    );
+    write(
+      "tiny.test.ts",
+      `import {test} from "bun:test";
+ import {existsSync} from "node:fs";
+ test("tiny",()=>{if(existsSync("bun.local"))throw Error("injected")});`,
+    );
+    expect(splitTests(root)).toEqual({
+      app: ["./tiny.test.ts"],
+      harness: ["./split.test.ts"],
+    });
+    const run = (...args: string[]) =>
+      spawnSync("node", [resolve(".agents/verify.ts"), ...args], {
+        cwd: root,
+        encoding: "utf8",
+      });
+    expect(run().status).toBe(0);
+    expect(run("--split", "--confirm").stdout).toContain("node --test OK");
+    expect(run("--split", "--confirm").stdout).toContain("Receipt matched");
+    expect(run("--confirm").stdout).toContain("bun test OK");
+    for (const group of ["bun", "node"]) {
+      expect(run("--split").status).toBe(0);
+      expect(JSON.parse(receipt()).tests).toBe(true);
+      write(`${group}.local`, "fail");
+      const failed = run("--split");
+      expect(failed.status).toBe(1);
+      expect(failed.stderr).toContain(
+        group === "bun" ? "bun test failed" : "node --test failed",
+      );
+      expect(receipt()).toBe("");
+      rmSync(join(root, `${group}.local`));
+    }
+    write("extra.spec.ts", "export {}");
+    expect(() => splitTests(root)).toThrow("unassigned");
+    write(
+      "extra.spec.ts",
+      'import {test} from "bun:test";\nimport {expect} from "./harness-runtime.ts";',
+    );
+    expect(() => splitTests(root)).toThrow("Ambiguous");
+  });
+}, 30000);

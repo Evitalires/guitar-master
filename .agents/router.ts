@@ -2,11 +2,11 @@ import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
-import { type Model, type Work, catalog, isWork, modelKey } from "./catalog";
-import { localPreferences, policies, preferences } from "./policy";
+import { type Model, type Work, catalog, isWork, modelKey } from "./catalog.ts";
+import { localPreferences, policies, preferences } from "./policy.ts";
 
-export { catalog, modelKey, type Model, type Work } from "./catalog";
-export { localPreferences, policies, preferences } from "./policy";
+export { catalog, modelKey, type Model, type Work } from "./catalog.ts";
+export { localPreferences, policies, preferences } from "./policy.ts";
 
 export interface Request {
   work: Work;

@@ -1,8 +1,8 @@
-import { expect, test } from "bun:test";
 import {
   type Scenario,
   simulateRecommendation,
-} from "../.agents/recommendation";
+} from "../.agents/recommendation.ts";
+import { expect, test } from "./harness-runtime.ts";
 
 const astra = {
   model: "astra",

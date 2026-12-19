@@ -1,7 +1,7 @@
-import { expect, test } from "bun:test";
 import { resolve } from "node:path";
-import { extract } from "../.agents/codex-gm01";
-import { decode, report } from "../.agents/telemetry";
+import { extract } from "../.agents/codex-gm01.ts";
+import { decode, report } from "../.agents/telemetry.ts";
+import { expect, test } from "./harness-runtime.ts";
 
 const start = "2026-12-18T18:54:18.178Z";
 const cwd = resolve("..", "gm01-participant-01");

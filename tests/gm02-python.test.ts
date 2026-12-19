@@ -1,7 +1,7 @@
-import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { stopPlan } from "../.agents/verify";
+import { stopPlan } from "../.agents/verify.ts";
+import { expect, test } from "./harness-runtime.ts";
 
 test("Python changes require verification and preserve build priority", () => {
   expect(stopPlan([" M benchmarks/gm02/submission.py"])).toBe("check");
@@ -10,13 +10,16 @@ test("Python changes require verification and preserve build priority", () => {
 });
 
 test("GM02 Python submission regressions pass", () => {
-  const python =
-    process.platform === "win32"
+  const python = !process.versions.bun
+    ? process.platform === "win32"
+      ? "python"
+      : "python3"
+    : process.platform === "win32"
       ? (Bun.which("python") ?? Bun.which("python3"))
       : (Bun.which("python3") ?? Bun.which("python"));
   if (!python) throw Error("Python 3 is required for GM02 verification");
   const result = spawnSync(python, ["-B", "-m", "unittest", "discover", "-v"], {
-    cwd: join(import.meta.dir, "../benchmarks/gm02"),
+    cwd: join(import.meta.dirname, "../benchmarks/gm02"),
     encoding: "utf8",
     timeout: 15000,
   });

@@ -1,4 +1,4 @@
-import { type Model, type Provider, type Work, catalog } from "./catalog";
+import { type Model, type Provider, type Work, catalog } from "./catalog.ts";
 
 export type Effort = "low" | "medium" | "high";
 type Target = { model: Model; provider: Provider; effort: Effort };

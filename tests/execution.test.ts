@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test";
-import { assessAttempt } from "../.agents/execution";
+import { assessAttempt } from "../.agents/execution.ts";
+import { expect, test } from "./harness-runtime.ts";
 
 const ref = { task: "fixture", attempt: "one", revision: "base" };
 const target = {

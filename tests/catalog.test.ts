@@ -1,11 +1,11 @@
-import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { categories, modelKey } from "../.agents/catalog";
-import { decode } from "../.agents/telemetry";
-import { attempt } from "../.agents/usage";
+import { categories, modelKey } from "../.agents/catalog.ts";
+import { decode } from "../.agents/telemetry.ts";
+import { attempt } from "../.agents/usage.ts";
+import { expect, test } from "./harness-runtime.ts";
 
 const historical = [
   ["astra", "gpt-6.3-astra", "openai"],
@@ -73,7 +73,10 @@ test("legacy and v2 reporting load without a policy, router or preferences", () 
   const cwd = mkdtempSync(join(tmpdir(), "gm-report-"));
   try {
     for (const name of ["catalog.ts", "telemetry.ts", "usage.ts"])
-      copyFileSync(join(import.meta.dir, "../.agents", name), join(cwd, name));
+      copyFileSync(
+        join(import.meta.dirname, "../.agents", name),
+        join(cwd, name),
+      );
     function run(args: string[], input = "") {
       const result = spawnSync(process.execPath, ["usage.ts", ...args], {
         cwd,

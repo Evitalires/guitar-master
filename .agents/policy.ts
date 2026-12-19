@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { type Model, type Provider, type Work, catalog } from "./catalog";
+import { type Model, type Provider, type Work, catalog } from "./catalog.ts";
 type Strategy = "economy" | "balanced" | "quality";
 type Preferences = {
   strategy: Strategy;

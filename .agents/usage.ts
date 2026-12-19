@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-import { isWork, modelKey } from "./catalog";
+import { isWork, modelKey } from "./catalog.ts";
 
-import { telemetry } from "./telemetry";
+import { telemetry } from "./telemetry.ts";
 
 type Usage = {
   model: string;
@@ -122,7 +122,7 @@ if (import.meta.main) {
   if (args[0] === "--import" || args[0] === "--events")
     console.log(
       JSON.stringify(
-        telemetry(args, args[0] === "--import" ? await Bun.stdin.text() : ""),
+        telemetry(args, args[0] === "--import" ? readFileSync(0, "utf8") : ""),
       ),
     );
   else if (args.length)

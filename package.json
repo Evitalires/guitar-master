@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "verify": "bun .agents/verify.ts",
+    "verify:split": "node .agents/verify.ts --split",
     "verify:node": "node .agents/verify.ts",
     "harness:preflight": "bun .agents/state.ts",
     "route": "bun .agents/router.ts",

@@ -13,6 +13,11 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 - **Regla preventiva:** Regla concreta o check automático para que no vuelva a ocurrir.
 ```
 
+### [2026-12-19] L-052 [harness] Ejecución anidada de node:test
+- **Síntoma:** El ensayo de fallo inducido en Node devolvió código cero al ejecutarse desde otra prueba Node.
+- **Causa raíz:** Al heredar NODE_TEST_CONTEXT, el ejecutor detectó recursión, omitió los archivos y terminó con éxito.
+- **Regla preventiva:** Excluir esa variable al iniciar un ejecutor independiente y exigir evidencia TAP de pruebas aprobadas sin omisiones antes de publicar el recibo.
+
 ### [2026-12-19] L-051 [harness] Paridad de aserciones entre runtimes
 - **Síntoma:** Coincidieron las 468 llamadas a expect del harness, pero tres controles dieron resultados distintos.
 - **Causa raíz:** Los comparadores parciales de arrays, la coerción numérica y las propiedades con valor undefined tenían semánticas distintas en el adaptador y en Bun.

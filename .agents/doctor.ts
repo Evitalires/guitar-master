@@ -1,11 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 
-import { catalog } from "./catalog";
-import { localPreferences, policies } from "./policy";
-import { reusable } from "./verify";
+import { catalog } from "./catalog.ts";
+import { localPreferences, policies } from "./policy.ts";
+import { reusable } from "./verify.ts";
 
-import { validateLinks, validateState } from "./state";
+import { validateLinks, validateState } from "./state.ts";
 function read(file: string) {
   return readFileSync(file, "utf8");
 }
