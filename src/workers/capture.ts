@@ -17,6 +17,8 @@ export interface DspAnalysisMessage {
 const STEP = 1024;
 const WINDOW = 4096;
 const ONSET_RUN = 8;
+const NOTE_FLOOR = 0.0025;
+const CHORD_FLOOR = 0.012;
 
 /** One sample timeline for both input paths. Re-arm only after quiet, then
  * wait for fresh pitched audio without moving the attack to detection time. */
@@ -26,7 +28,9 @@ export class CaptureAnalyzer {
   private nextFrame = -1;
   private quiet = 0;
   private onset: number | null = null;
-  private noise = 0;
+  private readonly calibration: number[] = [];
+  private noteThreshold = NOTE_FLOOR;
+  private chordThreshold = CHORD_FLOOR;
   private threshold: number | null = null;
 
   constructor(
@@ -36,6 +40,8 @@ export class CaptureAnalyzer {
 
   setMode(polyphonic: boolean) {
     this.polyphonic = polyphonic;
+    if (this.threshold !== null)
+      this.threshold = polyphonic ? this.chordThreshold : this.noteThreshold;
     this.quiet = 0;
     this.onset = null;
   }
@@ -48,7 +54,7 @@ export class CaptureAnalyzer {
     if (firstFrame !== this.nextFrame) {
       this.filled = 0;
       this.window.fill(0);
-      this.noise = 0;
+      this.calibration.length = 0;
       this.threshold = null;
       this.setMode(this.polyphonic);
     }
@@ -70,12 +76,23 @@ export class CaptureAnalyzer {
     const rms = computeRms(block);
     let attackSample: number | null = null;
     if (this.threshold === null) {
-      this.noise = Math.max(this.noise, rms);
-      if (this.filled >= this.rate * 2)
-        this.threshold = Math.max(0.012, this.noise * 2.5);
+      this.calibration.push(rms);
+      if (this.filled >= this.rate * 2) {
+        // Ignore isolated handling noise for notes. Keep the conservative
+        // maximum for chord windows, which don't require a clear pitch.
+        const levels = this.calibration.sort((a, b) => a - b);
+        const p95 = levels[Math.ceil(levels.length * 0.95) - 1] ?? 0;
+        this.noteThreshold = Math.max(NOTE_FLOOR, p95 * 2.5);
+        this.chordThreshold = Math.max(CHORD_FLOOR, (levels.at(-1) ?? 0) * 2.5);
+        this.threshold = this.polyphonic
+          ? this.chordThreshold
+          : this.noteThreshold;
+      }
     } else if (rms < this.threshold) {
       this.onset = null;
-      this.quiet = rms < this.threshold * 0.6 ? this.quiet + 1 : 0;
+      // Once armed, a partial first block must not disarm the next attack.
+      if (this.quiet < 2 || this.polyphonic)
+        this.quiet = rms < this.threshold * 0.6 ? this.quiet + 1 : 0;
     } else {
       if (this.quiet >= 2) {
         let run = 0;
