@@ -9,6 +9,12 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 ## Hitos y bloqueos recientes
 
+- **2026-12-19 - Practice Lab en validación**
+  - Cambios · [Practice Lab](practice-lab.md) comparte reloj, vistas y transporte. Configuración de lecciones, ayudas y gestos. Resuelto el bloqueo de declaración y contratos de reloj.
+  - Verificación · `bun test` sobre nueve archivos de UI, proyección, gestos y reproductor, 81 pruebas aprobadas y 4968 aserciones.
+  - Visual · Chrome aislado, sin aprobación visual ni prueba en dispositivo.
+  - Incidente · L-053
+
 - **2026-12-19 · Harness, ejecución, calidad y catálogo**
   - Cambios · [Contrato por intento](model-routing.md#contrato-de-ejecución-por-intento), calidad declarada por tarea y pruebas Python integradas en Bun. [GM02](archive/gm-bench-02.md) incorpora herramientas de planificación, evaluación y comparación. Piloto detenido. [Catálogo y política](model-routing.md#identidad-y-política) separados sin cambiar preferencias. [Simulación Astra](model-routing.md#simulación-de-esfuerzo-astra) sin despacho. [Lanzador Node](model-routing.md#portabilidad-del-harness) opcional para estado, contexto y verificación.
   - Verificación · `bun test tests/harness.test.ts` — 23 pruebas, 212 aserciones. `bun run verify` pasó 364 pruebas sin editar progreso, estado ni lecciones.
@@ -41,10 +47,3 @@ Archivo documental del 14 de diciembre de 2026 · [Conversación de diseño y Fa
 El 16 de diciembre, Astra 6.3 contrastó la evaluación del proyecto con la implementación. El [roadmap](phase-0/roadmap.md) enlaza 15 [tickets por fase](phase-0/tickets.md) con criterios de aceptación y dependencias.
 
 El usuario aprobó la enmienda a ADR-012 y autorizó ejecutar los tickets pendientes hasta la fase 6. Se comprobó el selector Staff pitch, la continuidad temporal y la preferencia guardada. El [registro de validación](phase-2-6-validation.md) recoge la evidencia y los criterios pendientes.
-
-- **2026-12-17 · Grabado B2 aislado y correcciones responsive**
-  - Enmienda ADR-011 aprobada en `docs/decisions.md` §6. B2 implementado solo en `src/engraving/` con glifos Bravura/SMuFL, proyección temporal compartida, políticas `full`/`compact`/`minimal` y reproducción ligada a `PlaybackClock`; no se integró en producción.
-  - `tests/engraving-b2.test.ts` pasa 26 pruebas (7506 aserciones) tras aplicar las correcciones de revisión externa: encabezado fijo, despeje de encabezado/alteraciones, indicador de octava de guitarra, acordes al inicio del compás, límites de técnicas/tresillos, medición de texto por Canvas, staff-space adaptativo con ayudas requeridas y plan de altura experimental aislado (`stage-layout.ts`). Detalle en `docs/engraving-b2-review/review-corrections.md` y capturas en `07-revised-b2/`.
-  - Evidencia de evaluación B2, colisiones, error ruidoso y producción en `docs/engraving-evidence/measurements.json`. `tests/visual/techniques.html` pasa 31 comparaciones.
-  - Producción corrige deformación no uniforme y composición vertical (`RhythmNotationView`), apila Mock Loop por debajo de 814 px (`StyleguideView`) y conserva el reparto 120/240; medido en 1440/1152/844/667/390/553 con 0 anotaciones recortadas.
-  - Verificación global con `bun run check` (0 errores/avisos), `bun test` (320 pruebas) y `bun run build`; evaluación real en Chromium de los cuatro fixtures a 120/240 px, ayudas conservadas, guitarra/concierto y quintillo rechazado. Pendiente la integración experimental en el Mock Loop real, la aprobación visual explícita de B2 y la validación física/acústica de Fase 6.

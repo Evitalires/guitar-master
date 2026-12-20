@@ -1,5 +1,6 @@
 <script lang="ts">
 import { INTERVALS, type MockHighwayScene } from "../../renderer/highway-mock";
+import type { HighwayMarks } from "../../renderer/highway-primitives";
 import {
   type HighwayProjectionConfig,
   SONG_BEAT_WIDTH,
@@ -114,9 +115,12 @@ export function paint(
   reduced: boolean,
   playing: boolean,
   feedback?: TechniqueFeedback,
+  results?: HighwayMarks["events"],
 ) {
   if (rail) {
-    const xs = cards.map((c) => songPillX(c.travel, scroll, length, c.lap));
+    const xs = cards.map((c) =>
+      songPillX(c.travel, scroll, length, c.lap, projection.songStartX),
+    );
     const frames = diagramFrames(xs, projection.width, reduced, singleVoicing);
     for (let i = 0; i < rail.children.length; i++) {
       const element = rail.children[i];
@@ -133,7 +137,13 @@ export function paint(
   for (const [i, cue] of gestures.entries()) {
     const element = lane.children[i];
     if (!(element instanceof HTMLElement)) continue;
-    const x = songPillX(cue.pill.x, scroll, length, cue.lap);
+    const x = songPillX(
+      cue.pill.x,
+      scroll,
+      length,
+      cue.lap,
+      projection.songStartX,
+    );
     const hidden =
       x + Math.max(cue.sustain, cue.size.width) < 0 || x >= projection.width;
     if (element.hidden !== hidden) element.hidden = hidden;
@@ -142,14 +152,19 @@ export function paint(
     element.style.transform = `translate3d(${x}px,${frame.top}px,0)`;
     element.style.setProperty("--scale", String(frame.scale));
     element.style.height = `${frame.height}px`;
-    const elapsed = SONG_START_X - SONG_GUTTER - x;
+    const elapsed = (projection.songStartX ?? SONG_START_X) - SONG_GUTTER - x;
     const current = elapsed >= -1e-6 && elapsed < cue.duration - 1e-6;
     const result =
       feedback && cue.positions.some((p) => p.id === feedback.eventId)
         ? feedback.state
         : undefined;
+    let marked: TechniqueFeedback["state"] | "ghost" | undefined;
+    if (results && cue.lap === 0)
+      for (const position of cue.positions)
+        if (position.id) marked = results.get(position.id)?.state ?? marked;
     views[cue.key]?.paintState(
-      current ? (result ?? (playing ? "active" : "default")) : "default",
+      marked ??
+        (current ? (result ?? (playing ? "active" : "default")) : "default"),
     );
   }
 }

@@ -13,6 +13,11 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 - **Regla preventiva:** Regla concreta o check automático para que no vuelva a ocurrir.
 ```
 
+### [2026-12-19] L-053 [svelte] Orden de dependencias en Practice Lab
+- **Síntoma:** Biome detectó tres usos de projected antes de su declaración en App.svelte. La vista se montaba en Chrome.
+- **Causa raíz:** Se insertó simulationSection antes del estado de reproducción al incorporar los escenarios.
+- **Regla preventiva:** Declarar el estado antes de los derivados que lo consumen y leer el informe completo del formateador antes de repetir la comprobación.
+
 ### [2026-12-19] L-052 [harness] Ejecución anidada de node:test
 - **Síntoma:** El ensayo de fallo inducido en Node devolvió código cero al ejecutarse desde otra prueba Node.
 - **Causa raíz:** Al heredar NODE_TEST_CONTEXT, el ejecutor detectó recursión, omitió los archivos y terminó con éxito.

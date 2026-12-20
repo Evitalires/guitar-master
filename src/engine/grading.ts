@@ -1,6 +1,7 @@
 import type { TimelineEvent } from "./types";
 
 export const TIMING_WINDOW_BEATS = 0.45;
+export const ON_TIME_MS = 100;
 
 export type TimingFeedback = "Perfect!" | "A bit early" | "A bit late";
 
@@ -21,7 +22,7 @@ export function beatOffsetToMs(beatDelta: number, bpm: number): number {
 
 /** Classifies a timing offset in milliseconds into human-readable feedback. */
 export function evaluateTimingFeedback(offsetMs: number): TimingFeedback {
-  if (Math.abs(offsetMs) <= 100) {
+  if (Math.abs(offsetMs) <= ON_TIME_MS) {
     return "Perfect!";
   }
   return offsetMs < 0 ? "A bit early" : "A bit late";

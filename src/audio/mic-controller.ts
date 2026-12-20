@@ -10,6 +10,7 @@ export type MicAnalysisSnapshot = DspAnalysisMessage & {
 export interface MicSignalSnapshot {
   readonly level: number;
   readonly pitchClarity: number | null;
+  readonly midi: number | null;
 }
 export interface MicControllerCallbacks {
   onStatus: (
@@ -142,6 +143,10 @@ export class MicController {
           lastMeter = deliveredMs;
           callbacks.onSignal({
             level: Math.min(10, Math.round(data.rms * 250)),
+            midi:
+              data.clarity >= 0.9 && data.rms < 0.95
+                ? (data.reading?.nearestMidi ?? null)
+                : null,
             pitchClarity: data.reading
               ? Math.min(10, Math.round(data.clarity * 10))
               : null,

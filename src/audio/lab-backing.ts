@@ -42,6 +42,7 @@ export class LabBacking {
     startBeat: number,
     practice?: {
       context: AudioContext;
+      bridge?: BridgeBank;
       loop: boolean;
       onCue: (untilMs: number) => void;
       onGuitarCue?: (untilMs: number) => void;
@@ -74,22 +75,22 @@ export class LabBacking {
         interrupted = false;
       }
       queue.fill(now, (voice, delayMs, pluck, rake) => {
-        if (voice === "rake" && rake)
+        if (voice === "rake" && rake) {
+          practice?.onGuitarCue?.(
+            now + delayMs + rake.duration * clock.millisecondsPerQuarter(),
+          );
           return deadRake(
             context,
             audioNow + delayMs / 1000,
             rake.strum.direction,
             (rake.duration * clock.millisecondsPerQuarter()) / 1000,
           );
+        }
         if (pluck) {
           practice?.onGuitarCue?.(now + delayMs + pluck.durationMs);
-          if (!practice && this.samples)
-            return cleanString(
-              context,
-              this.samples,
-              pluck,
-              audioNow + delayMs / 1000,
-            );
+          const bank = practice ? practice.bridge : this.samples;
+          if (bank)
+            return cleanString(context, bank, pluck, audioNow + delayMs / 1000);
           return playString(context, pluck, audioNow + delayMs / 1000);
         }
         if (voice === "guitar" || voice === "rake")

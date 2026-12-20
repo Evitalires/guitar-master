@@ -912,17 +912,17 @@ const techniquePillStates: readonly {
   {
     id: "hit",
     label: "Hit / Active",
-    hint: "Pressed at the hit line: green outline, light border, and most of the extrusion sinks while the base stays planted.",
+    hint: "A successful hit turns the face green and presses it down while the base stays planted.",
   },
   {
     id: "missed",
     label: "Missed",
-    hint: "Missed notes tint danger red with the amber bevel and soften to 85% opacity.",
+    hint: "A wrong pitch turns red with an amber bevel at 85% opacity.",
   },
   {
     id: "ghost",
     label: "Ghost",
-    hint: "Ghost notes keep their tones at 45% opacity so they recede behind active notes.",
+    hint: "Unplayed notes fade to 45% opacity and keep their original colors.",
   },
 ];
 
@@ -2667,7 +2667,7 @@ function report(action: string, title: string): void {
 
           <h3 class="sg-subhead">NotePill States</h3>
           <p class="sg-readout">
-            Hit / Active keeps its base planted and sinks most of the extrusion, then springs back — the same press the highway uses when a note crosses the hit line.
+            Hit / Active turns green on a successful attack, presses down and springs back. An unplayed note fades to Ghost. A wrong pitch turns red.
           </p>
           <div class="sg-highway-quad">
             {#each highwayPillStates as sample (sample.name)}
@@ -2764,6 +2764,7 @@ function report(action: string, title: string): void {
           </div>
 
           <h3 class="sg-subhead">Assembled sandbox</h3>
+          <a href="/practice-lab">Open Practice Lab</a>
           <div id="sg-mock-loop" class="sg-highway-sandbox">
             <div class="sg-highway-sample">
               <div class="sg-mock-header">

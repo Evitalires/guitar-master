@@ -29,6 +29,7 @@ import {
 interface Props {
   staffPitch?: StaffPitch;
   stageOnly?: boolean;
+  tabStartX?: number;
   targets?: readonly Landing[];
   ariaLabel?: string;
   compact?: boolean;
@@ -45,7 +46,7 @@ interface Props {
    * Shared Mock Loop clock. When present the chart translates under a fixed
    * playhead instead of scroll-following on its own.
    */
-  clock?: PlaybackClock;
+  clock?: Pick<PlaybackClock, "loopAt">;
   /** Overrides the tempo label when the shared clock runs at another BPM. */
   tempo?: number;
   tempoUnit?: number;
@@ -61,6 +62,7 @@ let {
   compact = false,
   staffPitch = "guitar",
   stageOnly = false,
+  tabStartX,
   targets,
   instrument,
   showFingeringControl = false,
@@ -450,6 +452,8 @@ const chartScale = $derived(
   chartHeight > 0 ? Math.min(1, heightAllocation / chartHeight) : 1,
 );
 const renderedHeight = $derived(chartHeight * chartScale);
+const playheadX = $derived(tabStartX ?? CHART_START_X * chartScale);
+const trackOffset = $derived(playheadX - CHART_START_X * chartScale);
 const CHART_END_PADDING = 30;
 
 const LAYERS: readonly LayerToggle[] = [
@@ -1317,7 +1321,7 @@ $effect(() => {
       class:clocked={Boolean(clock)}
       bind:this={scrollEl}
     >
-      <div class="rv-track" bind:this={trackEl}>
+      <div class="rv-track" style:margin-left={tabStartX===undefined?undefined:trackOffset+"px"} bind:this={trackEl}>
         <svg
           class="rhythm-svg chart"
           viewBox={`0 ${chartTop} ${chartWidth} ${chartHeight}`}
@@ -1333,7 +1337,7 @@ $effect(() => {
         {#each [0, 1, 2, 3, 4] as staffLine (staffLine)}
           <line
             class="staff-line"
-            x1={clock ? -chart.beatsPerBar * beatWidth : 8}
+            x1={clock ? -Math.max(chart.beatsPerBar * beatWidth,trackOffset/(chartScale||1)) : 8}
             y1={STAFF_TOP + staffLine * STAFF_GAP}
             x2={clock ? chartWidth + 840 : chartWidth - 8}
             y2={STAFF_TOP + staffLine * STAFF_GAP}
@@ -1509,10 +1513,10 @@ $effect(() => {
         </text>
 
         </svg>
-        {#if targets}<span class="staff-cue" bind:this={staffCue} style:left={`${CHART_START_X * chartScale}px`} aria-hidden="true"></span>{/if}
+        {#if targets}<span class="staff-cue" bind:this={staffCue} style:left={`${playheadX}px`} aria-hidden="true"></span>{/if}
         <div
           class="rv-playhead"
-          style={`left:${CHART_START_X * chartScale}px;top:${(STAFF_TOP-chartTop) * chartScale}px;height:${(ink.bottom-STAFF_TOP) * chartScale}px`}
+          style={`left:${playheadX}px;top:${(STAFF_TOP-chartTop) * chartScale}px;height:${(ink.bottom-STAFF_TOP) * chartScale}px`}
           aria-hidden="true"
         >
           <span class="rv-playhead-head"></span>

@@ -4,17 +4,20 @@ import {
   HIGHWAY_HIT_LATERAL,
   HIGHWAY_PROJECTION_DEFAULTS,
   HIGHWAY_TRAVEL_SPAN,
+  SONG_GUTTER,
   chordLabelBox,
   chordShapeDepthRange,
   depthProgress,
   depthScale,
   fretWireTravel,
+  practiceStartX,
   projectFretboardRow,
   projectParabolicArc,
   projectTravelPoint,
   projectTravelRange,
   projectWorldPoint,
   resolveHighwayProjection,
+  songPillX,
   sortFarToNear,
   stringDepth,
   stringOffset,
@@ -31,6 +34,29 @@ function valueAt(values: readonly number[], index: number): number {
 }
 
 describe("highway projection", () => {
+  it("anchors notes and the full hit line one quarter across Practice Lab, including the gutter", () => {
+    for (const width of [320, 390, 667, 1107, 1440]) {
+      const songStartX = practiceStartX(width);
+      expect(songStartX).toBe(width / 4);
+      for (const songLoopBeats of [1, 4, 16, 64]) {
+        const config = resolveHighwayProjection({
+          width: width - SONG_GUTTER,
+          songLoopBeats,
+          songStartX,
+        });
+        for (const z of [0, 1]) {
+          expect(
+            projectTravelPoint(HIGHWAY_HIT_LATERAL, z, 0, config).x +
+              SONG_GUTTER,
+          ).toBeCloseTo(width / 4);
+        }
+        expect(
+          songPillX(0, -HIGHWAY_HIT_LATERAL, songLoopBeats, 0, songStartX) +
+            SONG_GUTTER,
+        ).toBeCloseTo(width / 4);
+      }
+    }
+  });
   const projection = resolveHighwayProjection({ width: 960, height: 320 });
 
   it("uses the tuned fretboard values as shared defaults", () => {

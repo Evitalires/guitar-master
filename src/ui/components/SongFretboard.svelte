@@ -19,7 +19,7 @@ import { markProjection } from "./projection-marker";
 
 interface Props {
   song: HighwaySong;
-  clock: PlaybackClock;
+  clock: Pick<PlaybackClock, "loopAt">;
   playing?: boolean;
   ariaLabel?: string;
   colorMode?: "degree" | "layers";

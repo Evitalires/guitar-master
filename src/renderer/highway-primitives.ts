@@ -162,6 +162,7 @@ export interface NotePillOptions {
   readonly interval: NotePillInterval;
   readonly layer?: DegreeLayer;
   readonly state?: NotePillState;
+  readonly ghostOpacity?: number;
   /** Horizontal travel position of the note. */
   readonly travel: number;
   /** Lane depth of the string (0 near .. 1 far). */
@@ -178,7 +179,101 @@ export interface NotePillOptions {
   readonly press?: number;
 }
 
+export type AttackState = "hit" | "missed" | "ghost";
+const GHOST_FADE_MS = 180;
+export interface HighwayMarks {
+  readonly lap: number;
+  readonly events: ReadonlyMap<string, { state: AttackState; start: number }>;
+  readonly animateUntil: number;
+}
+
+export function recordHighwayMark(
+  previous: HighwayMarks | undefined,
+  lap: number,
+  id: string,
+  state: AttackState,
+  now: number,
+): HighwayMarks {
+  const current = previous?.lap === lap ? previous : undefined;
+  const prior = current?.events.get(id);
+  // Do not retrigger a held note or downgrade a confirmed hit.
+  if (
+    current &&
+    prior &&
+    (prior.state === state || prior.state === "hit" || state === "ghost")
+  )
+    return current;
+  const events = new Map(current?.events);
+  events.set(id, { state, start: now });
+  return {
+    lap,
+    events,
+    animateUntil: Math.max(
+      current?.animateUntil ?? 0,
+      now + (state === "hit" ? 800 : state === "ghost" ? GHOST_FADE_MS : 0),
+    ),
+  };
+}
+
+export function highwayMark(
+  marks: HighwayMarks | undefined,
+  id: string,
+  lap: number,
+  now: number,
+  reduced: boolean,
+) {
+  const mark = marks?.lap === lap ? marks.events.get(id) : undefined;
+  if (!mark) return;
+  const elapsed = Math.max(0, now - mark.start);
+  // The styleguide repeats for demonstration. A performed attack presses once.
+  return {
+    state: mark.state,
+    ...(mark.state === "ghost"
+      ? {
+          ghostOpacity:
+            reduced || elapsed >= GHOST_FADE_MS
+              ? 0.45
+              : 1 - 0.55 * (elapsed / GHOST_FADE_MS),
+        }
+      : {}),
+    press:
+      mark.state !== "hit"
+        ? undefined
+        : reduced
+          ? 1
+          : elapsed >= 800
+            ? 0
+            : hitPressAmount(elapsed),
+  };
+}
+
+export type HighwayBadge = {
+  tone: "early" | "late" | "miss";
+  label: string;
+};
+
+export function highwayBadge(
+  tone: TimingFeedbackTone,
+  offsetMs = 0,
+): HighwayBadge | undefined {
+  if (tone === "perfect") return;
+  if (tone === "miss") return { tone, label: "MISS" };
+  const ms = Math.round(Math.abs(offsetMs));
+  return {
+    tone,
+    label: `${tone.toUpperCase()} · ${tone === "early" ? "-" : "+"}${ms}ms`,
+  };
+}
+
 export interface HighwaySceneOptions {
+  readonly foreground?: CanvasRenderingContext2D;
+  readonly badge?: HighwayBadge;
+  readonly performanceFrame?: {
+    marks: HighwayMarks;
+    lap: number;
+    now: number;
+    reduced: boolean;
+  };
   overlayGestures?: boolean;
   nearY?: number;
   ball?: { targets: readonly Landing[]; beat: number; reduced: boolean };
@@ -186,6 +281,7 @@ export interface HighwaySceneOptions {
   readonly height: number;
   readonly mode: HighwaySceneMode;
   readonly songLoopBeats?: number;
+  readonly songStartX?: number;
   readonly anchorTabAtStart?: boolean;
   readonly pitch?: number;
   readonly farHalfWidth?: number;
@@ -375,7 +471,8 @@ function drawSongGrid(
   };
   ctx.save();
   for (const lap of previewLaps(length)) {
-    const offset = songPillX(0, scroll, length, lap) - SONG_START_X;
+    const offset =
+      songPillX(0, scroll, length, lap, projection.songStartX) - SONG_START_X;
     ctx.strokeStyle = PALETTE.textMuted;
     ctx.globalAlpha = 0.36;
     ctx.lineWidth = 1;
@@ -976,7 +1073,9 @@ export function drawTimingFeedback(
   label?: string,
   lateral = HIGHWAY_HIT_LATERAL,
 ): void {
-  const anchor = projectWorldPoint({ x: lateral, z: 1 }, projection);
+  const anchor = projection.songLoopBeats
+    ? projectTravelPoint(lateral, 1, 0, projection)
+    : projectWorldPoint({ x: lateral, z: 1 }, projection);
   const spec = TIMING_FEEDBACK_COPY[tone];
   const text = label ?? spec.label;
 
@@ -985,11 +1084,19 @@ export function drawTimingFeedback(
   const textWidth = ctx.measureText(text).width;
   const badgeWidth = textWidth + 18;
   const badgeHeight = 22;
+  // Prefer the played side so the badge doesn't cover upcoming notes.
+  const preferredX = projection.songLoopBeats
+    ? anchor.x >= badgeWidth + 20
+      ? anchor.x - badgeWidth - 40
+      : anchor.x + 12
+    : anchor.x - badgeWidth / 2;
   const badgeX = Math.max(
     8,
-    Math.min(projection.width - badgeWidth - 8, anchor.x - badgeWidth / 2),
+    Math.min(projection.width - badgeWidth - 8, preferredX),
   );
-  const badgeY = Math.max(8, anchor.y - badgeHeight - 10);
+  const badgeY = projection.songLoopBeats
+    ? 3
+    : Math.max(8, anchor.y - badgeHeight - 10);
 
   roundRectPath(ctx, badgeX, badgeY, badgeWidth, badgeHeight, 7);
   ctx.fillStyle = PALETTE.bgElevated;
@@ -1096,8 +1203,13 @@ export function drawNotePill(
   // A pressed button loses most of its depth but keeps its base planted.
   const press = isHit ? Math.min(1, Math.max(0, options.press ?? 1)) : 0;
   const depth = extrusion * (1 - 0.72 * press);
-  const tone =
-    state === "missed"
+  const tone = isHit
+    ? {
+        top: PALETTE.colorSecondary,
+        extrusion: PALETTE.highwayChordHitBevel,
+        text: PALETTE.bgCanvas,
+      }
+    : state === "missed"
       ? {
           top: PALETTE.colorDanger,
           extrusion: PALETTE.highwayChordBevel,
@@ -1120,7 +1232,7 @@ export function drawNotePill(
 
   ctx.save();
   if (state === "ghost") {
-    ctx.globalAlpha = 0.45;
+    ctx.globalAlpha = options.ghostOpacity ?? 0.45;
   } else if (state === "missed") {
     ctx.globalAlpha = 0.85;
   }
@@ -1138,7 +1250,12 @@ export function drawNotePill(
     Math.PI * 2,
   );
   ctx.fill();
-  ctx.globalAlpha = state === "ghost" ? 0.45 : state === "missed" ? 0.85 : 1;
+  ctx.globalAlpha =
+    state === "ghost"
+      ? (options.ghostOpacity ?? 0.45)
+      : state === "missed"
+        ? 0.85
+        : 1;
 
   if (isHit) {
     roundRectPath(ctx, topX - 2, topY - 2, width + 4, height + 4, radius + 2);
@@ -1210,6 +1327,7 @@ export function drawHighwayScene(
     farHalfWidth: options.farHalfWidth,
     nearY: options.nearY,
     songLoopBeats: options.songLoopBeats,
+    songStartX: options.songStartX,
     vanishingY: options.vanishingY,
   });
   const { width, height } = projection;
@@ -1296,7 +1414,10 @@ export function drawHighwayScene(
       projection,
       label: options.pillLabel ?? "R",
       interval: options.interval ?? "root",
-      state: options.pillState,
+      state:
+        options.pillState === "hit" && options.press === 0
+          ? "default"
+          : options.pillState,
       travel: 0,
       z: stringDepth(options.stringIndex ?? 2),
       extrusion: options.extrusion ?? 7,
@@ -1378,7 +1499,7 @@ export function drawHighwayScene(
     drawFretWires(ctx, projection, 0.45, HIGHWAY_FRET_COUNT, scroll);
 
   const showHitLine = options.showHitLine ?? true;
-  if (showHitLine) {
+  if (showHitLine && !options.songLoopBeats) {
     const anyAtHit =
       !options.songLoopBeats &&
       scene.notes.some((note) => hitLinePress(note.x) > 0);
@@ -1456,6 +1577,7 @@ export function drawHighwayScene(
   }
 
   const length = options.songLoopBeats;
+  const frame = options.performanceFrame;
   const notes = length && options.scene ? options.scene.notes : scene.notes;
   const size = length
     ? songPillSize(projection, options.extrusion ?? 7, Boolean(notes[0]?.above))
@@ -1467,13 +1589,34 @@ export function drawHighwayScene(
       const onset = chord.x - chord.length / 2;
       const durationWidth = chord.duration * SONG_BEAT_WIDTH;
       for (const lap of laps) {
-        const screenX = songPillX(onset, scroll, length, lap);
+        const screenX = songPillX(
+          onset,
+          scroll,
+          length,
+          lap,
+          projection.songStartX,
+        );
         if (screenX + durationWidth < 0 || screenX >= width) continue;
-        const delta = SONG_START_X - SONG_GUTTER - screenX;
+        const delta =
+          (projection.songStartX ?? SONG_START_X) - SONG_GUTTER - screenX;
+        const result =
+          frame &&
+          highwayMark(
+            frame.marks,
+            chord.id,
+            frame.lap + lap,
+            frame.now,
+            frame.reduced,
+          );
         const state: SlabState =
-          delta >= -1e-6 && delta < durationWidth - 1e-6
+          (result?.state === "ghost" ? "upcoming" : result?.state) ??
+          (delta >= -1e-6 && delta < durationWidth - 1e-6
             ? "active"
-            : "upcoming";
+            : "upcoming");
+        if (result?.ghostOpacity !== undefined) {
+          ctx.save();
+          ctx.globalAlpha = result.ghostOpacity;
+        }
         drawChordSlab(ctx, {
           projection,
           travel: chord.x,
@@ -1485,6 +1628,7 @@ export function drawHighwayScene(
           slab: { strum: chord.strum, state },
           chevronPhase: options.chevronPhase,
         });
+        if (result?.ghostOpacity !== undefined) ctx.restore();
       }
     }
   }
@@ -1492,7 +1636,7 @@ export function drawHighwayScene(
     if (note.slabId || (note.gestureId && options.overlayGestures)) continue;
     for (const lap of laps) {
       const screenX = length
-        ? songPillX(note.x, scroll, length, lap)
+        ? songPillX(note.x, scroll, length, lap, projection.songStartX)
         : undefined;
       const durationWidth =
         length && note.duration !== undefined
@@ -1503,7 +1647,17 @@ export function drawHighwayScene(
         (screenX + (durationWidth ?? 32) < -1 || screenX > width + 32)
       )
         continue;
-      const press = options.songLoopBeats ? 0 : hitLinePress(note.x);
+      const mark =
+        frame &&
+        highwayMark(
+          frame.marks,
+          note.id,
+          frame.lap + lap,
+          frame.now,
+          frame.reduced,
+        );
+      const press =
+        mark?.press ?? (options.songLoopBeats ? 0 : hitLinePress(note.x));
       const isHit = press > 0;
       drawNotePill(ctx, {
         screenX,
@@ -1514,7 +1668,8 @@ export function drawHighwayScene(
         above: note.above,
         interval: note.interval,
         layer: note.layer,
-        state: isHit ? "hit" : "default",
+        ghostOpacity: mark?.ghostOpacity,
+        state: mark?.state ?? (isHit ? "hit" : "default"),
         travel: note.x,
         z: note.z,
         scroll: 0,
@@ -1526,11 +1681,15 @@ export function drawHighwayScene(
             : 34
           : Math.max(62, 34 + note.label.length * 11),
         height: size?.height,
-        press: isHit ? press : undefined,
+        press: mark?.press ?? (isHit ? press : undefined),
       });
     }
   }
 
+  // The transparent layer also sits above the DOM technique pills.
+  const front = options.foreground ?? ctx;
+  if (front !== ctx) front.clearRect(0, 0, width, height);
+  if (length && showHitLine) drawHitLine(front, projection);
   const ball = options.ball;
   if (ball && length && size) {
     const point = ballAt(
@@ -1570,21 +1729,34 @@ export function drawHighwayScene(
       ball.reduced,
     );
     if (point) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(SONG_START_X - SONG_GUTTER, point.y, 5, 0, Math.PI * 2);
-      ctx.fillStyle = PALETTE.colorPrimary;
-      ctx.strokeStyle = PALETTE.bgCanvas;
-      ctx.lineWidth = 2;
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
+      front.save();
+      front.beginPath();
+      front.arc(
+        (projection.songStartX ?? SONG_START_X) - SONG_GUTTER,
+        point.y,
+        5,
+        0,
+        Math.PI * 2,
+      );
+      front.fillStyle = PALETTE.colorPrimary;
+      front.strokeStyle = PALETTE.bgCanvas;
+      front.lineWidth = 2;
+      front.fill();
+      front.stroke();
+      front.restore();
     }
   }
 
-  if (options.showTimingBadge ?? true) {
+  if (options.badge) {
     drawTimingFeedback(
-      ctx,
+      front,
+      projection,
+      options.badge.tone,
+      options.badge.label,
+    );
+  } else if (options.showTimingBadge ?? true) {
+    drawTimingFeedback(
+      front,
       projection,
       options.feedbackTone ?? "perfect",
       undefined,

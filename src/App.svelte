@@ -1,5 +1,6 @@
 <script lang="ts">
-import { onMount } from "svelte";
+import { onMount, untrack } from "svelte";
+import { type BridgeBank, loadBridge } from "./audio/clean-guitar";
 import { LabBacking, practiceGuitar } from "./audio/lab-backing";
 import {
   type MicAnalysisSnapshot,
@@ -10,15 +11,19 @@ import { PrivateTakes } from "./audio/private-takes";
 import { ReferenceSynth } from "./audio/synth";
 import { ELECTIVE_CATALOG, instantiateElective } from "./engine/electives";
 import {
+  ON_TIME_MS,
   TIMING_WINDOW_BEATS,
   computeNextSpeed,
   computeStars,
   evaluateTimingFeedback,
 } from "./engine/grading";
 import {
+  type LiveCue,
+  classifyInput,
   confidentMatch,
-  inputTime,
   measuredDelay,
+  pitchCue,
+  pitchLabel,
 } from "./engine/practice-input";
 import {
   appendPracticeExercises,
@@ -57,6 +62,12 @@ import {
   findEventAtCanvasPoint,
   renderHighwayFrame,
 } from "./renderer/highway-canvas";
+import {
+  type HighwayBadge,
+  type HighwayMarks,
+  highwayBadge,
+  recordHighwayMark,
+} from "./renderer/highway-primitives";
 import { HIGHWAY_SONGS, type HighwaySong } from "./renderer/highway-songs";
 import { PracticePlayer, practiceSong } from "./renderer/practice-player";
 import {
@@ -80,6 +91,159 @@ import {
 import Button from "./ui/components/Button.svelte";
 import TextField from "./ui/components/TextField.svelte";
 
+import {
+  EM_STUDY,
+  GESTURE_STUDY,
+  VOICE_STUDY,
+  songAttacks,
+} from "./renderer/highway-songs";
+import {
+  type LabScenario,
+  labSnapshot,
+  loopBoundary,
+  loopSection,
+} from "./renderer/player-lab";
+import PracticeStage from "./ui/PracticeStage.svelte";
+import {
+  type Layer,
+  type Lesson,
+  type Part,
+  REPEAT_GAP_MS,
+  type View,
+  availableViews,
+  control,
+  layerAvailable,
+  layers,
+  lessonSpeed,
+  lessonTempo,
+  noteDeadline,
+  practiceTarget,
+  selectedView,
+  views,
+} from "./ui/practice";
+import { practiceHints } from "./ui/practice-hints";
+import { WRITING_STUDY } from "./ui/styleguide-writing";
+
+let { lab = false, lesson = {} }: { lab?: boolean; lesson?: Lesson } = $props();
+const library = $derived(
+  lab
+    ? [...HIGHWAY_SONGS, EM_STUDY, GESTURE_STUDY, WRITING_STUDY, VOICE_STUDY]
+    : HIGHWAY_SONGS,
+);
+const visible = (id: Part) => !lab || control(lesson, id) !== "hidden";
+const enabled = (id: Part) =>
+  !lab ||
+  (control(lesson, id) === "visible" &&
+    !(
+      lesson.songId &&
+      [
+        "picker",
+        "previous",
+        "next",
+        "routine",
+        "transfer",
+        "upcoming",
+      ].includes(id)
+    ));
+let song = $state.raw<HighwaySong>();
+let preferredView = $state<View>("tab");
+const view = $derived(
+  lab && song ? selectedView(lesson, preferredView) : "lane",
+);
+const preview = $derived(!!song && !HIGHWAY_SONGS.includes(song));
+const viewOptions = $derived(availableViews(lesson));
+let storedPitch = $state<"guitar" | "concert">("guitar");
+const pitch = $derived(lesson.locks?.pitch ?? storedPitch);
+const pitchKey = "guitar-master.staff-pitch";
+let options = $state<Record<Layer, boolean>>({
+  chords: true,
+  counts: true,
+  lyrics: false,
+  fingering: false,
+  strums: false,
+  fretboards: false,
+  nav: false,
+  pulse: true,
+  diagrams: true,
+  inlays: true,
+  mirror: true,
+  hitLine: true,
+});
+const shown = $derived.by(() => {
+  const result = { ...options };
+  for (const layer of layers)
+    result[layer] = lesson.locks?.layers?.[layer] ?? options[layer];
+  return result;
+});
+const layerNames: Record<Layer, string> = {
+  chords: "Chord names",
+  counts: "Counts",
+  fingering: "String & fret",
+  strums: "Picking",
+  lyrics: "Lyrics",
+  fretboards: "Chord shapes",
+  nav: "Navigation",
+  diagrams: "Chord diagrams",
+  inlays: "Inlays",
+  mirror: "Mirror on staff",
+  hitLine: "Hit line",
+  pulse: "Tempo ball",
+};
+let projected = $state.raw<PracticePlayer>();
+let preferredUnit = $state<1 | 1.5>(1);
+let preferredFollow = $state<"notes" | "beat">("notes");
+let preferredColors = $state<"degree" | "layers">("degree");
+let preferredRoot = $state<number | "chord">("chord");
+let preferredLabels = $state<"degree" | "name" | "none">("name");
+const tempoUnit = $derived(
+  song ? (lesson.locks?.tempoUnit ?? preferredUnit) : 1,
+);
+const follow = $derived(lesson.locks?.follow ?? preferredFollow);
+const colors = $derived(lesson.locks?.colors ?? preferredColors);
+const degreeRoot = $derived(lesson.locks?.degreeRoot ?? preferredRoot);
+const fretLabels = $derived(lesson.locks?.fretLabels ?? preferredLabels);
+let localTempo = $state<number>();
+const tempo = $derived(lessonTempo(lesson, localTempo ?? song?.bpm ?? 100));
+let userSpeed = $state(100);
+const speed = $derived(lessonSpeed(lesson, userSpeed));
+let userClick = $state(true);
+const clickEnabled = $derived(lesson.locks?.metronome ?? userClick);
+const speedLocked = $derived(
+  !enabled("speed") || lesson.locks?.speed !== undefined,
+);
+function tapAttack() {
+  if (simulating || preview || !enabled("attack")) return;
+  if (isPlaying && !waitMode) {
+    syncPosition();
+    if (!isPlaying || playheadBeat < 0) return;
+    if (!song) return;
+    const at = nowMs();
+    const index = practiceTarget(
+      song.notes,
+      player.start,
+      player.end,
+      playheadBeat,
+      matchedAt,
+      at,
+    );
+    const event = events[index];
+    if (!event) return;
+    if (Math.abs(event.beat - playheadBeat) > TIMING_WINDOW_BEATS)
+      displayHit(index, playheadBeat, true, at);
+    else scoreEvent(index, "tap", playheadBeat, at);
+    return;
+  }
+  const i = nextPending();
+  if (i >= 0 && !preview) scoreEvent(i, "tap");
+}
+function setPitch(v: string) {
+  storedPitch = v === "concert" ? "concert" : "guitar";
+  try {
+    localStorage.setItem(pitchKey, storedPitch);
+  } catch {
+    notice = "Staff pitch applies to this session only";
+  }
+}
 type MicStatus = "off" | "calibrating" | "listening" | "error";
 type FeedbackTone = "neutral" | "perfect" | "early" | "late" | "miss";
 type SessionTab = "queue" | "electives";
@@ -117,12 +281,38 @@ let colorMode = $state<ColorMode>("deg");
 let isPlaying = $state(false);
 let loopEnabled = $state(true);
 let waitMode = $state(false);
-let clickEnabled = $state(true);
-let speed = $state(100);
+
 let loopStartBeat = $state<number | null>(null);
 let loopEndBeat = $state<number | null>(null);
 let theme = $state<"dark" | "light">("dark");
 let currentBeatUi = $state(0);
+let scenario = $state<LabScenario | "off">("off");
+const simulating = $derived(
+  lab && !!song && enabled("diagnostics") && scenario !== "off",
+);
+const simulationSection = $derived(
+  simulating && song && projected
+    ? loopSection(song, projected.start, projected.end)
+    : undefined,
+);
+const simulation = $derived.by(() => {
+  if (!simulationSection || !projected || scenario === "off") return "";
+  // Refresh only at the existing UI cadence, without feeding the scoring path.
+  void currentBeatUi;
+  const { attack } = labSnapshot(
+    simulationSection,
+    projected.clock,
+    nowMs(),
+    scenario,
+  );
+  if (!attack) return "Simulation - count-in";
+  const hit = attack.observed;
+  if (!hit) return "Simulation - silent";
+  if (hit.midi !== attack.midi) return "Simulation - wrong pitch";
+  return hit.offsetMs === 0
+    ? "Simulation"
+    : `Simulation · ${hit.offsetMs > 0 ? "+" : ""}${hit.offsetMs} ms`;
+});
 let accuracy = $state<number | null>(null);
 let bestScore = $state(0);
 let passCount = $state(0);
@@ -131,6 +321,19 @@ let lastFeedbackTone = $state<FeedbackTone>("neutral");
 let micStatus = $state<MicStatus>("off");
 let micMessage = $state("Tap a note to practice, or connect your guitar");
 let micLevel = $state(0);
+let liveNote = $state<number | null>(null);
+let liveCue = $state.raw<LiveCue>();
+let cueTimeout: ReturnType<typeof setTimeout> | undefined;
+
+function showCue(cue?: LiveCue) {
+  if (!lab) return;
+  clearTimeout(cueTimeout);
+  liveCue = cue;
+  if (cue)
+    cueTimeout = setTimeout(() => {
+      liveCue = undefined;
+    }, 900);
+}
 let micPitchClarity = $state<number | null>(null);
 let showElectives = $state(false);
 let showRoutine = $state(false);
@@ -165,7 +368,6 @@ function closeSettings(): void {
 }
 
 let playheadBeat = 0;
-let song = $state.raw<HighwaySong>();
 let lastSong = HIGHWAY_SONGS[0];
 let countIn = $state(true);
 let guitarSound = $state(false);
@@ -188,6 +390,7 @@ let segmentStart = Number.POSITIVE_INFINITY;
 let maskedUntil = Number.NEGATIVE_INFINITY;
 const GUITAR_TAIL_MS = 500;
 let guitarMaskedUntil = Number.NEGATIVE_INFINITY;
+let reviewUntil = Number.NEGATIVE_INFINITY;
 let referenceUntil = Number.NEGATIVE_INFINITY;
 let micPass = false;
 let partialPass = false;
@@ -196,6 +399,20 @@ let pendingMic = 0;
 let disposed = false;
 let stopCues: (() => void) | undefined;
 const backing = new LabBacking();
+let bridge: BridgeBank | undefined;
+let bridgeReady: Promise<BridgeBank> | undefined;
+async function prepareGuitar(context: AudioContext) {
+  bridgeReady ??= loadBridge(context);
+  bridge = await bridgeReady;
+}
+async function toggleGuitar() {
+  guitarSound = !guitarSound;
+  if (lab && song && audio && guitarSound && !bridge) {
+    await prepareGuitar(audio);
+    if (disposed || !guitarSound || !isPlaying) return;
+  }
+  scheduleCues();
+}
 const nowMs = () => (audio ? audio.currentTime * 1000 : performance.now());
 let lastUiUpdateMs = 0;
 let passCompleted = false;
@@ -241,7 +458,92 @@ const filteredElectives = $derived(
   }),
 );
 
+let highwayMarks = $state.raw<HighwayMarks>();
+let badge = $state.raw<HighwayBadge>();
+let badgeTimer: ReturnType<typeof setTimeout> | undefined;
+function showBadge(next?: HighwayBadge) {
+  clearTimeout(badgeTimer);
+  badge = next;
+  if (next)
+    badgeTimer = setTimeout(() => {
+      badge = undefined;
+    }, 600);
+}
+const inHighway = $derived(
+  lab && view !== "lane" && view !== "staff" && view !== "staff-fret",
+);
+function displayTiming(offsetMs: number) {
+  const timing = evaluateTimingFeedback(offsetMs);
+  const next = highwayBadge(
+    timing === "Perfect!" ? "perfect" : offsetMs < 0 ? "early" : "late",
+    offsetMs,
+  );
+  showBadge(next);
+  setFeedbackMessage(next?.label ?? "Playing", next?.tone ?? "neutral");
+}
+const matchedAt = new Map<number, number>();
+function displayHit(index: number, beat: number, timed: boolean, at: number) {
+  const event = events[index];
+  if (!event || matchedAt.has(index)) return;
+  markNote(index, "hit", at);
+  if (timed)
+    displayTiming((beat - event.beat) * player.clock.millisecondsPerQuarter());
+  else {
+    showBadge();
+    setFeedbackMessage("Pitch matched");
+  }
+}
+let ghostCursor = 0;
+function markNote(
+  index: number,
+  state: "hit" | "missed" | "ghost",
+  at = nowMs(),
+) {
+  if (!lab || !song || preview || simulating) return;
+  const id = song.notes[index]?.id;
+  if (id) {
+    if (state === "hit") matchedAt.set(index, at);
+    const before = highwayMarks;
+    highwayMarks = recordHighwayMark(
+      highwayMarks,
+      lap,
+      id,
+      state,
+      performance.now(),
+    );
+    if (
+      highwayMarks !== before &&
+      state !== "hit" &&
+      (state === "missed" ||
+        micStatus === "off" ||
+        micStatus === "error" ||
+        (monitorLabel === "Timed" &&
+          nowMs() >
+            Math.max(
+              maskedUntil,
+              guitarMaskedUntil,
+              referenceUntil,
+              reviewUntil,
+            )))
+    ) {
+      showBadge(highwayBadge("miss"));
+      const note = song.notes[index];
+      if (note) {
+        const text = `${state === "ghost" ? "Missed" : "Expected"} · ${note.noteName}`;
+        setFeedbackMessage(text, "miss");
+        if (state === "ghost" && micStatus === "listening")
+          showCue({ tone: "miss", text });
+      }
+    }
+  }
+}
+
 function clearResults() {
+  matchedAt.clear();
+  highwayMarks = undefined;
+  showBadge();
+  ghostCursor = 0;
+  showCue();
   results = events.map(() => 0 as EventHitStatus);
   timingOffsetsMs = events.map(() => 0);
   passCompleted = false;
@@ -261,14 +563,34 @@ function configurePlayer(from = 0, lead = false) {
     speed,
     from,
   });
+  if (lab) {
+    if (tempoUnit !== 1 || tempo !== (song?.bpm ?? 100))
+      player.clock.configure(
+        player.end - player.start,
+        tempo,
+        nowMs(),
+        tempoUnit,
+      );
+    projected = player;
+  }
   lap = 0;
   freshStart = from === 0 && !lead;
   playheadBeat = player.at(nowMs()).beat;
+  ghostCursor = 0;
+  while (
+    ghostCursor < events.length &&
+    (events[ghostCursor]?.beat ?? Number.POSITIVE_INFINITY) < playheadBeat
+  )
+    ghostCursor++;
   currentBeatUi = Math.max(0, playheadBeat);
 }
 
 function rebuildPass(): void {
   pausePlayback();
+  if (!song) {
+    scenario = "off";
+    localTempo = undefined;
+  }
   const selected = queue[selectedIndex];
   const pass = song
     ? { events: practiceSong(song), totalBeats: song.loopBeats }
@@ -285,7 +607,10 @@ function rebuildPass(): void {
 
 function selectSong(next?: HighwaySong) {
   if (song === next) return;
+  localTempo = undefined;
   song = next;
+  scenario = "off";
+  if (preview) waitMode = false;
   if (next) lastSong = next;
   rebuildPass();
   setFeedbackMessage(
@@ -295,7 +620,7 @@ function selectSong(next?: HighwaySong) {
 
 function persist(): void {
   if (!appStateHydrated) return;
-  saved = { ...saved, speed, theme, queue };
+  saved = { ...saved, speed: userSpeed, theme, queue };
   void saveAppState($state.snapshot(saved));
 }
 
@@ -401,6 +726,59 @@ function syncPosition(now = nowMs()) {
     lap = position.lap;
     clearResults();
   }
+  if (simulationSection && scenario !== "off") {
+    const sample = labSnapshot(simulationSection, player.clock, now, scenario);
+    const hit = sample.attack;
+    if (
+      hit &&
+      (!hit.observed || hit.observed.absoluteBeat <= sample.absoluteBeat)
+    ) {
+      const before = highwayMarks;
+      highwayMarks = recordHighwayMark(
+        highwayMarks,
+        lap,
+        hit.eventId,
+        !hit.observed
+          ? "ghost"
+          : hit.observed.midi === hit.midi
+            ? "hit"
+            : "missed",
+        performance.now(),
+      );
+      if (before !== highwayMarks) {
+        const observed = hit.observed;
+        const tone =
+          !observed || observed.midi !== hit.midi
+            ? "miss"
+            : observed.offsetMs < 0
+              ? "early"
+              : observed.offsetMs > 0
+                ? "late"
+                : "perfect";
+        showBadge(highwayBadge(tone, observed?.offsetMs));
+      }
+    }
+  }
+  // Grade the captured onset, not the time the audio worker delivered it.
+  // Never expire a note until the next written onset or the end of this pass.
+  if (lab && song && !preview && !simulating && !review) {
+    const graceMs =
+      micStatus === "listening" ? (measuredDelay(delayText) ?? 0) + 150 : 0;
+    const arrivedThrough =
+      playheadBeat - graceMs / player.clock.millisecondsPerQuarter();
+    while (ghostCursor < events.length) {
+      const event = events[ghostCursor];
+      if (
+        !event ||
+        event.beat >= player.end ||
+        noteDeadline(song.notes, ghostCursor, player.end) > arrivedThrough
+      )
+        break;
+      if (player.includes(event.beat) && !matchedAt.has(ghostCursor))
+        markNote(ghostCursor, "ghost");
+      ghostCursor++;
+    }
+  }
   if (now - lastUiUpdateMs >= 120) {
     currentBeatUi = Math.max(0, playheadBeat);
     lastUiUpdateMs = now;
@@ -409,9 +787,12 @@ function syncPosition(now = nowMs()) {
         if (
           player.includes(event.beat) &&
           results[index] === 0 &&
-          playheadBeat > event.beat + TIMING_WINDOW_BEATS
-        )
+          (lab && song
+            ? index < ghostCursor && !matchedAt.has(index)
+            : playheadBeat > event.beat + TIMING_WINDOW_BEATS)
+        ) {
           results[index] = 2;
+        }
       }
     }
   }
@@ -436,8 +817,14 @@ function nextPending() {
   );
 }
 
-function scoreEvent(index: number, source: "tap" | "mic", beat?: number): void {
-  if (source === "tap") {
+function scoreEvent(
+  index: number,
+  source: "tap" | "mic",
+  beat?: number,
+  at?: number,
+): void {
+  if (simulating || preview || (source === "tap" && !enabled("attack"))) return;
+  if (source === "tap" && beat === undefined) {
     const active = isPlaying;
     syncPosition();
     if (active && !isPlaying) return;
@@ -455,6 +842,7 @@ function scoreEvent(index: number, source: "tap" | "mic", beat?: number): void {
   if (isPlaying && !waitMode && Math.abs(offset) > TIMING_WINDOW_BEATS) return;
   const offsetMs = offset * player.clock.millisecondsPerQuarter();
   results[index] = 1;
+  markNote(index, "hit", at);
   if (!isPlaying || waitMode) {
     partialPass = true;
     setFeedbackMessage(
@@ -473,6 +861,7 @@ function scoreEvent(index: number, source: "tap" | "mic", beat?: number): void {
         advanceQueue();
       }
     }
+    if (waitMode) player.clock.seek(playheadBeat - player.start, nowMs());
     return;
   }
   timingOffsetsMs[index] = Math.abs(offsetMs);
@@ -485,6 +874,7 @@ function scoreEvent(index: number, source: "tap" | "mic", beat?: number): void {
     roundedOffsetMs === 0
       ? "±0 ms"
       : `${roundedOffsetMs < 0 ? "−" : "+"}${Math.abs(roundedOffsetMs)} ms`;
+  if (lab && song) showBadge(highwayBadge(tone, offsetMs));
   setFeedbackMessage(`${label} · ${offsetLabel}`, tone);
   feedback = {
     text: label,
@@ -519,36 +909,103 @@ function handleMicAnalysis(snapshot: MicAnalysisSnapshot): void {
   )
     return;
   lastAttack = snapshot.attackSample;
-  const at = inputTime(
-    snapshot,
-    audio.sampleRate,
-    measuredDelay(delayText),
-    waitMode,
-    segmentStart,
-    Math.max(maskedUntil, guitarMaskedUntil, referenceUntil),
-    !waitMode && (clickEnabled || drums || guitarSound),
-  );
-  if (at === null) return;
+  if (simulating) return;
+  const input = classifyInput(snapshot, audio.sampleRate, {
+    delay: measuredDelay(delayText),
+    wait: waitMode,
+    start: segmentStart,
+    cueUntil: maskedUntil,
+    blockedUntil: Math.max(guitarMaskedUntil, referenceUntil, reviewUntil),
+    click: clickEnabled,
+    backing: drums || guitarSound,
+    allowMonitor: lab,
+  });
+  if (!input) return;
+  const { at } = input;
   syncPosition();
   if (!isPlaying) return;
   const position = player.at(at);
   if (!waitMode && (position.lap !== lap || position.beat < 0)) return;
   const beat = waitMode ? playheadBeat : position.beat;
+  const sequential = lab && song && !preview && !waitMode;
   let nearest = -1;
   let distance = Number.POSITIVE_INFINITY;
-  for (const [index, event] of events.entries()) {
-    const delta = Math.abs(event.beat - beat);
-    if (player.includes(event.beat) && delta < distance) {
-      nearest = index;
-      distance = delta;
-    } else if (player.includes(event.beat) && delta === distance) nearest = -1;
+  if (sequential && song) {
+    nearest = practiceTarget(
+      song.notes,
+      player.start,
+      player.end,
+      beat,
+      matchedAt,
+      at,
+    );
+  } else {
+    for (const [index, event] of events.entries()) {
+      const delta = Math.abs(event.beat - beat);
+      if (player.includes(event.beat) && delta < distance) {
+        nearest = index;
+        distance = delta;
+      } else if (player.includes(event.beat) && delta === distance)
+        nearest = -1;
+    }
   }
   const event = events[nearest];
-  if (event && confidentMatch(event, snapshot))
-    scoreEvent(nearest, "mic", beat);
+  if (
+    preview ||
+    !event ||
+    (!sequential && !waitMode && distance > TIMING_WINDOW_BEATS)
+  ) {
+    showCue(pitchCue(undefined, snapshot));
+    return;
+  }
+  const matched = confidentMatch(event, snapshot);
+  const observation: LiveCue =
+    matched && event.kind === "chord"
+      ? { tone: "match", text: "Chord match" }
+      : pitchCue(event, snapshot);
+  if (
+    input.mode === "monitor" ||
+    !matched ||
+    results[nearest] !== 0 ||
+    (sequential && Math.abs(event.beat - beat) > TIMING_WINDOW_BEATS)
+  ) {
+    if (matched && sequential)
+      displayHit(nearest, beat, input.mode === "score", at);
+    else if (!matched && observation.tone === "wrong" && event.beat <= beat)
+      markNote(nearest, "missed");
+    showCue(observation);
+    return;
+  }
+  scoreEvent(nearest, "mic", beat, at);
+  if (waitMode || results[nearest] !== 1) showCue(observation);
+  else
+    showCue({
+      tone:
+        lastFeedbackTone === "early" || lastFeedbackTone === "late"
+          ? lastFeedbackTone
+          : "match",
+      text:
+        snapshot.reading && event.kind === "note"
+          ? `${pitchLabel(snapshot.reading.nearestMidi)} · ${lastFeedback}`
+          : lastFeedback,
+    });
 }
 
+const monitorLabel = $derived(
+  simulating
+    ? "Simulation"
+    : preview
+      ? "Preview"
+      : waitMode
+        ? "Wait"
+        : guitarSound || drums
+          ? "Monitor"
+          : clickEnabled || measuredDelay(delayText) === null
+            ? "Pitch only"
+            : "Timed",
+);
 function handleMicSignal(snapshot: MicSignalSnapshot): void {
+  liveNote = micStatus === "listening" ? snapshot.midi : null;
   micLevel = snapshot.level;
   micPitchClarity = snapshot.pitchClarity;
 }
@@ -556,6 +1013,8 @@ function handleMicSignal(snapshot: MicSignalSnapshot): void {
 function handleMicStatus(status: MicStatus, message: string): void {
   if (isPlaying) micPass = true;
   micStatus = status;
+  liveNote = null;
+  showCue();
   setFeedbackMessage(message);
   micMessage = message;
   if (status === "off" || status === "error") {
@@ -567,7 +1026,7 @@ function handleMicStatus(status: MicStatus, message: string): void {
 }
 
 function completePass(lapStart?: number): void {
-  if (events.length === 0 || passCompleted) return;
+  if (events.length === 0 || passCompleted || simulating || preview) return;
   passCompleted = true;
   const hits = results.filter((result) => result === 1).length;
   if (
@@ -650,6 +1109,10 @@ function scheduleCues(anchorMs = nowMs()) {
   stopCues = undefined;
   if (!isPlaying || waitMode || !audio) return;
   const start = player.clock.loopAt(anchorMs).absoluteBeat;
+  const section =
+    lab && song && guitarSound
+      ? loopSection(song, player.start, player.end)
+      : undefined;
   stopCues = backing.run(
     player.clock,
     player.pulses,
@@ -657,6 +1120,7 @@ function scheduleCues(anchorMs = nowMs()) {
     start,
     {
       context: audio,
+      bridge: section ? bridge : undefined,
       loop: loopEnabled,
       onCue: (until) => {
         maskedUntil = Math.max(maskedUntil, until + 150);
@@ -665,7 +1129,9 @@ function scheduleCues(anchorMs = nowMs()) {
         guitarMaskedUntil = Math.max(guitarMaskedUntil, until + GUITAR_TAIL_MS);
       },
     },
-    guitarSound ? practiceGuitar(events, player.start, player.end) : [],
+    section?.notes ??
+      (guitarSound ? practiceGuitar(events, player.start, player.end) : []),
+    section?.rakes,
   );
 }
 
@@ -673,7 +1139,7 @@ function stopReview() {
   if (!review) return;
   review.pause();
   review = undefined;
-  maskedUntil = Math.max(maskedUntil, nowMs() + 1250);
+  reviewUntil = nowMs() + 1250;
 }
 
 function stopReference() {
@@ -682,6 +1148,8 @@ function stopReference() {
 }
 
 function pausePlayback() {
+  showBadge();
+  showCue();
   pendingPlay++;
   if (isPlaying && !waitMode) {
     const now = nowMs();
@@ -697,14 +1165,16 @@ function pausePlayback() {
 
 function changeSpeed(value: number, anchorMs = nowMs()) {
   stopReference();
-  speed = value;
+  if (speedLocked) return;
+  userSpeed = value;
   segmentStart = anchorMs;
   player?.clock.setSpeed(speed / 100, segmentStart);
-  scheduleCues();
+  if (!lab) scheduleCues();
   persist();
 }
 
 function toggleWait() {
+  if (preview) return;
   resetPass();
   waitMode = !waitMode;
   setFeedbackMessage(waitMode ? "Wait mode · no timing score" : "Play along");
@@ -724,6 +1194,7 @@ async function togglePlayback(): Promise<void> {
   const request = ++pendingPlay;
   try {
     const context = await synth.resume();
+    if (lab && song && guitarSound && !bridge) await prepareGuitar(context);
     if (request !== pendingPlay || disposed) return;
     audio = context;
   } catch {
@@ -735,9 +1206,10 @@ async function togglePlayback(): Promise<void> {
   segmentStart = nowMs();
   lastUiUpdateMs = Number.NEGATIVE_INFINITY;
   micPass ||= mic.isActive();
-  if (waitMode)
+  if (waitMode) {
     playheadBeat = currentBeatUi = events[nextPending()]?.beat ?? player.start;
-  else player.clock.setPlaying(true, segmentStart);
+    player.clock.seek(playheadBeat - player.start, segmentStart);
+  } else player.clock.setPlaying(true, segmentStart);
   isPlaying = true;
   scheduleCues(segmentStart);
   setFeedbackMessage(
@@ -750,8 +1222,12 @@ async function togglePlayback(): Promise<void> {
               drums ||
               guitarSound ||
               measuredDelay(delayText) === null)
-          ? "Monitor only · mute backing and set delay to score"
-          : "Play at the green line",
+          ? "Pitch monitor · mute backing and set delay to score"
+          : preview
+            ? "Preview - no score"
+            : view === "lane"
+              ? "Play at the green line"
+              : "Play along",
   );
 }
 
@@ -883,7 +1359,12 @@ function setLoopStart(): void {
   const resume = isPlaying;
   const beat = Math.max(0, playheadBeat);
   loopStartBeat =
-    events.filter((event) => event.beat <= beat).at(-1)?.beat ?? 0;
+    events
+      .filter(
+        (event) =>
+          event.beat <= beat && (!song || loopBoundary(song, event.beat)),
+      )
+      .at(-1)?.beat ?? 0;
   if (loopEndBeat !== null && loopEndBeat <= loopStartBeat) loopEndBeat = null;
   loopEnabled = true;
   resetPass();
@@ -897,7 +1378,9 @@ function setLoopEnd(): void {
   loopEndBeat =
     events.find(
       (event) =>
-        event.beat >= playheadBeat && event.beat > (loopStartBeat ?? 0),
+        event.beat >= playheadBeat &&
+        (!song || loopBoundary(song, event.beat)) &&
+        event.beat > (loopStartBeat ?? 0),
     )?.beat ?? totalBeats;
   loopEnabled = true;
   resetPass();
@@ -1050,6 +1533,12 @@ function scrubTimeline(event: PointerEvent): void {
   if (seek !== null && (isPlaying || seek !== playheadBeat)) seekTo(seek);
 }
 
+function auditionTechnique(beat: number) {
+  closeSettings();
+  guitarSound = true;
+  seekTo(beat);
+  void togglePlayback();
+}
 function seekTo(seek: number) {
   pausePlayback();
   if (!player.includes(seek)) loopStartBeat = loopEndBeat = null;
@@ -1074,8 +1563,66 @@ function seekKey(event: KeyboardEvent) {
   if (target) seekTo(target.beat);
 }
 
+$effect(() => {
+  if (!lab) return;
+  const active = untrack(() => projected);
+  const rate = speed;
+  const bpm = tempo;
+  const unit = tempoUnit;
+  void clickEnabled;
+  untrack(() => {
+    if (!active) return;
+    const at = nowMs();
+    active.clock.configure(active.end - active.start, bpm, at, unit);
+    if (
+      Math.abs(
+        active.clock.millisecondsPerQuarter() -
+          60000 / bpm / unit / (rate / 100),
+      ) > 1e-6
+    )
+      active.clock.setSpeed(rate / 100, at);
+    scheduleCues(at);
+  });
+});
+$effect(() => {
+  if (!lab) return;
+  const input = enabled("microphone");
+  const record = input && enabled("recording");
+  const routine = enabled("session") && enabled("routine");
+  const diagnostic = enabled("diagnostics");
+  const wait = enabled("wait");
+  untrack(() => {
+    if (!routine && routineDialog?.open) closeRoutine();
+    if (!diagnostic && scenario !== "off") {
+      resetPass();
+      scenario = "off";
+    }
+    if (!wait && waitMode) toggleWait();
+    if (!record) {
+      takes.stop();
+      stopReview();
+    }
+    if (!input) {
+      pendingMic++;
+      mic.stop({ onStatus: handleMicStatus });
+    }
+  });
+});
+$effect(() => {
+  if (!lab || !lesson.songId) return;
+  const requested = library.find((item) => item.id === lesson.songId);
+  if (requested && requested !== song) untrack(() => selectSong(requested));
+});
 onMount(() => {
-  configurePlayer();
+  if (lab) {
+    song =
+      library.find((item) => item.id === lesson.songId) ?? HIGHWAY_SONGS[0];
+    lastSong = song;
+    try {
+      if (localStorage.getItem(pitchKey) === "concert") storedPitch = "concert";
+    } catch {}
+    rebuildPass();
+  } else configurePlayer();
   const transportTimer = window.setInterval(() => syncPosition(), 25);
   const leave = () => {
     pendingMic++;
@@ -1107,7 +1654,7 @@ onMount(() => {
       if (state.queueVersion < CURRENT_QUEUE_VERSION || queueEditedDuringLoad) {
         void saveAppState($state.snapshot(saved));
       }
-      speed = state.speed;
+      userSpeed = state.speed;
       theme = state.theme;
       srsCards = cards;
       bestScore = Math.max(0, ...Object.values(state.bestScores));
@@ -1124,6 +1671,7 @@ onMount(() => {
   if (rollCanvas) resizeObserver.observe(rollCanvas);
   return () => {
     disposed = true;
+    clearTimeout(cueTimeout);
     window.removeEventListener("pagehide", leave);
     window.clearInterval(transportTimer);
     leave();
@@ -1135,13 +1683,13 @@ onMount(() => {
 });
 
 $effect(() => {
-  if (!highwayCanvas || !rollCanvas) return;
+  if (!lab && (!highwayCanvas || !rollCanvas)) return;
   document.documentElement.dataset.theme = theme;
 });
 </script>
 
 <svelte:head>
-  <title>Guitar Master · Practice studio</title>
+  <title>Guitar Master · {lab?"Practice Lab":"Practice studio"}</title>
   <meta name="description" content="A focused practice space for guitar scales, chords, and real-time feedback." />
 </svelte:head>
 
@@ -1170,60 +1718,465 @@ $effect(() => {
   </svg>
 {/snippet}
 
-<div class="practice-app" class:light={theme === "light"} class:playing={isPlaying} class:recording={recording==="recording"}>
-<header class="app-header"><a class="app-mark" href="#practice" title="Return to the practice lane" aria-label="Practice home">P</a><div class="header-stats"><span title="Accuracy on your last completed pass">{@render uiIcon("target")} {accuracy === null ? "—" : Math.round(accuracy * 100) + "%"}</span><span title="Mastery stars for the last pass">{@render uiIcon("medal")} {starOptions[stars]}</span><span title="Best recorded accuracy">{@render uiIcon("trend")} {Math.round(bestScore * 100)}</span></div><div class="header-actions"><button class="settings-toggle" type="button" onclick={openSettings} title="Open appearance settings" aria-label="Settings">{@render uiIcon("gear")}</button></div></header>
-<main id="practice" class="practice-layout">
-<dialog bind:this={settingsDialog} class="settings-modal" aria-labelledby="settings-title" onclose={() => showSettings = false}><section class="settings-panel"><div class="settings-heading"><strong id="settings-title">Settings</strong><button type="button" class="settings-close" onclick={closeSettings} title="Close settings" aria-label="Close settings">×</button></div><button type="button" title="Switch between dark and light appearance" onclick={() => {theme = theme === "dark" ? "light" : "dark"; persist();}}>{theme === "dark" ? "☼ Light theme" : "☾ Dark theme"}</button>
-  <Button variant="outlined" onclick={()=>{ countIn=!countIn; }}>Count-in · {countIn ? "on" : "off"}</Button>
-  <Button variant="outlined" onclick={()=>{ guitarSound=!guitarSound; scheduleCues(); }}>Guitar sound · {guitarSound ? "on" : "off"}</Button>
-  <Button variant="outlined" onclick={()=>{ drums=!drums; scheduleCues(); }}>Drums · {drums ? "on" : "off"}</Button>
-  <Button variant="outlined" onclick={()=>{ gap=!gap; scheduleCues(); }}>Silent alternate loops · {gap ? "on" : "off"}</Button>
-  <strong>Input and private takes</strong>
-  <span role="status">{micMessage}</span>
-  <Button variant="secondary" onclick={toggleMic}>{micStatus==="listening" || micStatus==="calibrating" ? "Disconnect input" : "Connect and calibrate input"}</Button>
+<div class="practice-app" class:lab use:practiceHints={lab} data-part="Practice" class:light={theme === "light"} class:playing={isPlaying} class:recording={recording==="recording"}>
+{#if visible("header")}
+<header inert={!enabled("header")} data-part="Header" class="app-header">
+<a data-part="Header.Home" class="app-mark" href="#practice" title="Return to the practice lane" aria-label="Practice home">P</a>
+{#if visible("stats")}
+<div data-part="Feedback.Stats" class="header-stats">
+<span data-part="Feedback.Accuracy" title="Accuracy on your last completed pass">{@render uiIcon("target")} {accuracy === null ? "—" : Math.round(accuracy * 100) + "%"}
+</span>
+<span data-part="Feedback.Stars" title="Mastery stars for the last pass">{@render uiIcon("medal")} {starOptions[stars]}
+</span>
+<span data-part="Feedback.Best" title="Best recorded accuracy">{@render uiIcon("trend")} {Math.round(bestScore * 100)}
+</span>
+</div>
+{/if}
+<div class="header-actions">
+{#if visible("settings")}
+<button disabled={!enabled("settings")} data-part="Settings" class="settings-toggle" type="button" onclick={openSettings} title="Open appearance settings" aria-label="Settings">{@render uiIcon("gear")}
+</button>
+{/if}
+</div>
+</header>
+{/if}
+<main id="practice" class="practice-layout" class:noSession={!visible("session")}>
+<dialog data-part="Settings" bind:this={settingsDialog} class="settings-modal" aria-labelledby="settings-title" onclose={() => showSettings = false}>
+<section class="settings-panel">
+<div data-part="Settings.Title" class="settings-heading"><strong id="settings-title">{lab?"Practice settings":"Settings"}</strong>
+<button type="button" class="settings-close" onclick={closeSettings} data-part="Settings.Close" title="Close settings" aria-label="Close settings">×</button>
+</div>
+{#if lab && song && !preview && visible("feedback")}
+<small data-part="Settings.TimingTolerance">On time is within ±{ON_TIME_MS} ms. Play the current note before anticipating the next one. For repeated notes, leave at least {REPEAT_GAP_MS} ms between attacks to play ahead.</small>
+{/if}
+{#if lab&&song&&view!=="lane"}
+{#if visible("tempoUnit")}
+<label data-part="Transport.Unit">Tempo unit
+<select value={tempoUnit} disabled={!enabled("tempoUnit")||!!lesson.locks?.tempoUnit} onchange={e=>preferredUnit=e.currentTarget.value==="1.5"?1.5:1}>
+<option value={1}>Quarter</option><option value={1.5}>Dotted quarter</option>
+</select></label>
+{/if}
+{#if visible("follow")&&shown.pulse}
+<label data-part="Stage.Follow">Tempo ball follows
+<select value={follow} disabled={!enabled("follow")||!!lesson.locks?.follow} onchange={e=>preferredFollow=e.currentTarget.value==="beat"?"beat":"notes"}>
+<option value="notes">Attacks</option><option value="beat">Beat</option>
+</select></label>
+{/if}
+{#if view!=="staff"}
+{#if visible("degreeRoot")}
+<label data-part="Stage.DegreeRoot">Degree reference
+<select value={degreeRoot} disabled={!enabled("degreeRoot")||lesson.locks?.degreeRoot!==undefined} onchange={e=>preferredRoot=e.currentTarget.value==="chord"?"chord":Number(e.currentTarget.value)}>
+<option value="chord">Chord root</option>
+{#each ROOT_NAMES as name,i}<option value={i}>{name}</option>{/each}
+</select></label>
+{/if}
+{#if visible("colors")}
+<label data-part="Stage.Colors">Color mode
+<select value={colors} disabled={!enabled("colors")||!!lesson.locks?.colors} onchange={e=>preferredColors=e.currentTarget.value==="degree"?"degree":"layers"}>
+<option value="degree">Scale degrees</option><option value="layers">SPJ layers</option>
+</select></label>
+{/if}
+{#if view==="staff-fret"&&visible("labels")}
+<label data-part="Stage.Fretboard.Labels">Fret labels
+<select value={fretLabels} disabled={!enabled("labels")||!!lesson.locks?.fretLabels} onchange={e=>preferredLabels=e.currentTarget.value as typeof fretLabels}>
+<option value="name">Note</option><option value="degree">Degree</option><option value="none">None</option>
+</select></label>
+{/if}
+{/if}
+{#if visible("pitch")&&view.startsWith("staff")}
+<label data-part="Stage.Staff.Pitch">Staff pitch <select value={pitch} disabled={!enabled("pitch")||!!lesson.locks?.pitch} onchange={e=>setPitch(e.currentTarget.value)}><option value="guitar">Guitar</option><option value="concert">Concert</option>
+</select>
+</label>
+{/if}
+{#if visible("layers")}
+<fieldset data-part="Stage.Layers" disabled={!enabled("layers")}><legend>Musical layers</legend>
+{#each layers as layer}
+{#if !lesson.hiddenLayers?.includes(layer) && layerAvailable(view,layer)}
+<label data-part={"Stage.Layers."+layer}>
+<input type="checkbox" checked={shown[layer]} disabled={lesson.locks?.layers?.[layer]!==undefined} onchange={e=>options[layer]=e.currentTarget.checked}/>{layerNames[layer]}
+</label>
+{/if}
+{/each}
+</fieldset>
+{/if}
+{/if}
+{#if lab && song?.id===GESTURE_STUDY.id && visible("techniques") && visible("guitar")}
+<details data-part="Stage.Techniques"><summary>Technique guide</summary>
+{#each songAttacks(GESTURE_STUDY) as attack (attack.id)}
+{@const technique="midi" in attack ? attack.gesture?.articulation : "Muted strum"}
+{#if technique}
+<button type="button" data-part={"Stage.Techniques."+attack.id} disabled={!enabled("techniques")||!enabled("guitar")||!enabled("transport")||waitMode} onclick={()=>auditionTechnique(attack.beat)}>{attack.beat+1} · {technique}</button>
+{/if}
+{/each}
+</details>
+{/if}
+{#if visible("theme")}
+<button disabled={!enabled("theme")} type="button" data-part="Settings.Theme" title="Switch between dark and light appearance" onclick={() => {theme = theme === "dark" ? "light" : "dark"; persist();}}>{theme === "dark" ? "☼ Light theme" : "☾ Dark theme"}
+</button>
+{/if}
+  {#if visible("countIn")}
+<div data-part="Audio.countIn">
+<Button disabled={!enabled("countIn")} variant="outlined" onclick={()=>{ countIn=!countIn; }}>Count-in · {countIn ? "on" : "off"}
+</Button>
+</div>
+{/if}
+  {#if visible("guitar")}
+<div data-part="Audio.guitar">
+<Button disabled={!enabled("guitar")} variant="outlined" onclick={toggleGuitar}>Guitar sound · {guitarSound ? "on" : "off"}
+</Button>
+</div>
+{/if}
+  {#if visible("drums")}
+<div data-part="Audio.drums">
+<Button disabled={!enabled("drums")} variant="outlined" onclick={()=>{ drums=!drums; scheduleCues(); }}>Drums · {drums ? "on" : "off"}
+</Button>
+</div>
+{/if}
+  {#if visible("gap")}
+<div data-part="Audio.gap">
+<Button disabled={!enabled("gap")} variant="outlined" onclick={()=>{ gap=!gap; scheduleCues(); }}>Silent alternate loops · {gap ? "on" : "off"}
+</Button>
+</div>
+{/if}
+  {#if visible("microphone")}<strong data-part="Audio">Input and private takes</strong>
+  <span data-part="Audio.Status" role="status">{micMessage}
+</span>
+  <div data-part="Settings.Audio.Connect"><Button variant="secondary" disabled={!enabled("microphone")} onclick={toggleMic}>{micStatus==="listening" || micStatus==="calibrating" ? "Disconnect input" : "Connect and calibrate input"}
+</Button></div>
   {#if micStatus==="listening"}
-    <TextField id="input-delay" label="Measured round-trip delay (ms)" disabled={isPlaying} bind:value={delayText} placeholder="Unknown" hint="Pause to enter your measured value (0–1000). Mute click and drums to score. Wait mode can check pitch without delay." />
-    <span>{measuredDelay(delayText)===null || clickEnabled || drums || guitarSound ? "Play along · monitor only" : "Play along · timing enabled"}</span>
-    <Button variant="secondary" disabled={recording==="finishing" || takeUrls.length>=2} onclick={toggleRecording}>{recording==="recording" ? "Stop recording" : recording==="finishing" ? "Finishing…" : "Record private take"}</Button>
+    {#if visible("delay")}<div data-part="Audio.Delay"><TextField id="input-delay" label="Measured round-trip delay (ms)" disabled={isPlaying||!enabled("delay")} bind:value={delayText} placeholder="Unknown" hint="Pause to enter your measured value (0–1000). Mute click, drums and guitar to score. Wait mode can check pitch without delay." /></div>
+    {/if}
+<span>{measuredDelay(delayText)===null || clickEnabled || drums || guitarSound ? "Play along · pitch monitor only" : "Play along · timing enabled"}
+</span>
+    {#if visible("recording")}
+<div data-part="Audio.Record"><Button variant="secondary" disabled={!enabled("recording")||recording==="finishing" || takeUrls.length>=2} onclick={toggleRecording}>{recording==="recording" ? "Stop recording" : recording==="finishing" ? "Finishing…" : "Record private take"}
+</Button></div>
+{/if}
   {/if}
-  <small>Up to two takes, 2 minutes each. Held in this tab until you delete them or reload. Excluded from export.</small>
-  {#if recording==="error"}<span role="status">Recording unavailable. You can keep practising.</span>{/if}
-  {#if review}<Button onclick={stopReview}>Stop listening</Button>{/if}
+  {#if visible("recording")}<small>Up to two takes, 2 minutes each. Held in this tab until you delete them or reload. Excluded from export.</small>
+  {#if recording==="error"}
+<span role="status">Recording unavailable. You can keep practising.</span>
+{/if}
+  {#if review}
+<Button onclick={stopReview}>Stop listening</Button>
+{/if}
   {#each takeUrls as url,index (url)}
-    <Button variant="outlined" onclick={()=>reviewTake(url)}>Listen to take {index+1}</Button>
-    <Button variant="outlined" onclick={()=>{stopReview(); takes.delete(url);}}>Delete take {index+1}</Button>
+    <div data-part={"Audio.Take."+(index+1)}><Button variant="outlined" disabled={!enabled("recording")} onclick={()=>reviewTake(url)}>Listen to take {index+1}
+</Button>
+    <Button variant="outlined" onclick={()=>{stopReview(); takes.delete(url);}}>Delete take {index+1}
+</Button></div>
   {/each}
-  <a class="styleguide-link" href="/uistyleguide" title="Open the shared UI components page">UI styleguide</a></section></dialog>
-<section role="group" aria-label="Exercise picker and upcoming queue" class="session-bar"><div class="picker-tools"><div class="segmented" role="group" aria-label="Practice type">
-  <button type="button" aria-pressed={!song && scaleType} class:segment-active={!song && scaleType} onclick={selectScaleMode}>Scale</button>
-  <button type="button" aria-pressed={!song && !scaleType} class:segment-active={!song && !scaleType} onclick={selectChordMode}>Chord</button>
-  <button type="button" aria-pressed={!!song} class:segment-active={!!song} onclick={() => selectSong(lastSong)}>Song</button>
+  {/if}
+{/if}
+{#if lab&&visible("diagnostics")}
+{#if song}
+<label data-part="Diagnostics.Scenario">Simulated feedback
+<select aria-label="Simulated feedback" disabled={!enabled("diagnostics")||waitMode} value={scenario} onchange={e=>{resetPass();scenario=e.currentTarget.value as LabScenario|"off"}}>
+<option value="off">Off</option>
+{#each ["on-time","early","late","silent","wrong","recover"] as value}<option {value}>{value}</option>{/each}
+</select></label>
+{/if}
+<a inert={!enabled("diagnostics")} data-part="Diagnostics" class="styleguide-link" href="/uistyleguide#sg-mock-loop">Mock Loop · simulation</a>
+{/if}
+{#if !lab}
+<a data-part="PracticeLab" class="styleguide-link" href="/practice-lab">Practice Lab</a>
+{/if}
+{#if visible("links")}
+<a inert={!enabled("links")} data-part="Settings.Styleguide" class="styleguide-link" href="/uistyleguide" title="Open the shared UI components page">UI styleguide</a>
+{/if}
+</section>
+</dialog>
+{#if visible("session")}
+<section inert={!enabled("session")} data-part="Session" role="group" aria-label="Exercise picker and upcoming queue" class="session-bar">
+{#if visible("picker")}
+<div inert={!enabled("picker")} data-part="Session.Picker" class="picker-tools">
+<div data-part="Session.Type" class="segmented" role="group" aria-label="Practice type">
+  <button type="button" aria-pressed={!song && scaleType} class:segment-active={!song && scaleType} onclick={selectScaleMode} data-part="Session.Type.Scale">Scale</button>
+  <button type="button" aria-pressed={!song && !scaleType} class:segment-active={!song && !scaleType} onclick={selectChordMode} data-part="Session.Type.Chord">Chord</button>
+  <button type="button" aria-pressed={!!song} class:segment-active={!!song} onclick={() => selectSong(lastSong)} data-part="Session.Type.Song">Song</button>
 </div>
 {#if song}
-  <select aria-label="Song" title="Choose a song to practice" value={song.id} onchange={(event) => {
-    const selected = HIGHWAY_SONGS.find((item) => item.id === event.currentTarget.value);
+  <select data-part="Session.Song" aria-label="Song" title="Choose a song to practice" value={song.id} onchange={(event) => {
+    const selected = library.find((item) => item.id === event.currentTarget.value);
     if (selected) selectSong(selected);
   }}>
-    {#each HIGHWAY_SONGS as example (example.id)}
-      <option value={example.id}>{example.title} · ♩ {example.bpm}</option>
+    {#each library as example (example.id)}
+      <option value={example.id}>{example.title}{HIGHWAY_SONGS.includes(example)?"":" · Preview"} · ♩ {example.bpm}</option>
     {/each}
   </select>
 {:else}
-  <select bind:value={selectedRoot} aria-label="Root" title="Choose the exercise root note">{#each ROOT_NAMES as root, index}<option value={index}>{root}</option>{/each}</select>{#if scaleType}<select bind:value={selectedScale} aria-label="Scale" title="Choose the scale type">{#each scales as scale}<option value={scale}>{scale}</option>{/each}</select>{:else}<select bind:value={selectedQuality} aria-label="Chord" title="Choose the chord quality">{#each qualities as quality}<option value={quality}>{CHORD_TYPES[quality].name}</option>{/each}</select>{/if}<button type="button" title="Add this exercise to the queue" onclick={addSelected}>{@render uiIcon("add")}</button><button type="button" title="Add four random scales and chords" onclick={addRandomExercises}>{@render uiIcon("random")}<span>Random</span></button>
+  <select bind:value={selectedRoot} data-part="Session.Root" aria-label="Root" title="Choose the exercise root note">
+{#each ROOT_NAMES as root, index}<option value={index}>{root}</option>
+{/each}
+</select>
+{#if scaleType}
+<select bind:value={selectedScale} data-part="Session.Scale" aria-label="Scale" title="Choose the scale type">
+{#each scales as scale}<option value={scale}>{scale}</option>
+{/each}
+</select>
+{:else}
+<select bind:value={selectedQuality} data-part="Session.Chord" aria-label="Chord" title="Choose the chord quality">
+{#each qualities as quality}<option value={quality}>{CHORD_TYPES[quality].name}</option>
+{/each}
+</select>
 {/if}
-<button type="button" title="Download this routine as JSON" onclick={exportSession} aria-label="Export">{@render uiIcon("export")}</button><button type="button" title="Load a routine from a JSON file" onclick={() => importInput?.click()} aria-label="Import">{@render uiIcon("import")}</button><input bind:this={importInput} class="sr-only" type="file" accept="application/json,.json" onchange={importSession}/></div><div class="queue-overview"><button class="routine-toggle" type="button" title="Open the exercise queue and browse electives" onclick={openRoutine} aria-haspopup="dialog" aria-expanded={showRoutine}><span>Routine</span></button><div class="current-exercise" aria-label="Currently selected exercise"><span class="queue-section-label">NOW</span><span class="current-queue-number">{song ? "Song" : currentItem?.type === "scale" ? "Scale" : currentItem?.type === "chord" ? "Chord" : "—"}</span><strong>{song?.title ?? (currentItem ? itemTitle(currentItem) : "No exercise selected")}</strong></div><div class="upcoming-queue" role="group" aria-label="Next five exercises"><span class="queue-section-label">UP NEXT</span>{#each upcomingItems as item, offset (item.id)}<button type="button" title={`Load ${itemTitle(item)}`} onclick={() => chooseQueueItem(selectedIndex + offset + 1)}>{itemTitle(item)}</button>{:else}<span class="queue-empty">{queue.length === 0 ? "Queue is empty. Add an exercise with + or Browse an elective." : "No exercises after the current one."}</span>{/each}</div></div></section>
-<dialog id="routine-dialog" bind:this={routineDialog} class="routine-modal" aria-labelledby="routine-title" onclose={() => showRoutine = false}><section class="routine-panel"><div class="routine-heading"><strong id="routine-title">Your routine</strong><button type="button" title="Edit and reorder your exercise queue" onclick={() => {sessionTab="queue";showElectives=false;}}>Queue</button><button type="button" title="Find and add an elective exercise" onclick={() => {sessionTab="electives";showElectives=true;}}>Browse</button><button type="button" title="Close the routine panel" onclick={closeRoutine} aria-label="Close routine" class="routine-close">×</button></div>{#if showElectives || sessionTab === "electives"}<input title="Filter the exercise library by name" bind:value={searchText} placeholder="Search electives"/><div class="filter-row">{#each ["All","Genres","Techniques","Ear Training"] as filter}<button type="button" title="Filter electives by category" class:filter-active={activeFilter===filter} onclick={() => activeFilter=filter}>{filter}</button>{/each}</div><div class="elective-grid">{#each filteredElectives as elective}<button type="button" title="Add this elective to your queue" onclick={() => addElective(elective.id)}><strong>{elective.title}</strong><small>{elective.description}</small></button>{/each}</div>{:else}{#if queue.length === 0}<p class="routine-empty">Your queue is empty. Add a scale, chord, or elective.</p>{:else}{#each queue as item,index}<div class="routine-item"><button type="button" title="Load this exercise into the practice lane" onclick={() => chooseQueueItem(index)}>{index+1}. {itemTitle(item)}</button><button type="button" title="Move this exercise earlier" onclick={() => moveQueueItem(index,-1)} disabled={index===0}>↑</button><button type="button" title="Move this exercise later" onclick={() => moveQueueItem(index,1)} disabled={index===queue.length-1}>↓</button><button type="button" title="Remove this exercise from the queue" onclick={() => removeQueueItem(index)}>×</button></div>{/each}{/if}{/if}<div class="routine-actions"><button type="button" title="Restart the current practice pass" onclick={resetPass}>↺ Restart</button><button type="button" title="Move to the next exercise" onclick={skipItem}>↠ Skip</button><button type="button" title="Play a synthesized reference for this exercise" onclick={hearExercise}>♫ Hear it</button><button type="button" title="Pause between notes until you play each one" class:option-active={waitMode} onclick={toggleWait}>Ⅱ Wait mode</button></div></section></dialog>
-<section role="group" aria-label="Practice lane" class="lane-panel"><div class="lane-heading"><h1>{song?.title ?? (currentItem ? itemTitle(currentItem) : "Play to try Ode to Joy")}</h1><span class="ready-indicator"><i></i>{recording==="recording" ? "● REC" : isPlaying ? "PLAYING" : "READY"}</span></div><div class="lane-options"><label>Range <select title="Choose how many notes the practice lane reveals" disabled={!!song} value={stage} onchange={(e)=>{stage=Number(e.currentTarget.value) as ScaffoldingStage; rebuildPass();}}><option value={1}>Root anchors</option><option value={2}>First positions</option><option value={3}>Full scale</option></select></label><label>Labels <select title="Choose note labels shown on the lane" bind:value={labelMode}>{#each labelOptions as option}<option value={option.value}>{option.label}</option>{/each}</select></label><label>View <select title="Color notes by scale degree or fret position" bind:value={colorMode}><option value="deg">Scale degrees</option><option value="pos">Fret position</option></select></label><span class="lane-legend"><i class="legend-root"></i>Root <i class="legend-tone"></i>Scale degrees</span></div><div class="highway-wrap"><canvas title="Tap a note as it reaches the line to score it" bind:this={highwayCanvas} class="highway-canvas" role="button" tabindex="0" aria-label="Practice timeline on the six guitar strings; tap notes to score" onclick={handleTap} onkeydown={(event) => {if(event.key==="Enter"||event.key===" "){event.preventDefault(); const i=nextPending();if(i>=0)scoreEvent(i,"tap");}}}></canvas></div><div class="lane-position"><span class="timing-readout" class:timing-perfect={lastFeedbackTone==="perfect"} class:timing-early={lastFeedbackTone==="early"} class:timing-late={lastFeedbackTone==="late"} class:timing-miss={lastFeedbackTone==="miss"} aria-live="polite">{lastFeedback}</span><span>{Math.min(Math.floor(currentBeatUi)+1, Math.max(1,totalBeats))} / {Math.max(1,totalBeats)}</span></div><canvas title="Drag along the timeline to seek" bind:this={rollCanvas} class="roll-canvas" role="slider" tabindex="0" aria-label="Seek timeline" aria-valuemin="0" aria-valuemax={totalBeats} aria-valuenow={currentBeatUi} onpointerdown={scrubTimeline} onpointermove={scrubTimeline} onkeydown={seekKey}></canvas></section>
-<div class="bottom-controls"><section role="group" aria-label="Playback controls" class="player-panel"><button class="play-button" title={isPlaying ? "Pause practice playback" : "Start practice playback"} onclick={togglePlayback} aria-label={isPlaying?"Pause":"Play"}>{#if isPlaying}{@render uiIcon("pause")}{:else}{@render uiIcon("play")}{/if}</button><button type="button" class="transport-icon" title="Previous exercise" onclick={previousItem}>{@render uiIcon("previous")}</button><button type="button" class="transport-icon" title="Next exercise" onclick={skipItem}>{@render uiIcon("next")}</button><button type="button" class="transport-icon" title="Stop and reset this pass" onclick={resetPass}>{@render uiIcon("stop")}</button><div class="speed-presets">{#each [{label:"0.5×",value:50},{label:"0.75×",value:75},{label:"1.5×",value:150},{label:"2×",value:200}] as preset}<button type="button" title="Set playback speed to {preset.label}" class:speed-active={speed === preset.value} onclick={()=>changeSpeed(preset.value)}>{preset.label}</button>{/each}</div><label class="speed-slider"><input title="Adjust playback speed" type="range" min="25" max="200" step="5" value={speed} oninput={(e)=>changeSpeed(e.currentTarget.valueAsNumber)} aria-label="Speed"/><output>{speed}%</output></label><div class="audio-bars" aria-hidden="true">{#each Array(18) as _}<i></i>{/each}</div><button title={loopEnabled ? "Turn looping off" : "Repeat the current exercise"} class:option-active={loopEnabled} onclick={toggleLoop}>{@render uiIcon("loop")}<span>Loop</span></button><button title={clickEnabled ? "Turn the metronome off" : "Turn the metronome on"} class:option-active={clickEnabled} onclick={()=>{clickEnabled=!clickEnabled; scheduleCues();}} aria-label="Toggle metronome">{@render uiIcon("metronome")}</button><div class="loop-markers"><button type="button" title="Set the loop start at the current beat" onclick={setLoopStart}>A {loopStartBeat === null ? "—" : Math.floor(loopStartBeat)}</button><button type="button" title="Set the loop end at the current beat" onclick={setLoopEnd}>B {loopEndBeat === null ? "—" : Math.floor(loopEndBeat)}</button></div></section><section role="group" aria-label="Microphone controls" class="mic-panel">
-  {#if recording==="recording"}<Button onclick={()=>takes.stop()}>Stop REC</Button>{/if}
-  <button type="button" class="mic-icon-button" class:mic-on={micStatus==="listening"} class:mic-hearing={(micStatus==="listening" || micStatus==="calibrating") && micLevel > 0} onclick={toggleMic} aria-label={micStatus==="off" || micStatus==="error" ? "Start microphone" : "Stop microphone"} title={micPitchClarity===null ? `Input ${micLevel}/10 · no pitch detected · ${micMessage}` : `Input ${micLevel}/10 · pitch clarity ${micPitchClarity}/10 · ${micMessage}`}><span class="mic-symbol">{@render uiIcon("mic")}</span></button>
-  <div class="mic-thermometer" role="meter" aria-valuemin="0" aria-valuemax="10" aria-valuenow={micPitchClarity ?? micLevel} aria-valuetext={micPitchClarity===null ? `Input level ${micLevel} of 10` : `Pitch clarity ${micPitchClarity} of 10`} aria-label="Microphone input and pitch clarity">
-    <span class="mic-thermometer-stem"><span class="mic-thermometer-fill" style={`height:${(micPitchClarity ?? micLevel) * 10}%`}></span><span class="mic-thermometer-ticks" aria-hidden="true"></span></span>
-    <span class="mic-thermometer-bulb" aria-hidden="true"></span>
+<button type="button" data-part="Session.Add" title="Add this exercise to the queue" onclick={addSelected}>{@render uiIcon("add")}
+</button>
+<button type="button" data-part="Session.Random" title="Add four random scales and chords" onclick={addRandomExercises}>{@render uiIcon("random")}
+<span>Random</span>
+</button>
+{/if}
+{#if visible("transfer")}
+<button disabled={!enabled("transfer")} data-part="Session.Export" type="button" title="Download this routine as JSON" onclick={exportSession} aria-label="Export">{@render uiIcon("export")}
+</button>
+<button disabled={!enabled("transfer")} type="button" data-part="Session.Import" title="Load a routine from a JSON file" onclick={() => importInput?.click()} aria-label="Import">{@render uiIcon("import")}
+</button>
+<input bind:this={importInput} class="sr-only" type="file" accept="application/json,.json" onchange={importSession}/>
+{/if}
+</div>
+{/if}
+<div data-part="Session.Queue" class="queue-overview">
+{#if visible("routine")}
+<button disabled={!enabled("routine")} data-part="Routine.Open" class="routine-toggle" type="button" title="Open the exercise queue and browse electives" onclick={openRoutine} aria-haspopup="dialog" aria-expanded={showRoutine}>
+<span>Routine</span>
+</button>
+{/if}
+<div data-part="Session.Current" class="current-exercise" aria-label="Currently selected exercise">
+<span class="queue-section-label">NOW</span>
+<span class="current-queue-number">{song ? "Song" : currentItem?.type === "scale" ? "Scale" : currentItem?.type === "chord" ? "Chord" : "—"}
+</span><strong>{song?.title ?? (currentItem ? itemTitle(currentItem) : "No exercise selected")}</strong>
+</div>
+{#if visible("upcoming")}
+<div inert={!enabled("upcoming")} data-part="Routine.Upcoming" class="upcoming-queue" role="group" aria-label="Next five exercises">
+<span class="queue-section-label">UP NEXT</span>
+{#each upcomingItems as item, offset (item.id)}
+<button type="button" title={`Load ${itemTitle(item)}`} onclick={() => chooseQueueItem(selectedIndex + offset + 1)}>{itemTitle(item)}
+</button>
+{:else}
+<span class="queue-empty">{queue.length === 0 ? "Queue is empty. Add an exercise with + or Browse an elective." : "No exercises after the current one."}
+</span>
+{/each}
+</div>
+{/if}
+</div>
+</section>
+{/if}
+<dialog data-part="Routine" id="routine-dialog" bind:this={routineDialog} class="routine-modal" aria-labelledby="routine-title" onclose={() => showRoutine = false}>
+<section class="routine-panel">
+<div data-part="Routine.Title" class="routine-heading"><strong id="routine-title">Your routine</strong>
+<button type="button" data-part="Routine.Queue" title="Edit and reorder your exercise queue" onclick={() => {sessionTab="queue";showElectives=false;}}>Queue</button>
+<button type="button" data-part="Routine.Browse" title="Find and add an elective exercise" onclick={() => {sessionTab="electives";showElectives=true;}}>Browse</button>
+<button type="button" data-part="Routine.Close" title="Close the routine panel" onclick={closeRoutine} aria-label="Close routine" class="routine-close">×</button>
+</div>
+{#if showElectives || sessionTab === "electives"}
+<input data-part="Routine.Search" title="Filter the exercise library by name" bind:value={searchText} placeholder="Search electives"/>
+<div class="filter-row">
+{#each ["All","Genres","Techniques","Ear Training"] as filter}
+<button type="button" data-part={"Routine.Filter."+filter} title="Filter electives by category" class:filter-active={activeFilter===filter} onclick={() => activeFilter=filter}>{filter}
+</button>
+{/each}
+</div>
+<div class="elective-grid">
+{#each filteredElectives as elective}
+<button type="button" data-part={"Routine.Elective."+elective.id} title="Add this elective to your queue" onclick={() => addElective(elective.id)}><strong>{elective.title}</strong><small>{elective.description}</small>
+</button>
+{/each}
+</div>
+{:else}
+{#if queue.length === 0}<p class="routine-empty">Your queue is empty. Add a scale, chord, or elective.</p>
+{:else}
+{#each queue as item,index}
+<div data-part={"Routine.Item."+item.id} class="routine-item">
+<button type="button" title="Load this exercise into the practice lane" onclick={() => chooseQueueItem(index)}>{index+1}. {itemTitle(item)}
+</button>
+<button type="button" title="Move this exercise earlier" onclick={() => moveQueueItem(index,-1)} disabled={index===0}>↑</button>
+<button type="button" title="Move this exercise later" onclick={() => moveQueueItem(index,1)} disabled={index===queue.length-1}>↓</button>
+<button type="button" title="Remove this exercise from the queue" onclick={() => removeQueueItem(index)}>×</button>
+</div>
+{/each}
+{/if}
+{/if}
+<div class="routine-actions">
+{#if visible("restart")}<button disabled={!enabled("restart")} data-part="Routine.Restart" type="button" title="Restart the current practice pass" onclick={resetPass}>↺ Restart</button>
+{/if}
+{#if visible("next")}<button disabled={!enabled("next")} data-part="Routine.Skip" type="button" title="Move to the next exercise" onclick={skipItem}>↠ Skip</button>
+{/if}
+{#if visible("reference")}
+<button disabled={!enabled("reference")} data-part="Routine.Reference" type="button" title="Play a synthesized reference for this exercise" onclick={hearExercise}>♫ Hear it</button>
+{/if}
+{#if visible("wait")}
+<button disabled={!enabled("wait")||preview||simulating} data-part="Routine.Wait" type="button" title="Pause between notes until you play each one" class:option-active={waitMode} onclick={toggleWait}>Ⅱ Wait mode</button>
+{/if}
+</div>
+</section>
+</dialog>
+<section role="group" aria-label="Practice lane" data-part="Stage.Panel" class="lane-panel">
+{#if visible("title")}
+<div data-part="Stage.Title" class="lane-heading"><h1>{song?.title ?? (currentItem ? itemTitle(currentItem) : "Play to try Ode to Joy")}</h1>
+<span data-part="Stage.Status" class="ready-indicator"><i></i>{recording==="recording" ? "● REC" : isPlaying ? "PLAYING" : "READY"}
+</span>
+</div>
+{/if}
+{#if visible("options")}
+<div class="lane-options" inert={!enabled("options")} data-part="Stage.Options">
+{#if lab && song && visible("view")}
+<label data-part="Stage.View">View <select aria-label="Musical view" disabled={!enabled("view")||!!lesson.locks?.view} value={view} onchange={e=>preferredView=e.currentTarget.value as View}>
+{#each viewOptions as value}<option {value}>{views[value]}</option>
+{/each}
+</select>
+</label>
+{/if}
+{#if lab&&visible("tempo")}
+<label data-part="Transport.Tempo">BPM <input type="number" min="30" max="240" aria-label="Tempo" value={tempo} disabled={!enabled("tempo")||lesson.locks?.tempo!==undefined} onchange={e=>{localTempo=Math.min(240,Math.max(30,e.currentTarget.valueAsNumber||tempo));e.currentTarget.value=String(localTempo)}}/>
+</label>
+{/if}
+{#if view==="lane"}
+{#if visible("range")}
+<label data-part="Stage.Range" >Range <select title="Choose how many notes the practice lane reveals" disabled={!!song||!enabled("range")} value={stage} onchange={(e)=>{stage=Number(e.currentTarget.value) as ScaffoldingStage; rebuildPass();}}><option value={1}>Root anchors</option><option value={2}>First positions</option><option value={3}>Full scale</option>
+</select>
+</label>
+{/if}
+{#if visible("labels")}
+<label data-part="Stage.Labels" >Labels <select title="Choose note labels shown on the lane" disabled={!enabled("labels")} bind:value={labelMode}>
+{#each labelOptions as option}<option value={option.value}>{option.label}</option>
+{/each}
+</select>
+</label>
+{/if}
+{#if visible("colors")}
+<label data-part="Stage.Colors" >Color <select title="Color notes by scale degree or fret position" disabled={!enabled("colors")} bind:value={colorMode}><option value="deg">Scale degrees</option><option value="pos">Fret position</option>
+</select>
+</label>
+{/if}
+<span class="lane-legend"><i class="legend-root"></i>Root <i class="legend-tone"></i>Scale degrees</span>
+{:else}
+{#if visible("layers")}
+<button type="button" data-part="Stage.Layers" disabled={!enabled("layers")} onclick={openSettings}>Layers</button>
+{/if}
+{/if}
+</div>
+{/if}
+<div class="highway-wrap" data-part="Stage" inert={!enabled("stage")}>
+{#if visible("stage")}
+{#if lab&&projected&&song&&view!=="lane"}
+<PracticeStage badge={visible("feedback")?badge:undefined} marks={visible("feedback")?highwayMarks:undefined} {tempo} {tempoUnit} {degreeRoot} {colors} {fretLabels} {follow} {song} player={projected} {view} {pitch} visible={shown} playing={isPlaying} now={nowMs} tap={tapAttack} preview={simulating||preview||!enabled("attack")}/>
+{:else}
+<canvas inert={!enabled("attack")||preview||simulating} data-part="Stage.Lane" title="Tap a note as it reaches the line to score it" bind:this={highwayCanvas} class="highway-canvas" role="button" tabindex="0" aria-label="Practice timeline on the six guitar strings; tap notes to score" onclick={handleTap} onkeydown={(event) => {if(event.key==="Enter"||event.key===" "){event.preventDefault(); const i=nextPending();if(i>=0)scoreEvent(i,"tap");}}}>
+</canvas>
+{/if}
+{#if lab && visible("feedback") && visible("microphone") && micStatus==="listening" && !simulating && !review}
+  {@const cue = liveCue ?? (liveNote!==null ? {tone:"neutral",text:"Heard "+pitchLabel(liveNote)} : null)}
+  {#if cue && !(inHighway && (cue.tone==="early" || cue.tone==="late" || cue.tone==="miss" || (cue.tone==="match" && monitorLabel==="Timed")))}
+    <div class="live-cue" data-part="Stage.InputFeedback" data-tone={cue.tone}>{cue.text}</div>
+  {/if}
+{/if}
+{/if}
+</div>
+{#if visible("feedback")}
+<div data-part="Feedback.Timing" class="lane-position">
+<span class="timing-readout" class:timing-perfect={lastFeedbackTone==="perfect"} class:timing-early={lastFeedbackTone==="early"} class:timing-late={lastFeedbackTone==="late"} class:timing-miss={lastFeedbackTone==="miss"} aria-live="polite">{simulation || (inHighway && lastFeedbackTone==="perfect" ? "Playing" : lastFeedback)}
+</span>
+<span>{Math.min(Math.floor(currentBeatUi)+1, Math.max(1,totalBeats))} / {Math.max(1,totalBeats)}
+</span>
+</div>
+{/if}
+{#if visible("timeline")}
+<canvas inert={!enabled("timeline")} data-part="Timeline.Seek" title="Drag along the timeline to seek" bind:this={rollCanvas} class="roll-canvas" role="slider" tabindex="0" aria-label="Seek timeline" aria-valuemin="0" aria-valuemax={totalBeats} aria-valuenow={currentBeatUi} onpointerdown={scrubTimeline} onpointermove={scrubTimeline} onkeydown={seekKey}>
+</canvas>
+{/if}
+</section>
+<div class="bottom-controls" class:noMic={!visible("microphone")}>
+{#if visible("transport")||isPlaying}
+<section data-part="Transport" role="group" aria-label="Playback controls" class="player-panel">
+<button data-part="Transport.PlayPause" disabled={!enabled("transport")&&!isPlaying} class="play-button" title={isPlaying ? "Pause practice playback" : "Start practice playback"} onclick={togglePlayback} aria-label={isPlaying?"Pause":"Play"}>
+{#if isPlaying}{@render uiIcon("pause")}
+{:else}{@render uiIcon("play")}
+{/if}
+</button>
+{#if visible("previous")}
+<button disabled={!enabled("previous")} data-part="Transport.Previous" type="button" class="transport-icon" title="Previous exercise" onclick={previousItem}>{@render uiIcon("previous")}
+</button>
+{/if}
+{#if visible("next")}
+<button disabled={!enabled("next")} data-part="Transport.Next" type="button" class="transport-icon" title="Next exercise" onclick={skipItem}>{@render uiIcon("next")}
+</button>
+{/if}
+{#if visible("restart")}
+<button disabled={!enabled("restart")} data-part="Transport.Restart" type="button" class="transport-icon" title="Stop and reset this pass" onclick={resetPass}>{@render uiIcon("stop")}
+</button>
+{/if}
+{#if visible("presets")&&visible("speed")}
+<div data-part="Transport.Presets" class="speed-presets" inert={speedLocked||!enabled("presets")}>
+{#each [{label:"0.5×",value:50},{label:"0.75×",value:75},{label:"1.5×",value:150},{label:"2×",value:200}] as preset}
+<button type="button" data-part={"Transport.Speed."+preset.value} title="Set playback speed to {preset.label}" class:speed-active={speed === preset.value} onclick={()=>changeSpeed(preset.value)}>{preset.label}
+</button>
+{/each}
+</div>
+{/if}
+{#if visible("speed")}
+<label data-part="Transport.Speed" class="speed-slider">
+<input title="Adjust playback speed" disabled={speedLocked} type="range" min="25" max="200" step="5" value={speed} oninput={(e)=>changeSpeed(e.currentTarget.valueAsNumber)} aria-label="Speed"/><output>{speed}%</output>
+</label>
+{/if}
+{#if visible("bars")}<div data-part="Audio.Bars" class="audio-bars" aria-hidden="true">
+{#each Array(18) as _}<i></i>
+{/each}
+</div>
+{/if}
+{#if visible("loop")}
+<button disabled={!enabled("loop")} data-part="Transport.Loop" title={loopEnabled ? "Turn looping off" : "Repeat the current exercise"} class:option-active={loopEnabled} onclick={toggleLoop}>{@render uiIcon("loop")}
+<span>Loop</span>
+</button>
+{/if}
+{#if visible("click")}
+<button disabled={!enabled("click")||lesson.locks?.metronome!==undefined} data-part="Transport.Metronome" title={clickEnabled ? "Turn the metronome off" : "Turn the metronome on"} class:option-active={clickEnabled} onclick={()=>{userClick=!userClick; if(!lab) scheduleCues();}} aria-label="Toggle metronome">{@render uiIcon("metronome")}
+</button>
+{/if}
+{#if visible("markers")}
+<div data-part="Timeline.LoopAB" class="loop-markers" inert={!enabled("markers")}>
+<button type="button" data-part="Timeline.Start" title="Set the loop start at the current beat" onclick={setLoopStart}>A {loopStartBeat === null ? "—" : Math.floor(loopStartBeat)}
+</button>
+<button type="button" data-part="Timeline.End" title="Set the loop end at the current beat" onclick={setLoopEnd}>B {loopEndBeat === null ? "—" : Math.floor(loopEndBeat)}
+</button>
+</div>
+{/if}
+</section>
+{/if}
+{#if visible("microphone")}
+<section data-part="Audio.Input" role="group" aria-label="Microphone controls" class="mic-panel" inert={!enabled("microphone")}>
+  {#if recording==="recording"}
+<Button onclick={()=>takes.stop()}>Stop REC</Button>
+{/if}
+  <button type="button" data-part="Audio.Connect" class="mic-icon-button" class:mic-on={micStatus==="listening"} class:mic-hearing={(micStatus==="listening" || micStatus==="calibrating") && micLevel > 0} onclick={toggleMic} aria-label={micStatus==="off" || micStatus==="error" ? "Start microphone" : "Stop microphone"} title={micPitchClarity===null ? `Input ${micLevel}/10 · no pitch detected · ${micMessage}` : `Input ${micLevel}/10 · pitch clarity ${micPitchClarity}/10 · ${micMessage}`}>
+<span class="mic-symbol">{@render uiIcon("mic")}
+</span>
+</button>
+  {#if lab && micStatus==="listening"}
+  <div class="input-readout" data-part="Audio.Detection">
+    <strong>{liveNote!==null ? pitchLabel(liveNote) : micLevel ? "Unclear" : "Ready"}</strong>
+    <span>{monitorLabel}</span>
   </div>
-</section></div>
+  {/if}
+  <div data-part="Audio.Level" class="mic-thermometer" role="meter" aria-valuemin="0" aria-valuemax="10" aria-valuenow={micLevel} aria-valuetext={`Input level ${micLevel} of 10`} aria-label="Microphone input level">
+    <span class="mic-thermometer-stem">
+<span class="mic-thermometer-fill" style={`height:${micLevel * 10}%`}>
+</span>
+<span class="mic-thermometer-ticks" aria-hidden="true">
+</span>
+</span>
+    <span class="mic-thermometer-bulb" aria-hidden="true">
+</span>
+  </div>
+</section>
+{/if}
+</div>
 
-</main>{#if notice}<div class="toast" role="status">{notice}</div>{/if}</div>
+</main>
+{#if notice}
+<div class="toast" role="status">{notice}
+</div>
+{/if}
+</div>
 <style>
 :global(*){box-sizing:border-box}:global(:root){font-family:var(--font-body);background:var(--bg-canvas);color:var(--text-primary)}:global(body){margin:0;min-width:320px;min-height:100vh;background:var(--bg-canvas)}:global(button),:global(input),:global(select){font:inherit}:global(button){color:inherit}:global(button:focus-visible),:global(select:focus-visible),:global(input:focus-visible),:global(canvas:focus-visible){outline:2px solid #86b4f4;outline-offset:2px}
 .practice-app{--surface:#20212a;--border:#363742;--muted:#9b9ca7;min-height:100vh;padding:8px 12px;background:linear-gradient(140deg,#1c1d26,#15161d);color:#eee}.practice-app.light{background:#f2f3f7;color:#222}.app-header{display:grid;grid-template-columns:auto minmax(100px,1fr) auto auto;align-items:center;gap:12px;min-height:50px;padding-bottom:7px}.app-mark{display:grid;place-items:center;width:42px;height:42px;border:1px solid #41424d;border-radius:12px;background:#292a34;text-decoration:none;font-size:24px}.header-stats{display:flex;gap:6px}.header-stats span{display:flex;align-items:center;gap:6px;padding:0 9px;height:36px;border:1px solid #33343f;border-radius:11px;background:#24252e;font-size:11px;white-space:nowrap}.header-actions{display:flex}.routine-toggle,.settings-toggle{height:37px;border:1px solid #474853;border-radius:10px;background:#292a34}.settings-toggle{width:36px;border:0;background:none;font-size:19px}.practice-layout{display:grid;gap:8px;max-width:1800px;margin:auto}.settings-panel,.routine-panel{padding:9px;border:1px solid var(--border);border-radius:10px;background:var(--surface)}.settings-panel button,.settings-panel .styleguide-link,.routine-panel button{margin:2px;padding:6px 9px;border:1px solid var(--border);border-radius:7px;background:#292a34;cursor:pointer}.settings-panel .styleguide-link{display:inline-block;color:inherit;text-decoration:none}.session-bar{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(220px,1fr);align-items:center;gap:8px;padding:6px 8px;border:1px solid #2d2e37;border-radius:10px;background:#20212a}.picker-tools{display:flex;align-items:center;gap:6px;min-width:0}.picker-tools select,.lane-options select{max-width:130px;height:31px;padding:0 7px;border:0;border-radius:8px;background:#2b2c36;color:inherit;font-size:10px}.segmented{display:flex;gap:2px;padding:3px;background:#181920;border-radius:12px}.segmented button{border:0;border-radius:10px;background:none;padding:6px 10px;color:var(--muted);transition:background-color 140ms ease,color 140ms ease}.segmented .segment-active{border-radius:10px;background:#383944;color:white}.picker-tools>button{padding:7px 9px;border:1px solid #383944;border-radius:8px;background:#292a34;white-space:nowrap}.routine-panel>div:first-child{display:flex;align-items:center;justify-content:space-between}.routine-item{display:flex;align-items:center;gap:5px;padding:5px;border-bottom:1px solid var(--border)}.routine-item button:first-child{margin-right:auto}.elective-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px}.elective-grid button{display:grid;text-align:left}.elective-grid small{color:var(--muted)}.filter-row{display:flex;overflow:auto}.lane-panel{padding:8px 10px 6px;border:1px solid #2d2e37;border-radius:12px;background:#20212a;min-width:0}.lane-heading{display:flex;align-items:center;gap:10px;min-height:26px}.lane-heading h1{margin:0;font-size:14px;font-weight:550}.ready-indicator{font-size:9px;color:#77bc92}.lane-options{display:flex;align-items:center;gap:12px;min-height:33px;overflow:auto}.lane-options label{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:10px;white-space:nowrap}.lane-legend{margin-left:auto;color:var(--muted);font-size:9px;white-space:nowrap}.highway-wrap{position:relative;overflow:hidden;border:1px solid #383944;border-radius:10px;background:#1c1d25}.highway-canvas{display:block;width:100%;height:clamp(165px,35vh,380px);cursor:pointer;touch-action:manipulation}.lane-position{display:flex;justify-content:space-between;padding-top:4px;color:var(--muted);font-size:9px}.roll-canvas{width:100%;height:12px;display:block;margin-top:3px;border:0;border-radius:8px;background:#292a34;touch-action:none}.bottom-controls{display:contents}.session-bar,.lane-panel{grid-column:1/-1}.player-panel{grid-column:span 9}.mic-panel{grid-column:span 3}.player-panel,.mic-panel{position:relative;min-height:65px;display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid #3a3b46;border-radius:14px;background:#20212a}.play-button{width:47px;height:47px;border:1px solid #45414f;border-radius:13px;background:#342e3d;font-size:18px}.speed-slider{position:relative;flex:1}.speed-slider input{width:100%;accent-color:#62ae89}.speed-slider output{position:absolute;right:0;top:-25px;padding:4px 8px;border:1px solid #3a3b46;border-radius:15px;background:#2a2b35;font-size:10px}.audio-bars{height:43px;flex:1;display:flex;align-items:end;gap:3px;border-left:1px solid #ddd;padding-left:5px}.audio-bars i{height:calc(20% + (var(--i,1)*1%));width:5%;background:#518dac}.audio-bars i:nth-child(3n){height:55%;background:#c99559}.audio-bars i:nth-child(4n){height:82%;background:#885fc0}.audio-bars i:nth-child(5n){height:95%;background:#c85562}.player-panel>button:not(.play-button){height:42px;padding:0 10px;border:1px solid #393a45;border-radius:9px;background:#282933}.option-active{color:#98dbb2!important}.mic-panel{flex-direction:column;justify-content:center;gap:4px}.mic-panel>button{min-height:43px;display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid #48434f;border-radius:11px;background:#302a39}.mic-panel>button span{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:#40384b}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.toast{position:fixed;z-index:20;bottom:12px;left:50%;transform:translateX(-50%);padding:8px 12px;border:1px solid #555;border-radius:8px;background:#292a34}
@@ -1308,5 +2261,51 @@ $effect(() => {
   .player-panel { overflow-x:auto; }
   .speed-slider output { position:static; padding:0; border:0; }
   .speed-slider input { width:100%; min-width:0; }
+}
+.lab {--surface:var(--bg-surface);--muted:var(--text-muted);--border:var(--border-subtle);font-family:var(--font-body)}
+.lab:not(.light){background:var(--bg-canvas);color:var(--text-primary)}
+.lab:not(.light) :is(.lane-panel,.session-bar,.player-panel,.mic-panel,.settings-modal,.routine-modal){background:var(--bg-surface);border-color:var(--border-subtle)}
+.lab :is(button,a,input,select,canvas):focus-visible {outline:2px solid var(--color-primary);outline-offset:-2px}
+.lab .lane-options{display:flex;align-items:center;gap:var(--space-2);overflow-x:auto;white-space:nowrap;min-width:0}
+.lab .lane-options :is(input,select,button){font:500 var(--text-caption) var(--font-body);color:var(--text-primary);background:var(--bg-elevated);border:1px solid var(--border-subtle);padding:var(--space-1);border-radius:var(--radius-md);min-height:30px}
+.lab .lane-options input{width:64px}
+.lab .lane-options select{max-width:130px}
+.lab .lane-panel{display:flex;flex-direction:column;min-height:0}
+.lab .lane-panel>:not(.highway-wrap){flex:none}
+.lab .input-readout{display:grid;text-align:center;font:500 var(--text-caption) var(--font-body);color:var(--text-muted)}
+.lab .input-readout strong{color:var(--text-primary);font-family:var(--font-mono)}
+.lab .mic-panel:has(.input-readout){gap:var(--space-1)}
+.lab .mic-panel:has(.input-readout)>button.mic-icon-button{min-width:38px;width:38px}
+.lab .live-cue{position:absolute;z-index:2;top:var(--space-2);right:var(--space-2);pointer-events:none;padding:var(--space-1) var(--space-2);background:var(--bg-canvas);color:var(--text-primary);border:1px solid currentColor;border-radius:var(--radius-md);font:600 var(--text-caption) var(--font-body)}
+.lab .live-cue[data-tone="match"]{color:var(--feedback-hit)}
+.lab .live-cue:is([data-tone="wrong"],[data-tone="miss"]){color:var(--feedback-miss)}
+.lab .live-cue:is([data-tone="early"],[data-tone="late"]){color:var(--feedback-active)}
+.lab .highway-wrap{position:relative;flex:1;min-height:0;height:auto}
+.lab .practice-layout.noSession{grid-template-rows:minmax(0,1fr) auto}
+.lab .bottom-controls.noMic{grid-template-columns:minmax(0,1fr)}
+.lab .player-panel{overflow-x:auto;min-width:0}
+.lab .settings-panel fieldset{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-2);border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:var(--space-3)}
+.lab .settings-panel fieldset label{display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-label)}
+.lab :global(#practice-copy){bottom:var(--space-3);left:50%;transform:translateX(-50%);width:max-content;text-align:center;overflow-wrap:anywhere}
+.lab :global(#practice-copy),.lab :global(#practice-hint){position:fixed;z-index:1000;pointer-events:none;max-width:min(330px,95vw);padding:var(--space-2) var(--space-3);background:var(--bg-elevated);color:var(--text-primary);border:1px solid var(--color-primary);border-radius:var(--radius-md);font:500 var(--text-caption)/1.4 var(--font-body);box-shadow:var(--shadow-elevated)}
+.lab .loop-markers{display:flex;flex:none;width:auto}
+.lab .loop-markers button{font-size:var(--text-caption)}
+.lab .bottom-controls.noMic .player-panel{grid-column:1/-1}
+.lab .settings-panel details button{margin:var(--space-1);font-size:var(--text-label)}
+.lab .settings-panel>label{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2)}
+.lab .settings-panel select{background:var(--bg-elevated);color:var(--text-primary);border:1px solid var(--border-subtle);padding:var(--space-1)}
+.lab .player-panel .play-button{position:sticky;left:0;z-index:1}
+.lab .play-button,.lab .segment-active{background:var(--color-primary);color:var(--bg-canvas);border-color:var(--color-primary)}
+.lab :is(.app-header,.session-bar,.lane-panel,.player-panel,.mic-panel) :disabled{opacity:.62}
+@media (max-height:540px) and (orientation:landscape){
+ .lab .session-bar{display:flex;align-items:center;gap:var(--space-1);padding:2px}
+ .lab .picker-tools{flex:1;min-width:0}
+ .lab .queue-overview{display:flex;width:auto}
+ .lab .queue-overview :is(.current-exercise,.upcoming-queue){display:none}
+ .lab .lane-panel{display:grid;grid-template-rows:auto minmax(0,1fr) auto 20px;grid-template-columns:minmax(0,1fr) auto}
+ .lab .lane-options{max-width:70vw}
+ .lab .highway-wrap{grid-row:2}
+ .lab .lane-position{grid-row:3}
+ .lab .roll-canvas{grid-row:4}
 }
 </style>

@@ -350,6 +350,11 @@ const description = $derived(
       color-mix(in srgb, var(--ring, var(--feedback-hit)) 60%, transparent);
   }
 
+  .pill[data-state="hit"] :is(.half, .depth-half, .badge) {
+    --tone-top: var(--feedback-hit);
+    --tone-extrusion: var(--highway-chord-hit-bevel);
+  }
+
   .pill[data-state="missed"] :is(.half, .depth-half, .badge) {
     --tone-top: var(--feedback-miss);
     --tone-extrusion: var(--highway-chord-bevel);

@@ -1,7 +1,48 @@
 import { isChordChromaMatch } from "./grading";
-import { STANDARD_TUNING_MIDI } from "./theory";
+import { ROOT_NAMES, STANDARD_TUNING_MIDI } from "./theory";
 import { attackOffsetMs } from "./timing";
 import type { PitchReading, TimelineEvent } from "./types";
+
+export function pitchLabel(midi: number) {
+  return `${ROOT_NAMES[midi % 12]}${Math.floor(midi / 12) - 1}`;
+}
+
+export type LiveCue = {
+  tone: "match" | "wrong" | "neutral" | "early" | "late" | "miss";
+  text: string;
+};
+
+/** A display observation is never a score or evidence of an independent hit. */
+export function pitchCue(
+  event: TimelineEvent | undefined,
+  sample: Parameters<typeof confidentMatch>[1],
+): LiveCue {
+  const reading = sample.reading;
+  if (
+    !reading ||
+    !(
+      sample.clarity >= 0.9 &&
+      sample.clarity <= 1 &&
+      sample.rms > 0 &&
+      sample.rms < 0.95 &&
+      Number.isFinite(reading.cents)
+    )
+  ) {
+    return { tone: "neutral", text: "Pitch unclear" };
+  }
+  const name = pitchLabel(reading.nearestMidi);
+  if (!event || event.kind !== "note")
+    return { tone: "neutral", text: `Heard ${name}` };
+  if (confidentMatch(event, sample))
+    return { tone: "match", text: `${name} · Pitch match` };
+  const open = STANDARD_TUNING_MIDI[event.row];
+  if (open === undefined || Math.abs(reading.cents) > 35)
+    return { tone: "neutral", text: `${name} · Check tuning` };
+  return {
+    tone: "wrong",
+    text: `${name} · Expected ${pitchLabel(open + event.fret)}`,
+  };
+}
 
 export function measuredDelay(value: string): number | null {
   if (!/^\d+(\.\d+)?$/.test(value.trim())) return null;
@@ -67,4 +108,44 @@ export function confidentMatch(
     Math.abs(input.reading.cents) <= 35 &&
     input.reading.nearestMidi === open + event.fret
   );
+}
+
+/** Preserve the scoring gate. A click can accompany an ungraded pitch
+ * comparison, but review, reference and backing tracks cannot. */
+export function classifyInput(
+  snapshot: Parameters<typeof inputTime>[0],
+  rate: number,
+  policy: {
+    delay: number | null;
+    wait: boolean;
+    start: number;
+    cueUntil: number;
+    blockedUntil: number;
+    click: boolean;
+    backing: boolean;
+    allowMonitor: boolean;
+  },
+) {
+  const p = policy;
+  const scored = inputTime(
+    snapshot,
+    rate,
+    p.delay,
+    p.wait,
+    p.start,
+    Math.max(p.cueUntil, p.blockedUntil),
+    !p.wait && (p.click || p.backing),
+  );
+  if (scored !== null) return { at: scored, mode: "score" as const };
+  if (!p.allowMonitor || p.wait || p.backing) return null;
+  const at = inputTime(
+    snapshot,
+    rate,
+    p.delay ?? 0,
+    false,
+    p.start,
+    p.click ? p.blockedUntil : Math.max(p.cueUntil, p.blockedUntil),
+    false,
+  );
+  return at === null ? null : { at, mode: "monitor" as const };
 }

@@ -3,12 +3,72 @@ import {
   CHORD_CHEVRON_CYCLE_MS,
   chordChevronDirection,
   chordChevronPhase,
+  highwayBadge,
+  highwayMark,
   hitLinePress,
   hitPressAmount,
+  recordHighwayMark,
 } from "../src/renderer/highway-primitives";
 import { HIGHWAY_HIT_LATERAL } from "../src/renderer/highway-projection";
 
 describe("hit press animation", () => {
+  it("labels timing with actual offsets and keeps on-time hits green without a badge", () => {
+    expect(highwayBadge("perfect", 12)).toBeUndefined();
+    expect(highwayBadge("early", -152.4)).toEqual({
+      tone: "early",
+      label: "EARLY · -152ms",
+    });
+    expect(highwayBadge("late", 218.6)).toEqual({
+      tone: "late",
+      label: "LATE · +219ms",
+    });
+    expect(highwayBadge("miss")).toEqual({ tone: "miss", label: "MISS" });
+    const late = recordHighwayMark(undefined, 0, "A", "hit", 320);
+    expect(recordHighwayMark(late, 0, "A", "ghost", 500)).toBe(late);
+  });
+  it("fades an unanswered note without overwriting a hit or wrong pitch", () => {
+    const ghost = recordHighwayMark(undefined, 0, "A", "ghost", 100);
+    expect(highwayMark(ghost, "A", 0, 100, false)?.ghostOpacity).toBe(1);
+    expect(highwayMark(ghost, "A", 0, 190, false)?.ghostOpacity).toBeCloseTo(
+      0.725,
+    );
+    expect(highwayMark(ghost, "A", 0, 280, false)?.ghostOpacity).toBe(0.45);
+    expect(highwayMark(ghost, "A", 0, 100, true)?.ghostOpacity).toBe(0.45);
+    expect(highwayMark(ghost, "A", 1, 300, false)).toBeUndefined();
+    for (const state of ["hit", "missed"] as const) {
+      const judged = recordHighwayMark(ghost, 0, "A", state, 150);
+      expect(recordHighwayMark(judged, 0, "A", "ghost", 300)).toBe(judged);
+      expect(highwayMark(judged, "A", 0, 300, false)?.state).toBe(state);
+    }
+  });
+  it("uses one styleguide press per performed note, including when paused", () => {
+    const marks = recordHighwayMark(undefined, 2, "e", "hit", 100);
+    for (const ms of [0, 45, 90, 520, 660, 800]) {
+      expect(highwayMark(marks, "e", 2, 100 + ms, false)).toEqual({
+        state: "hit",
+        press: hitPressAmount(ms),
+      });
+    }
+    expect(highwayMark(marks, "e", 2, 1690, false)?.press).toBe(0);
+    expect(highwayMark(marks, "e", 2, 100, true)?.press).toBe(1);
+    expect(highwayMark(marks, "e", 3, 190, false)).toBeUndefined();
+    expect(highwayMark(marks, "other", 2, 190, false)).toBeUndefined();
+    expect(recordHighwayMark(marks, 2, "e", "hit", 360)).toBe(marks);
+    expect(recordHighwayMark(marks, 2, "e", "missed", 450)).toBe(marks);
+  });
+
+  it("keeps misses unpressed, accepts a correction and resets on wrap", () => {
+    const missed = recordHighwayMark(undefined, 0, "a", "missed", 10);
+    expect(highwayMark(missed, "a", 0, 100, false)).toEqual({
+      state: "missed",
+      press: undefined,
+    });
+    const fixed = recordHighwayMark(missed, 0, "a", "hit", 120);
+    expect(highwayMark(fixed, "a", 0, 210, false)?.press).toBe(1);
+    const next = recordHighwayMark(fixed, 1, "b", "missed", 300);
+    expect(highwayMark(next, "a", 1, 310, false)).toBeUndefined();
+    expect(next.events.size).toBe(1);
+  });
   it("pushes quickly, holds, releases and rests", () => {
     expect(hitPressAmount(0)).toBe(0);
     expect(hitPressAmount(45)).toBeCloseTo(0.5, 5);

@@ -71,6 +71,8 @@ export interface HighwayProjectionConfig {
   readonly travelSpan: number;
   /** Clocked songs share the staff time axis, independent of lane depth. */
   readonly songLoopBeats?: number;
+  /** Shared playhead in stage pixels, including the string-name gutter. */
+  readonly songStartX?: number;
 }
 
 export interface ProjectedPoint extends ScreenPoint {
@@ -102,6 +104,9 @@ export interface ProjectedTravelSpan {
 export const SONG_BEAT_WIDTH = 80;
 export const SONG_START_X = 84;
 export const SONG_GUTTER = 26;
+export function practiceStartX(stageWidth: number) {
+  return stageWidth > 0 ? Math.max(SONG_GUTTER, stageWidth / 4) : SONG_START_X;
+}
 
 /** CSS positions in one untranslated staff lap. Only barlines reserve ink
  * clearance. Attacks, pulse guides and note lengths always use written time. */
@@ -249,6 +254,7 @@ export function resolveHighwayProjection(
     ),
     pitch: clamp01(overrides.pitch ?? HIGHWAY_PROJECTION_DEFAULTS.pitch),
     songLoopBeats: overrides.songLoopBeats,
+    songStartX: overrides.songStartX,
     travelSpan: Math.max(
       0.5,
       overrides.travelSpan ?? HIGHWAY_PROJECTION_DEFAULTS.travelSpan,
@@ -459,14 +465,11 @@ export function projectTravelPoint(
   if (!config.songLoopBeats) return point;
   // Wrap at the centre of the visible strip, so returns enter from the right.
   const period = config.songLoopBeats * SONG_BEAT_WIDTH;
+  const anchor = (config.songStartX ?? SONG_START_X) - SONG_GUTTER;
   const x =
-    SONG_START_X -
-    SONG_GUTTER +
-    ((lateral - HIGHWAY_HIT_LATERAL) * period) / config.travelSpan;
+    anchor + ((lateral - HIGHWAY_HIT_LATERAL) * period) / config.travelSpan;
   const margin =
-    period < config.width
-      ? period / 2 - (SONG_START_X - SONG_GUTTER)
-      : (period - config.width) / 2;
+    period < config.width ? period / 2 - anchor : (period - config.width) / 2;
   return { ...point, x: wrapTravel(x + margin, period) - margin };
 }
 
@@ -484,13 +487,12 @@ export function songPillX(
   scroll: number,
   length: number,
   lapOffset: number,
+  startX = SONG_START_X,
 ): number {
   const progress =
     (travel - scroll - HIGHWAY_HIT_LATERAL) / HIGHWAY_TRAVEL_SPAN;
   return (
-    SONG_START_X -
-    SONG_GUTTER +
-    (progress + lapOffset) * length * SONG_BEAT_WIDTH
+    startX - SONG_GUTTER + (progress + lapOffset) * length * SONG_BEAT_WIDTH
   );
 }
 

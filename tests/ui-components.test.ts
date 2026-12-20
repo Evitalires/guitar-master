@@ -266,7 +266,7 @@ describe("core UI components", () => {
 
   it("drives the highway and the static neck from the shared clock", async () => {
     const highway = await readComponent("HighwayCanvas.svelte");
-    expect(highway).toContain("clock?: PlaybackClock");
+    expect(highway).toContain("clock?: ProjectionClock");
     expect(highway).toContain("clock.progressAt");
     expect(highway).toContain("HIGHWAY_HIT_LATERAL");
     // A note reaches the hit line exactly on its beat.
@@ -275,6 +275,7 @@ describe("core UI components", () => {
     expect(highway).toContain("chevronPhase");
 
     const neck = await readComponent("SongFretboard.svelte");
+    expect(neck).toContain('clock: Pick<PlaybackClock, "loopAt">');
     expect(neck).toContain("data-beat");
     expect(neck).toContain("activeClock.loopAt(now)");
     expect(neck).toContain("latestAttack(attacks, beat)");
@@ -607,7 +608,7 @@ describe("core UI components", () => {
     expect(rhythm).toContain("chartX(event.beat)");
     expect(rhythm).toContain("playing?: boolean");
     // The Mock Loop path translates the chart under a shared fixed playhead.
-    expect(rhythm).toContain("clock?: PlaybackClock");
+    expect(rhythm).toContain('clock?: Pick<PlaybackClock, "loopAt">');
     expect(rhythm).toContain("rv-track");
     expect(rhythm).toContain("rv-playhead");
     expect(rhythm).toContain("translate3d");
