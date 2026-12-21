@@ -1,6 +1,11 @@
 <script lang="ts">
 import { onMount, untrack } from "svelte";
-import { type BridgeBank, loadBridge } from "./audio/clean-guitar";
+import {
+  type GuitarInstrument,
+  INSTRUMENTS,
+  InstrumentLibrary,
+  instrumentId,
+} from "./audio/instrument-library";
 import { LabBacking, practiceGuitar } from "./audio/lab-backing";
 import {
   type MicAnalysisSnapshot,
@@ -399,15 +404,89 @@ let pendingMic = 0;
 let disposed = false;
 let stopCues: (() => void) | undefined;
 const backing = new LabBacking();
-let bridge: BridgeBank | undefined;
-let bridgeReady: Promise<BridgeBank> | undefined;
-async function prepareGuitar(context: AudioContext) {
-  bridgeReady ??= loadBridge(context);
-  bridge = await bridgeReady;
+const guitarLibrary = new InstrumentLibrary();
+const guitarInstrumentKey = "guitar-master.playback-instrument";
+const guitarVolumeKey = "guitar-master.guitar-volume";
+let guitarInstrument = $state(instrumentId(null));
+let guitarVolume = $state(100);
+let guitarLoading = $state(false);
+let guitarError = $state("");
+let guitarBank: GuitarInstrument | undefined;
+let guitarBankContext: AudioContext | undefined;
+let instrumentLoad: Promise<void> | undefined;
+let guitarOutput: GainNode | undefined;
+
+function saveGuitarPreferences() {
+  try {
+    localStorage.setItem(guitarInstrumentKey, guitarInstrument);
+    localStorage.setItem(guitarVolumeKey, String(guitarVolume));
+  } catch {}
 }
+
+function prepareGuitar(context: AudioContext): Promise<void> {
+  if (guitarBankContext === context && guitarBank?.id === guitarInstrument)
+    return Promise.resolve();
+  if (instrumentLoad) return instrumentLoad;
+  guitarLoading = true;
+  guitarError = "";
+  const requested = guitarInstrument;
+  instrumentLoad = (async () => {
+    try {
+      const loaded = await guitarLibrary.load(context, requested);
+      if (disposed) return;
+      guitarBank = loaded;
+      guitarBankContext = context;
+    } catch {
+      if (disposed) return;
+      if (guitarBankContext !== context || !guitarBank) {
+        guitarBank = await guitarLibrary.load(context, "electric");
+        guitarBankContext = context;
+      }
+      if (disposed) return;
+      guitarInstrument = guitarBank.id;
+      guitarError = "Instrument unavailable · previous guitar retained";
+      saveGuitarPreferences();
+    } finally {
+      guitarLoading = false;
+      instrumentLoad = undefined;
+    }
+  })();
+  return instrumentLoad;
+}
+
+function setGuitarInstrument(value: string) {
+  if (guitarLoading) return;
+  guitarInstrument = instrumentId(value);
+  guitarError = "";
+  saveGuitarPreferences();
+  if (audio && guitarSound && lab && song) void prepareGuitar(audio);
+}
+
+function guitarGain(context: AudioContext) {
+  if (!guitarOutput || guitarOutput.context !== context) {
+    guitarOutput?.disconnect();
+    guitarOutput = context.createGain();
+    guitarOutput.gain.value = guitarVolume / 100;
+    guitarOutput.connect(context.destination);
+  }
+  return guitarOutput;
+}
+
+function setGuitarVolume(value: number) {
+  if (!Number.isFinite(value)) return;
+  guitarVolume = Math.max(0, Math.min(100, Math.round(value)));
+  if (guitarOutput)
+    guitarOutput.gain.setTargetAtTime(
+      guitarVolume / 100,
+      guitarOutput.context.currentTime,
+      0.015,
+    );
+  saveGuitarPreferences();
+}
+
 async function toggleGuitar() {
   guitarSound = !guitarSound;
-  if (lab && song && audio && guitarSound && !bridge) {
+  if (lab && song && audio && guitarSound) {
     await prepareGuitar(audio);
     if (disposed || !guitarSound || !isPlaying) return;
   }
@@ -1120,7 +1199,8 @@ function scheduleCues(anchorMs = nowMs()) {
     start,
     {
       context: audio,
-      bridge: section ? bridge : undefined,
+      instrument: section ? () => guitarBank : undefined,
+      guitarOutput: section ? guitarGain(audio) : undefined,
       loop: loopEnabled,
       onCue: (until) => {
         maskedUntil = Math.max(maskedUntil, until + 150);
@@ -1194,7 +1274,7 @@ async function togglePlayback(): Promise<void> {
   const request = ++pendingPlay;
   try {
     const context = await synth.resume();
-    if (lab && song && guitarSound && !bridge) await prepareGuitar(context);
+    if (lab && song && guitarSound) await prepareGuitar(context);
     if (request !== pendingPlay || disposed) return;
     audio = context;
   } catch {
@@ -1620,6 +1700,15 @@ onMount(() => {
     lastSong = song;
     try {
       if (localStorage.getItem(pitchKey) === "concert") storedPitch = "concert";
+      guitarInstrument = instrumentId(
+        localStorage.getItem(guitarInstrumentKey),
+      );
+      const storedVolume = localStorage.getItem(guitarVolumeKey);
+      if (storedVolume !== null && Number.isFinite(Number(storedVolume)))
+        guitarVolume = Math.max(
+          0,
+          Math.min(100, Math.round(Number(storedVolume))),
+        );
     } catch {}
     rebuildPass();
   } else configurePlayer();
@@ -1676,6 +1765,7 @@ onMount(() => {
     window.clearInterval(transportTimer);
     leave();
     takes.dispose();
+    guitarOutput?.disconnect();
     synth.close();
     cancelAnimationFrame(animationFrame);
     resizeObserver.disconnect();
@@ -1822,9 +1912,24 @@ $effect(() => {
 {/if}
   {#if visible("guitar")}
 <div data-part="Audio.guitar">
-<Button disabled={!enabled("guitar")} variant="outlined" onclick={toggleGuitar}>Guitar sound · {guitarSound ? "on" : "off"}
+<Button disabled={!enabled("guitar")||guitarLoading} variant="outlined" onclick={toggleGuitar}>Guitar sound · {guitarSound ? "on" : "off"}
 </Button>
 </div>
+{#if lab && song}
+<label data-part="Audio.Guitar.Instrument">Playback instrument
+<select value={guitarInstrument} disabled={!enabled("guitar")||guitarLoading} onchange={e=>setGuitarInstrument(e.currentTarget.value)}>
+{#each INSTRUMENTS as instrument (instrument.id)}
+<option value={instrument.id}>{instrument.label}</option>
+{/each}
+</select>
+</label>
+<label data-part="Audio.Guitar.Volume">Guitar volume {guitarVolume}%
+<input type="range" min="0" max="100" step="1" value={guitarVolume} disabled={!enabled("guitar")} oninput={e=>setGuitarVolume(e.currentTarget.valueAsNumber)} />
+</label>
+{#if guitarLoading || guitarError}
+<span role="status">{guitarLoading ? "Loading guitar samples…" : guitarError}</span>
+{/if}
+{/if}
 {/if}
   {#if visible("drums")}
 <div data-part="Audio.drums">
