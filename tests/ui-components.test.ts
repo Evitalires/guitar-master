@@ -523,6 +523,18 @@ describe("core UI components", () => {
     );
   });
 
+  it("matches the Practice Lab guitar sound control to the metronome width", async () => {
+    const app = await Bun.file(
+      new URL("../src/App.svelte", import.meta.url),
+    ).text();
+    expect(app).toMatch(
+      /\.player-panel>button\[data-part="Transport\.Metronome"\],\s*\.player-panel>button\[data-part="Audio\.guitar"\][\s\S]*?width: 39px;/,
+    );
+    expect(app).toMatch(
+      /\.lab \.player-panel>button\[data-part="Audio\.guitar"\],\s*\.lab \.player-panel>button\[data-part="Transport\.Metronome"\]\{flex:0 0 39px;width:39px;min-width:39px\}/,
+    );
+  });
+
   it("places the Practice Lab view, tempo, and layers controls beside the stage status", async () => {
     const app = await Bun.file(
       new URL("../src/App.svelte", import.meta.url),

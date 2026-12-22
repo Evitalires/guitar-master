@@ -2902,9 +2902,9 @@ $effect(() => {
 </span>
 </div>
 {/snippet}
-{#snippet speedSlider()}
+{#snippet speedSlider(showValue: boolean)}
 <label data-part="Transport.Speed" class="speed-slider">
-<input title="Adjust playback speed" disabled={speedLocked} type="range" min="25" max="200" step="5" value={speed} oninput={(e)=>changeSpeed(e.currentTarget.valueAsNumber)} aria-label="Speed"/><output>{speed}%</output>
+<input title="Adjust playback speed" disabled={speedLocked} type="range" min="25" max="200" step="5" value={speed} oninput={(e)=>changeSpeed(e.currentTarget.valueAsNumber)} aria-label="Speed"/>{#if showValue}<output>{speed}%</output>{/if}
 </label>
 {/snippet}
 {#snippet speedPresets()}
@@ -3517,7 +3517,7 @@ $effect(() => {
 {#if lab}
 {#if visible("speed")}
 <div class="speed-control">
-{@render speedSlider()}
+{@render speedSlider(false)}
 {#if visible("presets")}{@render speedPresets()}{/if}
 </div>
 {/if}
@@ -3527,7 +3527,7 @@ $effect(() => {
 {/if}
 {:else}
 {#if visible("presets")&&visible("speed")}{@render speedPresets()}{/if}
-{#if visible("speed")}{@render speedSlider()}{/if}
+{#if visible("speed")}{@render speedSlider(true)}{/if}
 {#if visible("bars")}<div data-part="Audio.Bars" class="audio-bars" aria-hidden="true">
 {#each Array(18) as _}<i></i>
 {/each}
@@ -3673,9 +3673,8 @@ $effect(() => {
 .lab .lane-head .lane-heading h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lab .lane-head .lane-position{padding-top:0;align-items:center;gap:var(--space-2);white-space:nowrap}
 .lab .speed-control{display:flex;flex-direction:column;justify-content:center;gap:var(--space-1);flex:1 1 180px;min-width:134px}
-.lab .speed-control .speed-slider{display:flex;align-items:center;gap:var(--space-2);width:100%;min-width:0;flex:none}
-.lab .speed-control .speed-slider input{flex:1;min-width:0;width:auto}
-.lab .speed-control .speed-slider output{position:static;flex:none;padding:2px 6px;border:1px solid var(--border-subtle);border-radius:var(--radius-full);background:var(--bg-elevated);color:var(--text-primary);font:500 10px/1 var(--font-mono)}
+.lab .speed-control .speed-slider{display:flex;align-items:center;width:100%;min-width:0;flex:none}
+.lab .speed-control .speed-slider input{flex:1;min-width:0;width:100%}
 .lab .speed-control .speed-presets{display:flex;align-items:center;justify-content:space-between;gap:var(--space-1);align-self:stretch}
 .lab .speed-control .speed-presets button{flex:1;min-width:0;padding:4px 1px;font-size:8px}
 .lab .player-panel>.roll-canvas{flex:1.6 1 130px;min-width:100px;width:auto;height:43px!important;margin:0}
@@ -3777,7 +3776,8 @@ $effect(() => {
 }
 .loop-markers button[data-part="Timeline.Start"],
 .loop-markers button[data-part="Timeline.End"],
-.player-panel>button[data-part="Transport.Metronome"] {
+.player-panel>button[data-part="Transport.Metronome"],
+.player-panel>button[data-part="Audio.guitar"] {
   box-sizing: border-box;
   flex: 0 0 39px;
   width: 39px;
@@ -3787,5 +3787,6 @@ $effect(() => {
 .lab .player-panel>.loop-markers{flex:0 0 auto;width:auto}
 .lab .loop-markers button[data-part="Timeline.Start"],
 .lab .loop-markers button[data-part="Timeline.End"],
+.lab .player-panel>button[data-part="Audio.guitar"],
 .lab .player-panel>button[data-part="Transport.Metronome"]{flex:0 0 39px;width:39px;min-width:39px}
 </style>
