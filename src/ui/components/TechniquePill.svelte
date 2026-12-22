@@ -243,7 +243,7 @@ const description = $derived(
     background: var(--tone-top);
     color: var(--text-primary);
     font-family: var(--font-display);
-    font-size: 14px;
+    font-size: 18px;
     font-weight: 700;
     letter-spacing: -0.02em;
     line-height: 1;
@@ -329,7 +329,7 @@ const description = $derived(
     box-shadow: 0 2px 5px color-mix(in srgb, var(--bg-canvas) 50%, transparent);
     color: color-mix(in srgb, var(--tone-top) 72%, var(--text-primary));
     font-family: var(--font-mono);
-    font-size: 14px;
+    font-size: 18px;
     font-weight: 700;
     line-height: 1;
     transform: translateX(-50%);

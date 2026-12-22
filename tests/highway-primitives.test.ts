@@ -106,29 +106,58 @@ describe("hit press animation", () => {
 });
 
 describe("chord slab chevrons", () => {
-  it("points opposite to the strum label", () => {
-    expect(chordChevronDirection("up")).toBe("down");
-    expect(chordChevronDirection("down")).toBe("up");
+  it("follows the strum direction and defaults to down", () => {
+    expect(chordChevronDirection("up")).toBe("up");
+    expect(chordChevronDirection("down")).toBe("down");
     expect(chordChevronDirection()).toBe("down");
   });
 
-  it("reuses the ChordSlab visual language for Mock Loop strum slabs", async () => {
+  it("funnels every chord slab through one shared liquid chevron face", async () => {
     const primitives = await Bun.file(
       new URL("../src/renderer/highway-primitives.ts", import.meta.url),
     ).text();
-    const start = primitives.indexOf("function drawStrumFace");
-    const end = primitives.indexOf("export function drawChordSlab");
-    const face = primitives.slice(start, end);
+    const faceStart = primitives.indexOf("function paintChordSlabFace");
+    const faceEnd = primitives.indexOf("const CHORD_SPECIMEN_WIDTH", faceStart);
+    const face = primitives.slice(faceStart, faceEnd);
+    const slabStart = primitives.indexOf("export function drawChordSlab");
+    const slabEnd = primitives.indexOf(
+      "export function drawHitLine",
+      slabStart,
+    );
+    const slab = primitives.slice(slabStart, slabEnd);
 
-    expect(start).toBeGreaterThan(-1);
-    expect(end).toBeGreaterThan(start);
-    expect(face).toContain("slabDepth(strum)");
-    expect(face).toContain("CHORD_SLAB_TONES");
-    expect(face).toContain("chordLabelBox");
-    expect(face).toContain("pointsUp ? mirrorZ - z : z");
-    expect(face).not.toContain("fillText(String(fret)");
+    expect(faceStart).toBeGreaterThan(-1);
+    expect(faceEnd).toBeGreaterThan(faceStart);
+    expect(face).toContain("paintLiquidChevrons");
+    expect(face).toContain("chordStringSpan");
+    expect(face).toContain("chordSlabScreenLayout");
+    expect(face).toContain("fitChordLabel");
+    expect(face).toContain("GHOST_SLAB_OPACITY");
+    expect(face).toContain('state === "ghosted"');
+    expect(face).toContain("PALETTE.highwayChordExcluded");
+    expect(face).toContain("chordStringSpan");
+    expect(face).toContain("ctx.fillText(String(fret)");
     expect(face).toContain('ctx.fillText("PM"');
-    expect(face).not.toContain('"down" ?');
+
+    // Specimen/fixed-width mode and travelling non-song slabs share the face.
+    expect(slab.match(/paintChordSlabFace\(/g)?.length ?? 0).toBe(2);
+    expect(slab).toContain("chordWidth");
+    expect(slab).toContain("durationWidth");
+    expect(slab).not.toContain("drawPillText");
+
+    // Song-loop slabs (Practice Lab and Mock Loop) map ghost to a static
+    // ghosted slab and never apply a second opacity layer.
+    const sceneStart = primitives.indexOf("if (length && options.scene) {");
+    const sceneEnd = primitives.indexOf(
+      "for (const note of sortFarToNear",
+      sceneStart,
+    );
+    const scene = primitives.slice(sceneStart, sceneEnd);
+    expect(scene).toContain('result?.state === "ghost" ? "ghosted"');
+    expect(scene).toContain("screenX,");
+    expect(scene).toContain("durationWidth,");
+    expect(scene).toContain("slab: { strum: chord.strum, state }");
+    expect(scene).not.toContain("ghostOpacity");
   });
 
   it("loops a soft normalized flow phase", () => {

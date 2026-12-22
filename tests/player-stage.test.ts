@@ -115,7 +115,9 @@ it("keeps the TAB left edge on the shared attack coordinate across label changes
   expect(guide).toContain(
     'chartMaxHeight={stageStacked ? undefined : highwayViewMode === "standard" ? 240 : 120}',
   );
-  expect(guide).toContain("const stageStacked = $derived(stageWidth < 814)");
+  expect(guide).toContain(
+    "const stageStacked = $derived(stageWidth < 814 && viewportHeight > 520)",
+  );
   expect(guide).toContain("height={240}");
   const design = guide.slice(
     guide.indexOf('<div class="sg-design"'),

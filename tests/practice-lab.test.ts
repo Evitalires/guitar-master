@@ -25,6 +25,7 @@ import {
 } from "../src/ui/practice";
 import { isPracticeLabPath, isStyleguidePath } from "../src/ui/routing";
 import { WRITING_STUDY } from "../src/ui/styleguide-writing";
+import { recordedOde } from "./ode-fixture";
 
 test("the written current note wins until matched, even one millisecond before the next onset", () => {
   const notes = [
@@ -53,7 +54,7 @@ test("the written current note wins until matched, even one millisecond before t
 });
 
 test("two E4 attacks require separation and cannot consume a third note", () => {
-  const notes = HIGHWAY_SONGS[0].notes;
+  const notes = recordedOde.notes;
   const hits = new Map([[0, 100]]);
   expect(practiceTarget(notes, 0, 4, 0.2, hits, 100)).toBe(-1);
   expect(practiceTarget(notes, 0, 4, 0.3, hits, 249)).toBe(-1);
@@ -63,8 +64,8 @@ test("two E4 attacks require separation and cannot consume a third note", () => 
 });
 
 test("an incoming pitch cannot skip a pending note", () => {
-  const notes = HIGHWAY_SONGS[0].notes;
-  const events = practiceSong(HIGHWAY_SONGS[0]);
+  const notes = recordedOde.notes;
+  const events = practiceSong(recordedOde);
   const sample = {
     reading: frequencyToPitchReading(349.23),
     clarity: 0.99,
@@ -83,7 +84,7 @@ test("an incoming pitch cannot skip a pending note", () => {
 });
 
 test("live pitch feedback distinguishes octave, tuning, silence and unreliable readings", () => {
-  const note = practiceSong(HIGHWAY_SONGS[0])[0];
+  const note = practiceSong(recordedOde)[0];
   const sample = {
     reading: frequencyToPitchReading(329.63),
     clarity: 0.99,
@@ -197,6 +198,7 @@ test("staff and highway share one audio sample per frame across A/B, pause and s
   expect(clock.beatAt(125)).toBe(1);
   player.clock.seek(2, ms);
   expect(clock.beatAt(126)).toBe(2);
+  expect(clock.getTraversalStart()).toBe(2);
 });
 
 test("all practice and preview songs preserve source note identity across loop projections", () => {

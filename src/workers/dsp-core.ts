@@ -21,7 +21,7 @@ export function detectPitchMpm(
   buffer: Float32Array,
   sampleRate: number,
   minHz = 70,
-  maxHz = 1000,
+  maxHz = 1450,
 ): MpmResult | null {
   const n = buffer.length;
   if (n < 64 || sampleRate <= 0) return null;
@@ -132,6 +132,53 @@ function fftInPlace(real: Float32Array, imag: Float32Array): void {
   }
 }
 
+/** Estimate simultaneous pitches from local Hann spectrum maxima. Only used
+ * on study attacks and their bounded strum recheck. Keep octaves distinct for independent written voices. */
+export function studyPitches(
+  buffer: Float32Array,
+  rate: number,
+  toleranceCents = 35,
+): number[] {
+  return spectralPeaks(buffer, rate, toleranceCents, 0.04).map((p) => p.midi);
+}
+
+export type SpectralPeak = { midi: number; strength: number };
+export function spectralPeaks(
+  buffer: Float32Array,
+  rate: number,
+  toleranceCents = 35,
+  minPower = 0.0025,
+): SpectralPeak[] {
+  const n = buffer.length * 2;
+  const real = new Float32Array(n);
+  const imag = new Float32Array(n);
+  for (let i = 0; i < buffer.length; i++)
+    real[i] =
+      (buffer[i] ?? 0) *
+      (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (buffer.length - 1)));
+  fftInPlace(real, imag);
+  const end = Math.min(n / 2 - 1, Math.ceil((1450 * n) / rate));
+  let peak = 0;
+  for (let i = 0; i <= end; i++) {
+    const power = (real[i] ?? 0) ** 2 + (imag[i] ?? 0) ** 2;
+    real[i] = power;
+    peak = Math.max(peak, power);
+  }
+  const pitches: SpectralPeak[] = [];
+  for (let i = 1; i < end; i++) {
+    const a = real[i - 1] ?? 0;
+    const b = real[i] ?? 0;
+    const c = real[i + 1] ?? 0;
+    if (b <= a || b <= c || b < peak * minPower) continue;
+    const hz = ((i + (0.5 * (a - c)) / (a - 2 * b + c)) * rate) / n;
+    if (hz < 70) continue;
+    const midi = 69 + 12 * Math.log2(hz / 440);
+    if (Math.abs(midi - Math.round(midi)) <= toleranceCents / 100)
+      pitches.push({ midi: Math.round(midi), strength: Math.sqrt(b / peak) });
+  }
+  return pitches;
+}
+
 /**
  * Computes a normalized 12-bin chromagram (C..B) from a power-of-2 time-domain buffer.
  */
@@ -158,7 +205,7 @@ export function computeChromaFft(
   const half = n >> 1;
   for (let bin = 1; bin < half; bin++) {
     const freq = (bin * sampleRate) / n;
-    if (freq < 80 || freq > 1100) continue;
+    if (freq < 80 || freq > 1450) continue;
 
     const midi = 69 + 12 * Math.log2(freq / 440);
     const nearest = Math.round(midi);
@@ -176,4 +223,30 @@ export function computeChromaFft(
     return chroma;
   }
   return chroma.map((v) => v / total);
+}
+
+// Narrow-band measurements on a stable open string. No waveform leaves the worker.
+export function stringHarmonics(
+  buffer: Float32Array,
+  rate: number,
+  hz: number,
+) {
+  function energy(f: number) {
+    const coefficient = 2 * Math.cos((2 * Math.PI * f) / rate);
+    let prev = 0;
+    let older = 0;
+    for (const x of buffer) {
+      const next = x + coefficient * prev - older;
+      older = prev;
+      prev = next;
+    }
+    return Math.max(
+      0,
+      prev * prev + older * older - coefficient * prev * older,
+    );
+  }
+  const root = energy(hz);
+  if (root <= 0) return;
+  const ratio = (n: number) => Math.min(10, Math.sqrt(energy(hz * n) / root));
+  return { second: ratio(2), third: ratio(3) };
 }

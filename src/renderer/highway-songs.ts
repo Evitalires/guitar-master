@@ -28,6 +28,17 @@ import {
   guitarPosition,
 } from "../engine/technique";
 import {
+  ROOT_NAMES,
+  buildPassFromQueue,
+  createChordEvent,
+} from "../engine/theory";
+import type {
+  ChordEvent,
+  ChordQualityId,
+  QueueItem,
+  ScaffoldingStage,
+} from "../engine/types";
+import {
   type GuitarGesture,
   INTERVALS,
   type MockHighwayChord,
@@ -61,7 +72,7 @@ export type HighwayLabelMode =
 /** Open-string MIDI notes from low E (index 0) to high e (index 5). */
 export const HIGHWAY_OPEN_MIDI = STANDARD_TUNING;
 
-const MAX_MELODY_FRET = 8;
+import { type NeckProfile, positionFor } from "../engine/instrument";
 
 const LETTER_SEMITONES: Record<string, number> = {
   A: 9,
@@ -167,6 +178,7 @@ export interface HighwayBarVoicing {
 }
 
 export interface SongSource {
+  readonly neck?: NeckProfile;
   readonly id: string;
   readonly title: string;
   readonly subtitle: string;
@@ -174,7 +186,7 @@ export interface SongSource {
   readonly bpm: number;
   readonly pickup: number;
   readonly chords: readonly string[];
-  /** `pitch/duration/lyric` tokens, durations in quarter-note beats. */
+  /** `pitch/duration/lyric` tokens. Use @1–6 for a string, R for a rest and quarter-note beats for duration. */
   readonly notes: string;
 }
 
@@ -203,38 +215,6 @@ function parsePitch(token: string): ParsedPitch | null {
     octave,
     midi: semitone + accidental + 12 * (octave + 1),
   };
-}
-
-/**
- * Picks the highest string with the lowest playable fret, matching the aid's
- * greedy assignment. Open strings win over any fretted position.
- */
-function assignStringAndFret(midi: number): {
-  readonly string: number;
-  readonly fret: number;
-} {
-  let string = HIGHWAY_OPEN_MIDI.length - 1;
-  let fret = Math.max(0, midi - (HIGHWAY_OPEN_MIDI[string] ?? 64));
-  let found = false;
-
-  for (let index = HIGHWAY_OPEN_MIDI.length - 1; index >= 0; index -= 1) {
-    const open = HIGHWAY_OPEN_MIDI[index];
-    if (open === undefined) {
-      continue;
-    }
-    const candidate = midi - open;
-    if (
-      candidate >= 0 &&
-      candidate <= MAX_MELODY_FRET &&
-      (!found || candidate < fret)
-    ) {
-      string = index;
-      fret = candidate;
-      found = true;
-    }
-  }
-
-  return { string, fret };
 }
 
 /** Root pitch class of a chord symbol such as `Am`, `G7` or `Cmaj7`. */
@@ -307,12 +287,14 @@ export function buildSong(source: SongSource): HighwaySong {
 
   let beat = 0;
   const notes: HighwaySongNote[] = [];
-  for (const token of rawNotes) {
+  const rests: { id: string; beat: number; duration: number }[] = [];
+  for (const [i, token] of rawNotes.entries()) {
     const [pitchToken = "", durationToken = "1", syllable = ""] =
       token.split("/");
-    const pitch = parsePitch(pitchToken);
-    const location = `${source.id} token ${notes.length + 1} (${token})`;
-    if (!pitch) throw new RangeError(`Invalid pitch at ${location}`);
+    const [name = "", physical] = pitchToken.split("@");
+    const pitch = parsePitch(name);
+    const location = `${source.id} token ${i + 1} (${token})`;
+
     const duration = Number(durationToken);
     if (
       !/^(?:\d+|\d*\.\d+)$/.test(durationToken) ||
@@ -325,10 +307,22 @@ export function buildSong(source: SongSource): HighwaySong {
     } catch (cause) {
       throw new RangeError(`Unsupported figure at ${location}`, { cause });
     }
-    const position = assignStringAndFret(pitch.midi);
+    if (pitchToken === "R" && !syllable) {
+      rests.push({ id: `${source.id}-rest-${i}`, beat, duration });
+      beat += duration;
+      continue;
+    }
+    if (!pitch) throw new RangeError(`Invalid pitch at ${location}`);
+    const position = positionFor(
+      pitch.midi,
+      source.neck,
+      physical === undefined ? undefined : 6 - Number(physical),
+      notes.at(-1)?.fret,
+    );
     if (
-      position.fret > MAX_MELODY_FRET ||
-      HIGHWAY_OPEN_MIDI[position.string] !== pitch.midi - position.fret
+      !position ||
+      (physical !== undefined && !/^[1-6]$/.test(physical)) ||
+      pitchToken.split("@").length > 2
     )
       throw new RangeError(`Unplayable pitch at ${location}`);
     const pitchClass = ((pitch.midi % 12) + 12) % 12;
@@ -395,20 +389,62 @@ export function buildSong(source: SongSource): HighwaySong {
     loopBeats,
     chords: source.chords,
     notes: placed,
+    ...(rests.length ? { rests } : {}),
   };
 }
 
-const SONG_SOURCES = [
+export const SONG_SOURCES = [
   {
     id: "ode-to-joy",
     title: "Ode to Joy",
-    subtitle: "Beethoven · 4/4 · C major",
+    subtitle: "Beethoven · 4/4 · G major",
     timeSignature: [4, 4],
-    bpm: 80,
+    bpm: 120,
     pickup: 0,
-    chords: ["C", "G", "Am", "G"],
-    notes:
-      "E4/1/Freu- E4/1/de F4/1/schö- G4/1/ner G4/1/Göt- F4/1/ter E4/1/fun- D4/1/ken C4/1/Toch- C4/1/ter D4/1/aus E4/1/E- E4/1.5/ly- D4/.5/si- D4/2/um",
+    chords: [
+      "G",
+      "D",
+      "G",
+      "D",
+      "G",
+      "D",
+      "G",
+      "G",
+      "D",
+      "D",
+      "D",
+      "D",
+      "G",
+      "D",
+      "G",
+      "G",
+      "C",
+      "C",
+      "D",
+      "G",
+    ],
+    notes: [
+      "B3 B3 C4 D4",
+      "D4 C4 B3 A3",
+      "G3 G3 A3 B3",
+      "B3/1.5 A3/.5 A3/2",
+      "B3 B3 C4 D4",
+      "D4 C4 B3 A3",
+      "G3 G3 A3 B3",
+      "A3/1.5 G3/.5 G3 R",
+      "A3 A3 B3 G3",
+      "A3 B3/.5 C4/.5 B3 G3",
+      "A3 B3/.5 C4/.5 B3 A3",
+      "G3 A3 D3 B3",
+      "B3 B3 C4 D4",
+      "D4 C4 B3 A3",
+      "G3 G3 A3 B3",
+      "A3/1.5 G3/.5 G3 D4",
+      "C4/1.5 B3/.5 B3 G4",
+      "F4/1.5 E4/.5 E4 C5/.5 A4/.5",
+      "G4@2/.5 F#4@2/.5 A4/.5 F#4@2/.5 E4/.5 D4@3/.5 E4/.5 F#4@2/.5",
+      "G4@2/.5 B4/.5 A4/.5 F#4@2/.5 G4@2 R",
+    ].join(" "),
   },
   {
     id: "amazing-grace",
@@ -579,6 +615,9 @@ export function songHighwayScene(
     if (group) group.ids.push(id);
     else groups.set(beat, { strum, duration, ids: [id] });
   }
+  const interruptions = attacks
+    .filter((e) => !positions.get(e.id)?.strum && !rakes.has(e.id))
+    .map((e) => e.beat);
   for (const [beat, { strum, duration, ids }] of groups) {
     // latestAttack, the staff and the neck report the final written member
     // of a simultaneous attack. The audible pick order is independent.
@@ -589,7 +628,15 @@ export function songHighwayScene(
     const diagram = strum.kind !== "dead" && key !== previous;
     if (diagram) previous = key;
     const length = (duration / chart.loopBeats) * HIGHWAY_TRAVEL_SPAN;
+    const prior = chords.at(-1);
+    const start = prior?.beat;
+    const adjacentToPrevious =
+      start !== undefined &&
+      Math.abs(start + (prior?.duration ?? 0) - beat) < 1e-8 &&
+      !interruptions.some((q) => q >= start && q <= beat) &&
+      !song.rests?.some((r) => r.beat >= start && r.beat < beat);
     chords.push({
+      adjacentToPrevious,
       id,
       label: positions.get(id)?.chord ?? "×",
       beat,
@@ -769,7 +816,7 @@ export const STUDY_SHAPES = {
   dead: { kind: "dead", frets: ["x", "x", "x", "x", "x", "x"] },
 } as const satisfies Record<string, StrumShape>;
 
-function studyWriter(id: string, chords: string[]) {
+function studyWriter(id: string, chords: string[], bpm = 80) {
   const rakes: DeadStrum[] = [];
   const notes: HighwaySongNote[] = [];
   const rests: { id: string; beat: number; duration: number }[] = [];
@@ -854,7 +901,7 @@ function studyWriter(id: string, chords: string[]) {
       title,
       subtitle,
       timeSignature: [4, 4],
-      bpm: 80,
+      bpm,
       pickup: 0,
       beatsPerBar: 4,
       bars: chords.length,
@@ -865,8 +912,168 @@ function studyWriter(id: string, chords: string[]) {
       rakes,
     };
   }
-  return { play, rest, stroke, finish };
+  function strumChord(
+    event: ChordEvent,
+    direction: Strum["direction"] = "down",
+  ) {
+    const known = STUDY_SHAPES[event.name as keyof typeof STUDY_SHAPES];
+    const shape = known?.frets.every((f, i) => f === event.frets[i])
+      ? known
+      : undefined;
+    play(event.duration, event.frets, undefined, {
+      ...shape,
+      frets: event.frets,
+      kind: event.pitchClasses.length === 2 ? "power" : "full",
+      direction,
+    });
+  }
+  return { play, rest, stroke, finish, strumChord };
 }
+
+/** Project an existing exercise onto the same written timeline as the library.
+ * A queue chord still counts as one attack, regardless of the number of voices. */
+export function exerciseSong(
+  item: QueueItem,
+  stage: ScaffoldingStage,
+): HighwaySong {
+  const { events, totalBeats } = buildPassFromQueue([item], stage);
+  const first = events[0];
+  const root = ROOT_NAMES[item.root] ?? "C";
+  const harmony = first?.kind === "chord" ? first.name : root;
+  const title = item.type === "scale" ? `${root} ${item.scale}` : harmony;
+  const writer = studyWriter(
+    `exercise-${title}-${stage}`,
+    Array(Math.ceil(totalBeats / 4)).fill(harmony),
+    100,
+  );
+  let cursor = 0;
+  for (const event of events) {
+    if (event.beat > cursor) writer.rest(event.beat - cursor);
+    if (event.kind === "chord") writer.strumChord(event);
+    else {
+      const shape = Array<number | null>(6).fill(null);
+      shape[5 - event.row] = event.fret;
+      writer.play(event.duration, shape);
+    }
+    cursor = event.beat + event.duration;
+  }
+  if (cursor < totalBeats) writer.rest(totalBeats - cursor);
+  const score = writer.finish(title, item.type === "scale" ? "Scale" : "Chord");
+  if (item.type === "chord") return score;
+  // Keep the exercise spelling, including the raised fourth in Lydian.
+  return {
+    ...score,
+    notes: score.notes.map((note, i) => {
+      const source = events[i];
+      if (source?.kind !== "note") return note;
+      return {
+        ...note,
+        noteName: source.noteName,
+        // B♯ and C♭ cross the octave boundary relative to the MIDI spelling.
+        octave:
+          note.octave +
+          (note.midi - writtenPitch(source.noteName, note.octave).midi) / 12,
+        degree: source.intervalLabel.replace("♭", "b").replace("♯", "#"),
+        interval: INTERVALS[source.degree - 1] ?? note.interval,
+      };
+    }),
+  };
+}
+
+const progression: readonly [number, ChordQualityId][] = [
+  [4, "m"],
+  [4, "m"],
+  [9, "m"],
+  [9, "m"],
+  [0, "M"],
+  [0, "M"],
+  [7, "M"],
+  [7, "M"],
+  [2, "M"],
+  [2, "sus2"],
+  [2, "sus4"],
+  [2, "M"],
+  [9, "M"],
+  [9, "m"],
+  [9, "7"],
+  [9, "m"],
+  [4, "5"],
+  [4, "5"],
+  [7, "5"],
+  [7, "5"],
+  [9, "5"],
+  [9, "5"],
+  [5, "M"],
+  [5, "M"],
+  [0, "maj7"],
+  [9, "m7"],
+  [2, "m7"],
+  [7, "7"],
+  [0, "M"],
+  [5, "M"],
+  [7, "7"],
+  [0, "M"],
+];
+/** Identical harmony, length and starting tempo across the six practice patterns. */
+const patterns = {
+  "One downstroke": [[4, "down"]],
+  "Two downstrokes": [
+    [2, "down"],
+    [2, "down"],
+  ],
+  "Four downstrokes": [
+    [1, "down"],
+    [1, "down"],
+    [1, "down"],
+    [1, "down"],
+  ],
+  Alternating: [
+    [1, "down"],
+    [1, "up"],
+    [1, "down"],
+    [1, "up"],
+  ],
+  "Muted accents": [
+    [1, "down"],
+    [1, "up"],
+    [1, "down"],
+    [1, "up", true],
+  ],
+  "Full pattern": [
+    [1, "down"],
+    [0.5, "down", true],
+    [1, "up"],
+    [0.5, "up", true],
+    [1, "down"],
+  ],
+} as const satisfies Record<
+  string,
+  readonly [number, Strum["direction"], boolean?][]
+>;
+export const COMMON_PATTERNS = Object.keys(
+  patterns,
+) as (keyof typeof patterns)[];
+export function commonGround(
+  pattern: keyof typeof patterns = "One downstroke",
+) {
+  const bars = progression.map(([root, quality], i) =>
+    createChordEvent(root, quality, i * 4),
+  );
+  const writer = studyWriter(
+    "common-ground",
+    bars.map((c) => c.name),
+    60,
+  );
+  for (const bar of bars) {
+    for (const [duration, direction, muted] of patterns[pattern]) {
+      if (muted) writer.stroke("dead", duration, direction);
+      else writer.strumChord({ ...bar, duration }, direction);
+    }
+  }
+  return writer.finish("Common Ground", `${pattern} · 60 to 100 BPM`);
+}
+export const COMMON_GROUND = commonGround();
+
 function buildEmStudy() {
   const { play, rest, stroke, finish } = studyWriter("ember", [
     "Em",

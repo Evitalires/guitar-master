@@ -9,7 +9,7 @@ export function practiceSong(
   song: HighwaySong,
 ): (NoteEvent & { id: string })[] {
   return song.notes.map((note) => {
-    const degree = Number(note.degree.replace(/^b/, ""));
+    const degree = Number(note.degree.replace(/^[b#]/, ""));
     const syllable = ["Do", "Re", "Mi", "Fa", "Sol", "La", "Si"][degree - 1];
     return {
       kind: "note",
@@ -22,7 +22,13 @@ export function practiceSong(
       noteName: note.noteName,
       degree,
       intervalLabel: note.degree,
-      solfege: (syllable ?? "") + (note.degree.startsWith("b") ? "♭" : ""),
+      solfege:
+        (syllable ?? "") +
+        (note.degree.startsWith("b")
+          ? "♭"
+          : note.degree.startsWith("#")
+            ? "♯"
+            : ""),
     };
   });
 }

@@ -97,6 +97,7 @@ export interface TechniquePill {
 }
 
 export interface MockHighwayChord {
+  readonly adjacentToPrevious?: boolean;
   readonly strum?: Strum;
   readonly beat?: number;
   readonly duration?: number;

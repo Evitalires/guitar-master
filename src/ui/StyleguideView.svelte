@@ -5,9 +5,12 @@ import { LabBacking } from "../audio/lab-backing";
 import { pitchClassName } from "../engine/notation";
 import { articulationLabel } from "../engine/technique";
 import type { LabelMode, ScaleName } from "../engine/types";
+import type { ChordFret } from "../renderer/chord-slab";
 import {
   type NotePillInterval,
   type NotePillState,
+  type SlabSpecimen,
+  type SlabState,
   type TimingFeedbackTone,
 } from "../renderer/highway-primitives";
 import {
@@ -16,11 +19,11 @@ import {
   cameraAt,
 } from "../renderer/highway-projection";
 import {
+  COMMON_GROUND,
   EM_STUDY,
   GESTURE_STUDY,
   HIGHWAY_SONGS,
   type HighwaySong,
-  STUDY_SHAPES,
   VOICE_STUDY,
   latestAttack,
   songAttacks,
@@ -72,6 +75,7 @@ import IntervalLegend from "./components/IntervalLegend.svelte";
 import LibraryItemCard from "./components/LibraryItemCard.svelte";
 import LiveTunerMeter from "./components/LiveTunerMeter.svelte";
 import MetricBar from "./components/MetricBar.svelte";
+import MicrophoneInput from "./components/MicrophoneInput.svelte";
 import MusicalNumberTranslator from "./components/MusicalNumberTranslator.svelte";
 import PageHeader from "./components/PageHeader.svelte";
 import PairSwitchDrillWidget from "./components/PairSwitchDrillWidget.svelte";
@@ -198,6 +202,7 @@ const labSongs = [
   GESTURE_STUDY,
   WRITING_STUDY,
   VOICE_STUDY,
+  COMMON_GROUND,
 ];
 const pitchKey = "guitar-master.staff-pitch";
 let staffPitch = $state<StaffPitch>("guitar");
@@ -218,10 +223,158 @@ function selectPitch(value: string) {
     pitchStorageUnavailable = true;
   }
 }
-const slabVariants = ["C", "G5", "dead"] as const;
 const slabDirections = ["down", "up"] as const;
-const slabStates = ["upcoming", "active", "hit", "missed"] as const;
-let slabVariant = $state<(typeof slabVariants)[number]>("C");
+const slabStates: readonly {
+  readonly state: SlabState;
+  readonly label: string;
+  readonly detail: string;
+}[] = [
+  { state: "upcoming", label: "Upcoming", detail: "pending · amber" },
+  {
+    state: "active",
+    label: "Active",
+    detail: "current window · amber emphasis",
+  },
+  { state: "hit", label: "Hit", detail: "confirmed · emerald" },
+  { state: "missed", label: "Missed", detail: "miss · coral" },
+  { state: "ghosted", label: "Ghosted", detail: "unplayed · slate, static" },
+];
+const slabWidths = [
+  { id: "full", label: "Full · 164", width: 164 },
+  { id: "compact", label: "Compact · 124", width: 124 },
+  { id: "narrow", label: "Narrow · 96", width: 96 },
+] as const;
+interface ChordSlabVoicing {
+  readonly id: string;
+  readonly title: string;
+  readonly meta: string;
+  readonly label: string;
+  readonly width: number;
+  readonly slab: SlabSpecimen;
+}
+function slabSpecimen(
+  frets: readonly ChordFret[],
+  kind: "full" | "power" | "dead",
+  direction: "up" | "down",
+  state: SlabState,
+  palmMute = false,
+): SlabSpecimen {
+  return {
+    state,
+    strum: {
+      kind,
+      frets,
+      direction,
+      ...(palmMute ? { palmMute: true } : {}),
+    },
+  };
+}
+const slabVoicings: readonly ChordSlabVoicing[] = [
+  {
+    id: "six",
+    title: "6-string · open Em",
+    meta: "6 active · open strings",
+    label: "Em",
+    width: slabWidths[0].width,
+    slab: slabSpecimen([0, 2, 2, 0, 0, 0], "full", "down", "upcoming"),
+  },
+  {
+    id: "five",
+    title: "5-string · open C",
+    meta: "5 active · external × on low E",
+    label: "C",
+    width: slabWidths[0].width,
+    slab: slabSpecimen([null, 3, 2, 0, 1, 0], "full", "down", "upcoming"),
+  },
+  {
+    id: "four",
+    title: "4-string · Cmaj7",
+    meta: "4 active · external low E + internal × on D",
+    label: "Cmaj7",
+    width: slabWidths[0].width,
+    slab: slabSpecimen([null, 3, null, 0, 0, 0], "full", "down", "upcoming"),
+  },
+  {
+    id: "three",
+    title: "3-string · power G5",
+    meta: "3 active · upstrum",
+    label: "G5",
+    width: slabWidths[1].width,
+    slab: slabSpecimen([3, 5, 5, null, null, null], "power", "up", "active"),
+  },
+  {
+    id: "double-digit",
+    title: "Double-digit frets · E5",
+    meta: "12 / 14 markers · 3 active low strings",
+    label: "E5",
+    width: slabWidths[1].width,
+    slab: slabSpecimen(
+      [12, 14, 14, null, null, null],
+      "power",
+      "down",
+      "upcoming",
+    ),
+  },
+  {
+    id: "long-fsharp",
+    title: "Long name · F♯m7♭5",
+    meta: "root + suffix stack · internal × on A",
+    label: "F♯m7♭5",
+    width: slabWidths[0].width,
+    slab: slabSpecimen([2, null, 2, 2, 1, 0], "full", "down", "hit"),
+  },
+  {
+    id: "long-cmaj",
+    title: "Long name · Cmaj7(♯11)",
+    meta: "compact width 124 · open strings · upstrum",
+    label: "Cmaj7(♯11)",
+    width: slabWidths[1].width,
+    slab: slabSpecimen([null, 3, 2, 0, 0, 2], "full", "up", "missed"),
+  },
+  {
+    id: "long-bflat",
+    title: "Narrow · B♭13(♭9)",
+    meta: "width 96 · ghosted, static · internal × on A",
+    label: "B♭13(♭9)",
+    width: slabWidths[2].width,
+    slab: slabSpecimen([6, null, 6, 7, 8, 7], "full", "down", "ghosted"),
+  },
+  {
+    id: "narrow",
+    title: "Narrow · Cmaj7",
+    meta: "width 96 · open strings · external low E ×",
+    label: "Cmaj7",
+    width: slabWidths[2].width,
+    slab: slabSpecimen([null, 3, 2, 0, 0, 0], "full", "down", "active"),
+  },
+  {
+    id: "dead",
+    title: "Dead rake · ×",
+    meta: "6 centered crosses · no capsule",
+    label: "×",
+    width: slabWidths[1].width,
+    slab: slabSpecimen(
+      ["x", "x", "x", "x", "x", "x"],
+      "dead",
+      "down",
+      "upcoming",
+    ),
+  },
+  {
+    id: "palm",
+    title: "Palm mute · E5 PM",
+    meta: "power chord with PM badge",
+    label: "E5",
+    width: slabWidths[1].width,
+    slab: slabSpecimen(
+      [0, 2, 2, null, null, null],
+      "power",
+      "down",
+      "upcoming",
+      true,
+    ),
+  },
+];
 let showDiagrams = $state(true);
 let loadedSamples = $state<number>();
 function audition(beat: number) {
@@ -324,7 +477,8 @@ let highwayVanishingY = $state(0.18);
 let stageWidth = $state(814);
 // Below the 814 px design width, scaling the whole stage would push the staff
 // gap under the legibility floor. Stack full-width views at 1:1 instead.
-const stageStacked = $derived(stageWidth < 814);
+let viewportHeight = $state(800);
+const stageStacked = $derived(stageWidth < 814 && viewportHeight > 520);
 let tabLabel = $state<"fret" | "fret-above" | "fret-note">("fret");
 let guitarSound = $state(true);
 let tempoBall = $state(true);
@@ -796,6 +950,19 @@ let theorySyncRoot = $state(true);
 const activeTheoryRoot = $derived(theorySyncRoot ? previewRoot : theoryKey);
 let libraryViewMode = $state<"catalog" | "relationship">("catalog");
 let practiceBehaviorMode = $state<"learn" | "practice" | "perform">("practice");
+const micExamples = [
+  ["Disconnected", "off", 0],
+  ["Connecting", "calibrating", 0],
+  ["Silent", "listening", 0],
+  ["Low", "listening", 2],
+  ["Normal", "listening", 6],
+  ["High", "listening", 10],
+  ["Clipping", "listening", 10],
+  ["Error", "error", 0],
+  ["Disabled", "off", 0],
+] as const;
+let demoLevel = $state(6);
+let demoConnected = $state(true);
 let earIntegrationLevel = $state<"passive" | "assisted" | "independent">(
   "assisted",
 );
@@ -1023,6 +1190,7 @@ function report(action: string, title: string): void {
   lastAction = `${action}: ${title}`;
 }
 </script>
+<svelte:window bind:innerHeight={viewportHeight} />
           {#snippet pitchControl()}
             <label class="sg-control">Staff pitch
               <select value={staffPitch} onchange={(event)=>selectPitch(event.currentTarget.value)}>
@@ -2563,6 +2731,26 @@ function report(action: string, title: string): void {
             {metronome ? "on" : "off"} · Mic: {mic ? "on" : "off"}
           </p>
 
+          <section class="mic-demo">
+            <h3 class="sg-subhead">MicrophoneInput · simulated input</h3>
+            <div class="mic-examples">
+              {#each micExamples as [name, status, level]}
+                <div>
+                  <MicrophoneInput {status} {level} clipping={name === "Clipping"} disabled={name === "Disabled"}
+                    onclick={() => {
+                      demoConnected = status === "listening";
+                      demoLevel = name === "Clipping" ? 11 : level;
+                    }} />
+                  {name}
+                </div>
+              {/each}
+            </div>
+            <div class="sg-row">
+              <MicrophoneInput status={demoConnected ? "listening" : "off"} level={demoLevel}
+                clipping={demoLevel === 11} onclick={() => demoConnected = !demoConnected} />
+              <Slider id="sg-mic-level" label="Input level · 10 high · 11 clipping" bind:value={demoLevel} min={0} max={11} step={1} />
+            </div>
+          </section>
           <h3 class="sg-subhead">InputGainMeter</h3>
           <div class="sg-live-grid">
             <InputGainMeter level={0.42} threshold={0.18} gainDb={6} />
@@ -2574,7 +2762,7 @@ function report(action: string, title: string): void {
           <div class="sg-live-grid">
             <LiveTunerMeter note="E2" cents={-12} targetHz={82.4} detectedHz={81.8} />
             <LiveTunerMeter note="A2" cents={0} targetHz={110} detectedHz={110} />
-            <LiveTunerMeter note="D3" cents={9} targetHz={146.8} detectedHz={146} />
+            <LiveTunerMeter note="D3" cents={9} targetHz={146.8} detectedHz={147.6} />
           </div>
           <div class="sg-foundation-narrow sg-top-gap">
             <Slider
@@ -2690,28 +2878,96 @@ function report(action: string, title: string): void {
           </div>
 
           <h3 class="sg-subhead">ChordSlab &amp; FretboardPlane</h3>
-          <p class="sg-readout">Full, power and dead-rake chords use a rounded face, raised edge and flowing chevrons. Amber marks pending chords, green marks hits and red marks misses. Down strum draws upward chevrons and up strum draws downward chevrons.</p>
-          <div class="sg-row">
-            {#each slabVariants as variant}
-              <Button variant={slabVariant===variant?"secondary":"outlined"} onclick={()=>slabVariant=variant}>
-                {variant==="C"?"Full · C":variant==="G5"?"Power · G5":"Dead rake · ×"}
-              </Button>
+          <p class="sg-readout">
+            A new voicing shows the frets, stroke arrow and name. Repeats keep the arrow. A muted strum shows one cross per string. Downstrums flow downward and upstrums flow upward. Upcoming is amber, Active keeps amber with restrained emphasis, Hit is emerald, Missed is coral and Ghosted is desaturated slate with motion disabled. The Mock Loop and Practice Lab paint the same shared slab engine from real song data.
+          </p>
+
+          <h4 class="sg-subhead">Flow direction</h4>
+          <div class="sg-highway-duo">
+            {#each slabDirections as direction (direction)}
+              <div class="sg-highway-sample">
+                <div class="sg-sample-head">
+                  <PickingBadge {direction}/>
+                  <span class="sg-mono">{direction === "up" ? "upstrum · upward flow" : "downstrum · downward flow"}</span>
+                </div>
+                <HighwayCanvas
+                  mode="chord"
+                  height={182}
+                  vanishingY={0.11}
+                  chordWidth={slabWidths[0].width}
+                  chordLabel="G5"
+                  slab={slabSpecimen([3, 5, 5, null, null, null], "power", direction, "active")}
+                  extrusion={highwayExtrusion}
+                  ariaLabel={`ChordSlab ${direction}strum · liquid chevron flow`}
+                />
+              </div>
             {/each}
           </div>
-          {#each slabDirections as direction}
-            <div class="sg-highway-quad">
-              {#each slabStates as state}
-                <div class="sg-highway-sample">
-                  <div class="sg-sample-head"><PickingBadge {direction}/><span class="sg-mono">{state}</span></div>
-                  <HighwayCanvas mode="chord" height={182} vanishingY={0.11}
-                    slab={{strum:{...STUDY_SHAPES[slabVariant],direction},state}}
-                    chordLabel={slabVariant==="dead"?"×":slabVariant}
-                    extrusion={highwayExtrusion}
-                    ariaLabel={`${slabVariant} · ${direction} · ${state}`}/>
+
+          <h4 class="sg-subhead">Full chord · repeat · muted strum</h4>
+          <div class="sg-highway-quad">
+            {#each [
+              {label:"C",width:160,detail:"Full · C",slab:slabSpecimen([null,3,2,0,1,0],"full","down","upcoming")},
+              {label:"C",width:80,detail:"Repeat · C",slab:{...slabSpecimen([null,3,2,0,1,0],"full","up","upcoming"),variant:"ContinuationChordSlab" as const}},
+              {label:"×",width:80,detail:"Muted · down",slab:slabSpecimen(["x","x","x","x","x","x"],"dead","down","upcoming")},
+              {label:"G5",width:40,detail:"Minimal · G5",slab:slabSpecimen([3,5,5,null,null,null],"power","down","upcoming",true)}
+            ] as sample (sample.detail)}
+              <div class="sg-highway-sample">
+                <div class="sg-sample-head"><h4>{sample.detail}</h4></div>
+                <HighwayCanvas mode="chord" height={182} vanishingY={0.11}
+                  chordWidth={sample.width} chordLabel={sample.label} slab={sample.slab}
+                  ariaLabel={sample.detail}/>
+              </div>
+            {/each}
+          </div>
+
+          <h4 class="sg-subhead">Evaluation states</h4>
+          <div class="sg-highway-quad">
+            {#each slabStates as sample (sample.state)}
+              <div class="sg-highway-sample">
+                <div class="sg-sample-head">
+                  <h4>{sample.label}</h4>
+                  <span class="sg-mono">{sample.detail}</span>
                 </div>
-              {/each}
-            </div>
-          {/each}
+                <HighwayCanvas
+                  mode="chord"
+                  height={182}
+                  vanishingY={0.11}
+                  chordWidth={slabWidths[0].width}
+                  chordLabel="Em"
+                  slab={slabSpecimen([0, 2, 2, 0, 0, 0], "full", "down", sample.state)}
+                  extrusion={highwayExtrusion}
+                  ariaLabel={`ChordSlab ${sample.detail} · open Em`}
+                />
+              </div>
+            {/each}
+          </div>
+
+          <h4 class="sg-subhead">Voicings, adaptive slab &amp; typography</h4>
+          <p class="sg-readout">
+            6 / 5 / 4 / 3-string voicings shrink the slab to the first and last active strings with symmetric clearance; external excluded strings stay outside the slab and capsule, internal exclusions sit on the capsule as bare ×, open strings use a hollow dark circle and double-digit frets step down without resizing the marker. Long names stack root + suffix, and narrow slabs fit the complete name without widening the slab.
+          </p>
+          <div class="sg-highway-quad">
+            {#each slabVoicings as voicing (voicing.id)}
+              <div class="sg-highway-sample">
+                <div class="sg-sample-head">
+                  <h4>{voicing.title}</h4>
+                  <span class="sg-mono">{voicing.meta}</span>
+                </div>
+                <HighwayCanvas
+                  mode="chord"
+                  height={182}
+                  vanishingY={0.11}
+                  chordWidth={voicing.width}
+                  chordLabel={voicing.label}
+                  slab={voicing.slab}
+                  extrusion={highwayExtrusion}
+                  ariaLabel={`ChordSlab ${voicing.title} · ${voicing.meta}`}
+                />
+              </div>
+            {/each}
+          </div>
+
           <div class="sg-highway-duo">
             <div class="sg-highway-sample">
               <div class="sg-sample-head">
@@ -2796,10 +3052,9 @@ function report(action: string, title: string): void {
                 <Button
                   variant={highwayPlaying ? "secondary" : "primary"}
                   ariaLabel={highwayPlaying ? "Pause mock loop" : "Play mock loop"}
-                  disabled={audioStarting}
                   onclick={toggleMockLoop}
                 >
-                  {highwayPlaying ? "Pause" : "Play"}
+                  {audioStarting ? "Starting…" : highwayPlaying ? "Pause" : "Play"}
                 </Button>
                 <Button variant="outlined" onclick={restartMockLoop}>Restart</Button>
                 <label><input type="checkbox" bind:checked={guitarSound}/> Guitar sound</label>
@@ -3127,6 +3382,19 @@ function report(action: string, title: string): void {
 </main>
 
 <style>
+  .mic-demo { padding-block: 16px; }
+  .mic-examples {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-block: 16px 24px;
+    font-size: var(--text-caption);
+    color: var(--text-muted);
+  }
+  .mic-examples > div { display: grid; justify-items: center; gap: 4px; }
+  @media (min-width: 1240px) {
+    .mic-examples { grid-template-columns: repeat(9, 1fr); }
+  }
   .styleguide {
     min-height: 100vh;
     padding: clamp(16px, 4vw, 40px);

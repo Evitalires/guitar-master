@@ -1,4 +1,5 @@
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
+import { CHORD_TYPES, SCALE_FORMULAS } from "../engine/theory";
 import type { Exercise, QueueItem, SrsCardState } from "../engine/types";
 
 export interface PersistedAppState {
@@ -7,6 +8,8 @@ export interface PersistedAppState {
   readonly bestScores: Record<string, number>;
   readonly speed: number;
   readonly micThreshold: number;
+  readonly studyGoal?: "foundation" | "developing" | "mastery";
+  readonly studyDetail?: "detailed" | "brief" | "marks" | "off";
   readonly theme: "dark" | "light";
   readonly queue: QueueItem[];
 }
@@ -288,7 +291,15 @@ export function parseImportedSessionJson(rawJson: string): QueueItem[] | null {
       if (
         typeof obj.id === "string" &&
         typeof obj.root === "number" &&
-        (obj.type === "scale" || obj.type === "chord")
+        Number.isInteger(obj.root) &&
+        obj.root >= 0 &&
+        obj.root < 12 &&
+        ((obj.type === "scale" &&
+          typeof obj.scale === "string" &&
+          Object.hasOwn(SCALE_FORMULAS, obj.scale)) ||
+          (obj.type === "chord" &&
+            typeof obj.quality === "string" &&
+            Object.hasOwn(CHORD_TYPES, obj.quality)))
       ) {
         valid.push(item as QueueItem);
       }

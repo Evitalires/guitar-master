@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onMount } from "svelte";
+import { chordChevronBeatPhase } from "../../renderer/chord-slab";
 import type { MockHighwayScene } from "../../renderer/highway-mock";
 import {
   CHORD_CHEVRON_CYCLE_MS,
@@ -51,6 +52,8 @@ interface Props {
   stringIndex?: number;
   pillLabel?: string;
   chordLabel?: string;
+  /** Fixed specimen width for `chord` previews (full / compact / narrow). */
+  chordWidth?: number;
   slab?: SlabSpecimen;
   feedbackTone?: TimingFeedbackTone;
   showHitLine?: boolean;
@@ -96,6 +99,7 @@ let {
   stringIndex = 2,
   pillLabel = "R",
   chordLabel = "Cmaj7",
+  chordWidth,
   slab,
   feedbackTone = "perfect",
   showHitLine = true,
@@ -114,6 +118,7 @@ let {
 const laneLabels = $derived.by(() => {
   const projection = resolveHighwayProjection({
     width: 1000,
+    nearY: mode === "chord" ? 0.89 : undefined,
     songLoopBeats: clock?.getLoopBeats(),
     songStartX,
     height,
@@ -149,6 +154,11 @@ let pressClock = 0;
 let flowClock = 0;
 let size = { width: 0, height: 0 };
 let heldCue = Number.NaN;
+// Fingering belongs to the traversal, not the previous slab's moving left edge.
+let entryClock: ProjectionClock | undefined;
+let entryTraversal = -1;
+let entryLap = -1;
+let viewportBeat = 0;
 let dpr = 1;
 let canvasBorder = 0;
 
@@ -190,6 +200,17 @@ function draw(timestamp = performance.now(), animated = false): void {
     const length = clock.getLoopBeats();
     const positionAtFrame = clock.loopAt(timestamp);
     frameLap = positionAtFrame.lap;
+    if (
+      clock !== entryClock ||
+      entryTraversal !== positionAtFrame.traversal ||
+      frameLap !== entryLap
+    ) {
+      entryClock = clock;
+      entryLap = frameLap;
+      entryTraversal = positionAtFrame.traversal;
+      viewportBeat =
+        positionAtFrame.absoluteBeat < 0 ? 0 : positionAtFrame.beat;
+    }
     const progress =
       positionAtFrame.absoluteBeat < 0
         ? positionAtFrame.absoluteBeat / length
@@ -259,6 +280,8 @@ function draw(timestamp = performance.now(), animated = false): void {
       marks?.lap === frameLap ? marks.events : undefined,
     );
   drawHighwayScene(context, {
+    chordEntryBeat: frameLap === 0 ? clock?.getTraversalStart() : undefined,
+    chordViewportBeat: clock ? viewportBeat : undefined,
     foreground,
     badge,
     overlayGestures: !!cues,
@@ -278,11 +301,20 @@ function draw(timestamp = performance.now(), animated = false): void {
     stringIndex,
     pillLabel,
     chordLabel,
+    chordWidth,
     slab,
-    chevronPhase:
-      (chordFlow || sceneChordFlow) && !reducedMotion
+    // Scene slabs derive their chevron phase from the shared playback beat so
+    // pause, seek, restart and loop wrap stay deterministic; specimens keep
+    // the lightweight demo clock. Ghosted slabs ignore the phase in the renderer.
+    chevronPhase: reducedMotion
+      ? undefined
+      : chordFlow
         ? chordChevronPhase(flowClock)
-        : undefined,
+        : mode === "scene" && (sceneChordFlow || clock)
+          ? clock
+            ? chordChevronBeatPhase(clock.beatAt(timestamp))
+            : chordChevronPhase(flowClock)
+          : undefined,
     feedbackTone,
     showHitLine,
     showJumpArc: showJumpArc && !reducedMotion,
@@ -333,7 +365,7 @@ function animate(timestamp: number): void {
   if (pressLoop) {
     pressClock = (pressClock + delta) % 1500;
   }
-  if ((chordFlow || sceneChordFlow) && !reducedMotion) {
+  if ((chordFlow || (sceneChordFlow && !clock)) && !reducedMotion) {
     flowClock = (flowClock + delta) % CHORD_CHEVRON_CYCLE_MS;
   }
   draw(timestamp, true);
@@ -369,6 +401,7 @@ $effect(() => {
   void stringIndex;
   void pillLabel;
   void chordLabel;
+  void chordWidth;
   void slab;
   void feedbackTone;
   void badge;

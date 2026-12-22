@@ -16,6 +16,14 @@ Consultar los [tickets por fase de la evaluación del 16 de diciembre](tickets.m
 | 7 · Práctica adaptativa | Añadir evidencia contextual, repaso independiente y control del estudiante | Reproducir historiales de acierto asistido, recuperación, transferencia y dificultad específica. Mantener orden manual y datos existentes tras migración |
 | 8 · Experiencias | Recorrido AUG, biblioteca doble, Jam, Concerts y oído progresivo | Tocar una pieza completa, revisarla opcionalmente y volver otro día para variarla sin asistencia obligatoria |
 
+## Prioridad actual y trabajo de cierre
+
+Primero, comprobar la práctica de principio a fin con una guitarra real. Empezar por F6-02 y revisar en la misma sesión la continuidad del sonido, la lectura y las transiciones pendientes de las [fases 2 a 6](../phase-2-6-validation.md). Resolver los fallos reproducibles antes de ampliar el producto.
+
+**Song Builder para el usuario queda entre las últimas tareas, después de la fase 8**, cuando las experiencias principales estén completas y validadas. Se conserva My songs con sus datos y funciones actuales. Se aplazan el editor visual, la composición avanzada y la ampliación de importadores. La biblioteca de práctica de la fase 8 puede utilizar repertorio preparado.
+
+El equipo puede corregir y preparar canciones para practicar. Limitar los cambios del modelo musical a problemas concretos de reproducción, notación o evaluación. No se requiere una migración general para continuar.
+
 ## Primera tarea de Fase 1
 
 Escribir pruebas de caja negra sobre el reloj actual y una tabla con 3/4 y 6/8. A negra 60 ambos compases duran 3 s. En 3/4 los pulsos principales caen en 0, 1 y 2 s. En 6/8 agrupado 3+3 caen en 0 y 1,5 s. Verificar que cambiar el agrupamiento mantiene intactos los ataques escritos. Añadir el caso de cuadro omitido de 250 ms y cambio de velocidad. Separar pruebas de comportamiento existente de las que guían la implementación nueva. No integrar todavía el laboratorio en App.

@@ -11,7 +11,11 @@
   inicial es 100 % para conservar el nivel eléctrico existente.
 - Una carga acústica incompleta conserva el banco anterior o vuelve al eléctrico, con aviso.
 
-## Verificación
+## Integración local
+
+PR #1, `25f394b`. Chrome sin salida audible decodificó los 34 archivos. Se cambió de acero a nailon con reproducción activa y se recuperó nailon al 42 % al recargar. Pendientes escucha y aprobación física y visual.
+
+## Verificación original de la rama
 
 - 34 archivos: tamaños, cabeceras y SHA Git coinciden con los originales; ffprobe
   pudo leer su duración. Total: 4 721 880 bytes.

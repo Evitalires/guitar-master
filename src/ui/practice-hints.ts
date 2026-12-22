@@ -97,6 +97,8 @@ export function practiceHints(root: HTMLElement, enabled: boolean) {
   function target(event: Event) {
     if (!(event.target instanceof Element)) return;
     const el = event.target;
+    if (el.closest('[data-part="Audio.Tuner"],[data-part="Diagnostics.Pass"]'))
+      return;
     if (el instanceof HTMLElement && el.matches(".practice-stage .tap")) {
       if (event instanceof PointerEvent) {
         const staff = root.querySelector<HTMLElement>(

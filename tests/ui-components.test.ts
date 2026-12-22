@@ -503,6 +503,47 @@ describe("core UI components", () => {
     expect(data).toContain("Ghost Sway");
   });
 
+  it("places the Practice Lab guitar sound control immediately before metronome", async () => {
+    const app = await Bun.file(
+      new URL("../src/App.svelte", import.meta.url),
+    ).text();
+    const guitar = app.indexOf(
+      'data-part="Audio.guitar"',
+      app.indexOf('data-part="Transport.Loop"'),
+    );
+    const metronome = app.indexOf('data-part="Transport.Metronome"');
+    expect(guitar).toBeGreaterThan(-1);
+    expect(metronome).toBeGreaterThan(guitar);
+    expect(app.slice(guitar, metronome)).toContain('uiIcon("guitar")');
+  });
+
+  it("shows an accumulated passed-loop count beside the Loop label", async () => {
+    const app = await Bun.file(
+      new URL("../src/App.svelte", import.meta.url),
+    ).text();
+    expect(app).toContain('class="loop-count" data-part="Transport.LoopCount"');
+    expect(app).toContain("loopsPassed += 1");
+    expect(app).toContain("loopsPassed = 0");
+    expect(app).toContain("aria-label={`${loopsPassed} loops passed`}");
+  });
+
+  it("routes the R shortcut through the Restart transport action", async () => {
+    const app = await Bun.file(
+      new URL("../src/App.svelte", import.meta.url),
+    ).text();
+    expect(app).toContain(
+      'window.addEventListener("keydown", handleTransportShortcut)',
+    );
+    expect(app).toContain('event.key.toLowerCase() !== "r"');
+    expect(app).toContain(
+      "event.target.closest('input, textarea, select, [role=\"textbox\"]')",
+    );
+    expect(app).toContain("resetPass();");
+    expect(app).toContain(
+      'window.removeEventListener("keydown", handleTransportShortcut)',
+    );
+  });
+
   it("previews standalone rhythm and TAB notation specimens in rhythm", async () => {
     const styleguide = await Bun.file(
       new URL("../src/ui/StyleguideView.svelte", import.meta.url),
@@ -748,6 +789,7 @@ describe("core UI components", () => {
     expect(transition).toContain("◇");
     expect(transition).not.toContain("--fret-degree");
     expect(transition).toContain("--pill-height");
+    expect(transition).toContain("font-size: 18px");
     expect(transition).not.toMatch(/\.live|renderer\/|duration|offset/);
     expect(transition).not.toContain('class="below"');
 

@@ -9,6 +9,12 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 ## Hitos y bloqueos recientes
 
+- **2026-12-20 · ChordSlab Liquid Chevron en styleguide, Mock Loop y Practice Lab**
+  - Cambios · Motor compartido [ChordSlab](practice-lab.md#chordslab-liquid-chevron) en `src/renderer/chord-slab.ts` y `highway-primitives.ts`, con slab adaptativa, cápsula de trastes, marcadores, tipografía medida y cinco estados. `StyleguideView` demuestra direcciones, estados, voicings 6/5/4/3, exclusiones, al aire, trastes dobles, nombres largos, slab estrecha, palm mute y rake muerto; `HighwayCanvas` usa la fase del reloj y respeta movimiento reducido; Practice Lab y Mock Loop consumen el mismo motor.
+  - Verificación · `bun run check` (tsc, svelte-check y biome, 0 errores), `bun test` — 426 pruebas en 49 archivos, 56384 aserciones, y `bun run build` correcto.
+  - Visual · Chrome sin interfaz a 1440×1000 y 390×844: capturas de styleguide, Mock Loop reproducible y Practice Lab con datos reales. El hash de píxeles confirmó animación de chevrones y estado Active, Ghosted estática y `prefers-reduced-motion` sin movimiento. Sin errores de consola. Aprobación visual humana y dispositivo físico pendientes.
+  - Incidente · ninguno
+
 - **2026-12-19 - Practice Lab en validación**
   - Cambios · [Practice Lab](practice-lab.md) comparte reloj, vistas y transporte. Configuración de lecciones, ayudas y gestos. Resuelto el bloqueo de declaración y contratos de reloj.
   - Verificación · `bun test` sobre nueve archivos de UI, proyección, gestos y reproductor, 81 pruebas aprobadas y 4968 aserciones.
@@ -34,13 +40,6 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
   - Verificación · `bun test tests/harness.test.ts tests/task-router.test.ts` — 31 pruebas, 246 aserciones.
   - Visual · No aplica al harness. H-015 sigue abierto para los siguientes incrementos. Router y recogida automática suspendidos.
   - Incidente · L-045
-
-- **2026-12-18 · Auditoría y primeras mejoras del harness**
-  - [Informe y protocolo GM02](archive/harness-v3-audit.md) y [registro aprobado](harness-roadmap.md).
-  - H-010 · [Dictamen independiente APPROVED](harness-roadmap.md#h-010--telemetría-automática-de-peticiones) de `bf6559d` respecto a `57405a7` solo para el adaptador manual de lectura GM01 P01–P04. Pasaron 7 pruebas con 39 aserciones. H-010 sigue abierto para otras fuentes y recogida automática, sin autorización para ampliar ni activar.
-  - H-009 y H-011 cerrados tras revisión estándar. Corregidos IDs en títulos, recuento por intento y anexado JSONL. Pasaron 15 pruebas de harness (136 aserciones) y 7 de GM01 (39). H-008, H-014 y H-015 siguen en progreso.
-  - H-012 cerrado tras revisión estándar. Doctor correcto y 6 pruebas de harness con 53 aserciones. Registro real pendiente en H-013.
-  - H-007 · [Inventario local](model-routing.md#inventario-local-h-007) y 19 pruebas de harness y router con 127 aserciones. Pendientes integración y revisión arquitectónica. Router suspendido y B2 pendiente de aprobación visual.
 
 Archivo documental del 14 de diciembre de 2026 · [Conversación de diseño y Fase 0](archive/design-conversation/README.md). Se preservaron 33 mensajes, ocho citas y la imagen de referencia sin cambiar la fase activa.
 

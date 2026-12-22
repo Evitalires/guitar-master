@@ -20,7 +20,7 @@ let {
   rootPitchClass,
   scaleName,
   stringName,
-  maxFret = 12,
+  maxFret = 24,
   ariaLabel,
   colorMode = "degree",
   labelMode = "degree",
