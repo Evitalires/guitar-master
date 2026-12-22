@@ -1,5 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import {
+  CHORD_SLAB_MAX_Z,
+  CHORD_SLAB_MIN_Z,
+  chordSlabDepthRange,
+  chordSlabEdgeZ,
+} from "../src/renderer/chord-slab";
+import {
   HIGHWAY_FRET_COUNT,
   HIGHWAY_HIT_LATERAL,
   HIGHWAY_PROJECTION_DEFAULTS,
@@ -191,15 +197,31 @@ describe("highway projection", () => {
   });
 
   it("fits chord slab depth to the played strings", () => {
-    // G5 is a low-string power chord: low E, A and D only.
+    const edge = chordSlabEdgeZ(6);
+    expect(edge).toBeCloseTo(17 / 155, 10);
+
+    // G5 is a low-string power chord: low E, A and D only, with symmetric room
+    // for the marker capsule on the far side and a clamped near edge.
     const power = chordShapeDepthRange([3, 5, 5, null, null, null]);
-    expect(power.nearZ).toBeCloseTo(0.015, 6);
-    expect(power.farZ).toBeCloseTo(0.475, 6);
+    expect(power.nearZ).toBeCloseTo(CHORD_SLAB_MIN_Z, 6);
+    expect(power.farZ).toBeCloseTo(0.4 + edge, 6);
 
     // Open C spans A through high e, leaving the low E out.
     const full = chordShapeDepthRange([null, 3, 2, 0, 1, 0]);
-    expect(full.nearZ).toBeCloseTo(0.125, 6);
-    expect(full.farZ).toBeCloseTo(0.985, 6);
+    expect(full.nearZ).toBeCloseTo(0.2 - edge, 6);
+    expect(full.farZ).toBeCloseTo(CHORD_SLAB_MAX_Z, 6);
+
+    // Omitted and external dead strings never expand the slab; an internal
+    // omission sits between the active bounds.
+    expect(chordShapeDepthRange([3, 5, 5, "x", null, null])).toEqual(power);
+    expect(chordShapeDepthRange([3, 5, 5, null, "x", null])).toEqual(power);
+    expect(chordShapeDepthRange([null, 3, null, 0, 0, 0])).toEqual(full);
+    expect(chordShapeDepthRange(["x", 3, 2, 0, 1, 0])).toEqual(full);
+    const withInternal = chordShapeDepthRange([3, null, 5, 5, null, null]);
+    const fourStrings = chordShapeDepthRange([3, 5, 5, 5, null, null]);
+    expect(withInternal).toEqual(fourStrings);
+    expect(withInternal.nearZ).toBeCloseTo(CHORD_SLAB_MIN_Z, 6);
+    expect(withInternal.farZ).toBeCloseTo(0.6 + edge, 6);
 
     // A dead rake brushes all six damped strings.
     const dead = chordShapeDepthRange(["x", "x", "x", "x", "x", "x"]);
@@ -210,6 +232,7 @@ describe("highway projection", () => {
       nearZ: 0.015,
       farZ: 0.985,
     });
+    expect(chordSlabDepthRange([null, null, null])).toEqual(dead);
   });
 
   it("aligns fret wires with note cell boundaries", () => {

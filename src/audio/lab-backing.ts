@@ -15,6 +15,7 @@ import {
   deadRake,
   loadBridge,
 } from "./clean-guitar";
+import type { GuitarInstrument } from "./instrument-library";
 
 /** Each run owns and cancels its queued sources. */
 export class LabBacking {
@@ -43,6 +44,8 @@ export class LabBacking {
     practice?: {
       context: AudioContext;
       bridge?: BridgeBank;
+      instrument?: () => GuitarInstrument | undefined;
+      guitarOutput?: AudioNode;
       loop: boolean;
       onCue: (untilMs: number) => void;
       onGuitarCue?: (untilMs: number) => void;
@@ -84,14 +87,29 @@ export class LabBacking {
             audioNow + delayMs / 1000,
             rake.strum.direction,
             (rake.duration * clock.millisecondsPerQuarter()) / 1000,
+            practice?.guitarOutput,
           );
         }
         if (pluck) {
           practice?.onGuitarCue?.(now + delayMs + pluck.durationMs);
-          const bank = practice ? practice.bridge : this.samples;
+          const instrument = practice?.instrument?.();
+          const bank =
+            instrument?.bank ?? (practice ? practice.bridge : this.samples);
           if (bank)
-            return cleanString(context, bank, pluck, audioNow + delayMs / 1000);
-          return playString(context, pluck, audioNow + delayMs / 1000);
+            return cleanString(
+              context,
+              bank,
+              pluck,
+              audioNow + delayMs / 1000,
+              instrument?.id,
+              practice?.guitarOutput,
+            );
+          return playString(
+            context,
+            pluck,
+            audioNow + delayMs / 1000,
+            practice?.guitarOutput,
+          );
         }
         if (voice === "guitar" || voice === "rake")
           throw new Error("Missing pluck");
@@ -280,7 +298,12 @@ export function practiceGuitar(
 }
 
 // A bright pluck loses its upper partials faster than its fundamental.
-function playString(context: AudioContext, note: Pluck, start: number) {
+function playString(
+  context: AudioContext,
+  note: Pluck,
+  start: number,
+  output: AudioNode = context.destination,
+) {
   const duration = note.durationMs / 1000;
   const at =
     start +
@@ -307,7 +330,7 @@ function playString(context: AudioContext, note: Pluck, start: number) {
     attack + (end - attack) * 0.72,
   );
   envelope.gain.exponentialRampToValueAtTime(0.0001, end);
-  source.connect(tone).connect(envelope).connect(context.destination);
+  source.connect(tone).connect(envelope).connect(output);
   source.start(at);
   source.stop(end);
   return source;

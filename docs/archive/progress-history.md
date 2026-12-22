@@ -4,6 +4,15 @@ Historial completo de fases y sesiones anteriores movido desde [docs/progress.md
 
 ---
 
+## Sesión 2026-12-18
+
+- **2026-12-18 · Auditoría y primeras mejoras del harness**
+  - [Informe y protocolo GM02](harness-v3-audit.md) y [registro aprobado](../harness-roadmap.md).
+  - H-010 · [Dictamen independiente APPROVED](../harness-roadmap.md#h-010--telemetría-automática-de-peticiones) de `bf6559d` respecto a `57405a7` solo para el adaptador manual de lectura GM01 P01–P04. Pasaron 7 pruebas con 39 aserciones. H-010 sigue abierto para otras fuentes y recogida automática, sin autorización para ampliar ni activar.
+  - H-009 y H-011 cerrados tras revisión estándar. Corregidos IDs en títulos, recuento por intento y anexado JSONL. Pasaron 15 pruebas de harness (136 aserciones) y 7 de GM01 (39). H-008, H-014 y H-015 siguen en progreso.
+  - H-012 cerrado tras revisión estándar. Doctor correcto y 6 pruebas de harness con 53 aserciones. Registro real pendiente en H-013.
+  - H-007 · [Inventario local](../model-routing.md#inventario-local-h-007) y 19 pruebas de harness y router con 127 aserciones. Pendientes integración y revisión arquitectónica. Router suspendido y B2 pendiente de aprobación visual.
+
 ## Sesión anterior
 
 - **2026-12-16 · Investigación de grabado musical**

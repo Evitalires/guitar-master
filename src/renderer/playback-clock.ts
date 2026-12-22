@@ -253,6 +253,11 @@ export class PlaybackClock {
     this.beginTraversal(this.wrap(beat), nowMs);
   }
 
+  /** First visible beat after a seek. Subsequent laps start with fresh context. */
+  getTraversalStart(): number {
+    return this.traversalStart;
+  }
+
   private beginTraversal(beat: number, nowMs: number): void {
     this.traversal++;
     this.traversalStart = beat;

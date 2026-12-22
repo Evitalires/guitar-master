@@ -19,6 +19,8 @@ export interface TimelineRollState {
   readonly colorMode: ColorMode;
   readonly theme: "dark" | "light";
   cameraX: number | null;
+  /** Scales bar width and spacing together. Defaults to 1. */
+  readonly barScale?: number;
 }
 
 interface RollBlock {
@@ -34,7 +36,7 @@ function computeRollLayout(
   width: number,
   state: TimelineRollState,
 ): { blocks: RollBlock[]; slot: number; currentBlockIndex: number } {
-  const slot = Math.max(6, Math.min(12, width / 50));
+  const slot = Math.max(6, Math.min(12, width / 50)) * (state.barScale ?? 1);
   const blocks: RollBlock[] = [];
 
   const makeBlock = (
@@ -119,7 +121,8 @@ export function renderTimelineRoll(
     const ev = block.events[idx];
     if (!ev) return;
     const x = width / 2 + (block.startPx + (block.offsets[idx] ?? 0)) - cam;
-    const bw = (ev.kind === "chord" ? 2 : 1) * layout.slot - 2;
+    const bw =
+      (ev.kind === "chord" ? 2 : 1) * layout.slot - 2 * (state.barScale ?? 1);
     if (x + bw < -4 || x > width + 4) return;
 
     const status = res ? (res[idx] ?? 0) : 0;

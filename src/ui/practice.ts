@@ -1,3 +1,4 @@
+import { ON_TIME_MS, TIMING_WINDOW_BEATS } from "../engine/grading";
 import type { PlaybackClock } from "../renderer/playback-clock";
 
 export const views = {
@@ -160,7 +161,12 @@ export function lessonSpeed(config: Lesson, preferred: number) {
 // Sample the audio clock once per animation timestamp, including across projections.
 export type ProjectionClock = Pick<
   PlaybackClock,
-  "getLoopBeats" | "loopAt" | "positionAt" | "progressAt" | "beatAt"
+  | "getTraversalStart"
+  | "getLoopBeats"
+  | "loopAt"
+  | "positionAt"
+  | "progressAt"
+  | "beatAt"
 >;
 export function projectionClock(
   clock: PlaybackClock,
@@ -176,6 +182,7 @@ export function projectionClock(
     return sample;
   }
   return {
+    getTraversalStart: () => clock.getTraversalStart(),
     getLoopBeats: () => clock.getLoopBeats(),
     loopAt: (t) => clock.loopAt(time(t)),
     positionAt: (t) => clock.positionAt(time(t)),
@@ -197,6 +204,38 @@ export function noteDeadline(
   return Math.min(notes[index + 1]?.beat ?? end, end);
 }
 
+/** Project a reliable pickup into the next lap, keeping its signed offset.
+ * Never skip a leading rest or take a closer occurrence of the same pitch. */
+export function loopPickup(
+  notes: readonly WrittenNote[],
+  start: number,
+  end: number,
+  beat: number,
+  midi: number | undefined,
+) {
+  const early = end - beat;
+  if (
+    midi === undefined ||
+    beat < start ||
+    early <= 0 ||
+    early > TIMING_WINDOW_BEATS
+  )
+    return;
+  const index = notes.findIndex((n) => n.beat === start && n.midi === midi);
+  if (index < 0) return;
+  if (
+    notes.some(
+      (n) =>
+        n.beat >= start &&
+        n.beat < end &&
+        n.midi === midi &&
+        Math.abs(n.beat - beat) <= early,
+    )
+  )
+    return;
+  return { index, beat: start - early };
+}
+
 export function practiceTarget(
   notes: readonly WrittenNote[],
   start: number,
@@ -204,13 +243,71 @@ export function practiceTarget(
   beat: number,
   matchedAt: ReadonlyMap<number, number>,
   attackMs: number,
+  reliableMidi?: number,
+  quarterMs?: number,
 ): number {
+  if (
+    beat < 0 &&
+    start === 0 &&
+    notes[0]?.beat === 0 &&
+    end > 0 &&
+    !matchedAt.has(0) &&
+    reliableMidi !== undefined &&
+    reliableMidi === notes[0]?.midi &&
+    quarterMs !== undefined &&
+    quarterMs > 0 &&
+    -beat * quarterMs <= ON_TIME_MS &&
+    -beat <= TIMING_WINDOW_BEATS
+  )
+    return 0;
   if (beat < start || beat >= end) return -1;
   let index = notes.length - 1;
   while (index >= 0 && (notes[index]?.beat ?? Number.POSITIVE_INFINITY) > beat)
     index--;
   const current = notes[index];
   if (!current || current.beat < start) return -1;
+  // A fresh, reliable attack may belong to the next note even if the
+  // previous one was lost. Taps and uncertain readings stay sequential.
+  if (reliableMidi !== undefined) {
+    let best = -1;
+    let distance = Number.POSITIVE_INFINITY;
+    for (const i of [index, index + 1, index - 1]) {
+      const note = notes[i];
+      if (
+        !note ||
+        note.beat < start ||
+        note.beat >= end ||
+        note.midi !== reliableMidi ||
+        matchedAt.has(i)
+      )
+        continue;
+      const delta = Math.abs(beat - note.beat);
+      if (delta > TIMING_WINDOW_BEATS || delta >= distance) continue;
+      if (i < index && matchedAt.has(index)) continue;
+      best = i;
+      distance = delta;
+    }
+    if (best >= 0) {
+      const prior = matchedAt.get(best - 1);
+      if (
+        prior !== undefined &&
+        (attackMs <= prior ||
+          (notes[best - 1]?.midi === reliableMidi &&
+            attackMs - prior < REPEAT_GAP_MS))
+      )
+        return -1;
+      return best;
+    }
+    // A held pitch must not consume another slot far ahead of the clock.
+    if (matchedAt.has(index)) return -1;
+    if (
+      notes[index - 1]?.midi === reliableMidi &&
+      attackMs - (matchedAt.get(index - 1) ?? Number.NEGATIVE_INFINITY) <
+        REPEAT_GAP_MS
+    )
+      return -1;
+    return index;
+  }
   const first = matchedAt.get(index);
   if (first === undefined) return index;
   const next = notes[index + 1];

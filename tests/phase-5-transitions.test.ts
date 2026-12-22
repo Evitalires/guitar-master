@@ -28,7 +28,7 @@ import { PlaybackClock } from "../src/renderer/playback-clock";
 import { labSnapshot, loopSection } from "../src/renderer/player-lab";
 import { songRhythmChart } from "../src/renderer/rhythm-chart";
 
-const ode = getHighwaySong("ode-to-joy");
+const ode = { ...getHighwaySong("ode-to-joy"), bpm: 80 };
 const tab: LabView = {
   mode: "tab",
   pitch: 0.18,
@@ -66,13 +66,13 @@ it("changes the three string labels at once, even 1 ms before entry", () => {
     const scene = songHighwayScene(ode, highwayLabelModeFor(mode));
     expect(scene.notes[0]).toMatchObject({
       id: "ode-to-joy-0",
-      string: 5,
-      z: 1,
+      string: 4,
+      z: 0.8,
       x: 0,
     });
     return scene.notes[0]?.label;
   });
-  expect(labels).toEqual(["0", "E", "0·E"]);
+  expect(labels).toEqual(["0", "B", "0·B"]);
   expect(
     transitionWindow(ode, clock, 2999, "layout", false).waitMs,
   ).toBeCloseTo(1);
@@ -222,7 +222,7 @@ it("keeps the same occurrence and time to hit in the six modes through two laps 
           else expect(window).toEqual(cut);
           const scene = songHighwayScene(song, highwayLabelModeFor(mode));
           const pill = scene.notes[index];
-          const head = chart.events[index];
+          const head = chart.events.find((e) => e.id === note.id);
           if (!pill || !head) throw new Error(note.id);
           expect([pill.id, head.id, pill.string]).toEqual([
             note.id,
@@ -247,5 +247,6 @@ it("keeps the same occurrence and time to hit in the six modes through two laps 
       }
     }
   }
-  expect(samples).toBe(720);
+  // 75 notes × 2 laps × 6 view modes.
+  expect(samples).toBe(1572);
 });

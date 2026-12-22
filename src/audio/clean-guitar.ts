@@ -1,4 +1,5 @@
 import { GESTURE_MIDPOINT } from "../engine/technique";
+import type { InstrumentId } from "./instrument-library";
 import type { GuitarAttack } from "./lab-backing";
 
 // FreePats Electric Guitar FSBS clean, bridge small, 2026-08-07. CC0 1.0.
@@ -22,13 +23,26 @@ export async function loadBridge(
   context: BaseAudioContext,
   previous?: BridgeBank,
 ): Promise<BridgeBank> {
+  return loadSampleBank(
+    context,
+    BRIDGE_SAMPLES.map(([midi, file]) => [
+      midi,
+      new URL(`./freepats/${file}.flac`, import.meta.url),
+    ]),
+    previous,
+  );
+}
+
+export async function loadSampleBank(
+  context: BaseAudioContext,
+  samples: readonly (readonly [number, URL])[],
+  previous?: BridgeBank,
+): Promise<BridgeBank> {
   const bank = new Map(previous);
   await Promise.allSettled(
-    BRIDGE_SAMPLES.map(async ([midi, file]) => {
+    samples.map(async ([midi, url]) => {
       if (bank.has(midi)) return;
-      const response = await fetch(
-        new URL(`./freepats/${file}.flac`, import.meta.url),
-      );
+      const response = await fetch(url);
       if (!response.ok) return;
       const buffer = await context.decodeAudioData(
         await response.arrayBuffer(),
@@ -49,6 +63,22 @@ export async function loadBridge(
     }),
   );
   return bank;
+}
+
+export function nearestSampleRoot(
+  midi: number,
+  roots: Iterable<number>,
+): number | undefined {
+  let root: number | undefined;
+  for (const key of roots) {
+    if (
+      root === undefined ||
+      Math.abs(midi - key) < Math.abs(midi - root) ||
+      (Math.abs(midi - key) === Math.abs(midi - root) && key < root)
+    )
+      root = key;
+  }
+  return root;
 }
 
 /** Integrate the detuned playback rate to recover the source sample position. */
@@ -114,6 +144,8 @@ export function cleanString(
   bank: BridgeBank,
   note: Sounding,
   start: number,
+  instrument: InstrumentId = "electric",
+  output: AudioNode = context.destination,
 ) {
   const kind = note.gesture?.articulation;
   const duration = note.durationMs / 1000;
@@ -126,9 +158,12 @@ export function cleanString(
     );
   const span = end - at;
   const elapsed = note.elapsedMs / 1000;
-  const root = BRIDGE_SAMPLES.reduce((a, b) =>
-    Math.abs(note.midi - a[0]) <= Math.abs(note.midi - b[0]) ? a : b,
-  )[0];
+  const acoustic = instrument !== "electric";
+  const root = acoustic
+    ? (nearestSampleRoot(note.midi, bank.keys()) ?? note.midi)
+    : BRIDGE_SAMPLES.reduce((a, b) =>
+        Math.abs(note.midi - a[0]) <= Math.abs(note.midi - b[0]) ? a : b,
+      )[0];
   const candidate = bank.get(root);
   const rate = 2 ** ((note.midi - root) / 12);
   const sampleStart = samplePosition(note, rate, elapsed, elapsed + span);
@@ -139,9 +174,9 @@ export function cleanString(
     elapsed + span,
     elapsed,
   );
-  // Use a sustained voice when this take cannot cover the scheduled release.
+  // Preserve electric sustain fallback; acoustic recordings decay naturally.
   const buffer =
-    candidate && sampleStart + consumed <= candidate.duration
+    candidate && (acoustic || sampleStart + consumed <= candidate.duration)
       ? candidate
       : undefined;
   const hz = 440 * 2 ** ((note.midi - 69) / 12);
@@ -169,7 +204,9 @@ export function cleanString(
         ? hz * 5
         : soft
           ? hz * 6
-          : 6500;
+          : instrument === "steel"
+            ? 9000
+            : 6500;
   const envelope = context.createGain();
   const level =
     (buffer ? 0.21 : 0.105) *
@@ -208,8 +245,9 @@ export function cleanString(
     end - Math.min(0.065, span / 4),
   );
   envelope.gain.exponentialRampToValueAtTime(0.0001, end);
-  source.connect(tone).connect(envelope).connect(context.destination);
-  if ("buffer" in source) source.start(at, sampleStart);
+  source.connect(tone).connect(envelope).connect(output);
+  if ("buffer" in source)
+    source.start(at, buffer ? Math.min(sampleStart, buffer.duration) : 0);
   else source.start(at);
   source.stop(end);
   return source;
@@ -221,6 +259,7 @@ export function deadRake(
   at: number,
   direction: "up" | "down",
   duration: number,
+  output: AudioNode = context.destination,
 ) {
   const rate = context.sampleRate;
   const buffer = context.createBuffer(
@@ -244,7 +283,7 @@ export function deadRake(
   }
   const source = context.createBufferSource();
   source.buffer = buffer;
-  source.connect(context.destination);
+  source.connect(output);
   source.start(at);
   return source;
 }

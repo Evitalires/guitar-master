@@ -1,3 +1,4 @@
+import { MAX_FRET, STANDARD_TUNING } from "./instrument";
 import type {
   ChordEvent,
   ChordQualityId,
@@ -42,7 +43,14 @@ export const STANDARD_TUNING_MIDI: readonly [
   number,
   number,
   number,
-] = [64, 59, 55, 50, 45, 40];
+] = [
+  STANDARD_TUNING[5],
+  STANDARD_TUNING[4],
+  STANDARD_TUNING[3],
+  STANDARD_TUNING[2],
+  STANDARD_TUNING[1],
+  STANDARD_TUNING[0],
+];
 
 export const ROOT_NAMES: readonly string[] = [
   "C",
@@ -94,10 +102,28 @@ export const CHORD_TYPES: Record<ChordQualityId, ChordDefinition> = {
   "7": { id: "7", suffix: "7", name: "Dom 7", intervals: [0, 4, 7, 10] },
   m7: { id: "m7", suffix: "m7", name: "Min 7", intervals: [0, 3, 7, 10] },
   maj7: { id: "maj7", suffix: "maj7", name: "Maj 7", intervals: [0, 4, 7, 11] },
+  sus2: {
+    id: "sus2",
+    suffix: "sus2",
+    name: "Suspended 2",
+    intervals: [0, 2, 7],
+  },
+  sus4: {
+    id: "sus4",
+    suffix: "sus4",
+    name: "Suspended 4",
+    intervals: [0, 5, 7],
+  },
   "5": { id: "5", suffix: "5", name: "Power 5", intervals: [0, 7] },
 };
 
 const OPEN_SHAPES: Record<string, readonly (number | null)[]> = {
+  "2sus2": [null, null, 0, 2, 3, 0],
+  "2sus4": [null, null, 0, 2, 3, 3],
+  "0maj7": [null, 3, 2, 0, 0, 0],
+  "9m7": [null, 0, 2, 0, 1, 0],
+  "2m7": [null, null, 0, 2, 1, 1],
+  "95": [null, 0, 2, 2, null, null],
   "0M": [null, 3, 2, 0, 1, 0], // C
   "9M": [null, 0, 2, 2, 2, 0], // A
   "7M": [3, 2, 0, 0, 0, 3], // G
@@ -303,8 +329,11 @@ export function getChordFretShape(
   if (open) {
     return [...open];
   }
-  const shift = (normalizedRoot - 4 + 12) % 12;
+  // Sus2 uses the movable Asus2 shape, the others use E forms.
+  const shift = (normalizedRoot - (quality === "sus2" ? 9 : 4) + 12) % 12;
   const eFormBase: Record<ChordQualityId, readonly (number | null)[]> = {
+    sus2: [null, 0, 2, 2, 0, 0],
+    sus4: [0, 2, 2, 2, 0, 0],
     M: [0, 2, 2, 1, 0, 0],
     m: [0, 2, 2, 0, 0, 0],
     "7": [0, 2, 0, 1, 0, 0],
@@ -315,6 +344,75 @@ export function getChordFretShape(
   return eFormBase[quality].map((fret) =>
     fret === null ? null : fret + shift,
   );
+}
+
+export type RecognitionCapability =
+  | "validated"
+  | "supported"
+  | "experimental"
+  | "guided";
+
+/** A superset of the target can itself be another chord (Em contains E5).
+ * Only flag complete alternative formulas, not every stray spectral peak. */
+export function competingHarmony(
+  observed: readonly number[],
+  expected: readonly number[],
+) {
+  if (
+    observed.length <= expected.length ||
+    !expected.every((pc) => observed.includes(pc))
+  )
+    return false;
+  return observed.some((root) =>
+    Object.values(CHORD_TYPES).some(
+      ({ intervals }) =>
+        intervals.length === observed.length &&
+        intervals.every((i) => observed.includes((root + i) % 12)),
+    ),
+  );
+}
+
+/** A chord symbol describes harmony. Only pitches in the chosen shape are targets. */
+export function chordTarget(
+  symbol: string,
+  frets: readonly (number | null | "x")[],
+) {
+  const match = /^([A-G])([b#♯♭]?)(.*)$/.exec(symbol);
+  const natural = NATURAL_PCS[LETTERS.findIndex((l) => l === match?.[1])];
+  const accidental = match?.[2] ?? "";
+  const offset =
+    accidental === "♯" || accidental === "#" ? 1 : accidental ? -1 : 0;
+  const root = natural === undefined ? -1 : (natural + offset + 12) % 12;
+  const definition = Object.values(CHORD_TYPES).find(
+    (d) => d.suffix === match?.[3],
+  );
+  const formula = definition?.intervals.map((i) => (root + i) % 12) ?? [];
+  const midi = STANDARD_TUNING.flatMap((open, i) => {
+    const f = frets[i];
+    return typeof f === "number" &&
+      Number.isInteger(f) &&
+      f >= 0 &&
+      f <= MAX_FRET
+      ? [open + f]
+      : [];
+  });
+  const played = new Set(midi.map((m) => m % 12));
+  const pitchClasses = formula.filter((pc) => played.has(pc));
+  // A seventh chord may omit the fifth. Its third and seventh remain essential.
+  const coherent =
+    root >= 0 &&
+    frets.length === 6 &&
+    frets.filter((f) => f !== null && f !== "x").length === midi.length &&
+    formula.length > 0 &&
+    pitchClasses.length === played.size &&
+    formula.every(
+      (pc) =>
+        played.has(pc) || (formula.length === 4 && pc === (root + 7) % 12),
+    );
+  const capability: RecognitionCapability = coherent
+    ? "experimental"
+    : "guided";
+  return { formula, pitchClasses, midi, capability };
 }
 
 /** Builds a single ChordEvent at the given beat offset. */
@@ -328,15 +426,18 @@ export function createChordEvent(
   const normalizedRoot = ((rootPc % 12) + 12) % 12;
   const def = CHORD_TYPES[quality];
   const rootName = ROOT_NAMES[normalizedRoot] ?? "C";
+  const name = rootName + def.suffix;
+  const frets = getChordFretShape(normalizedRoot, quality);
+  const target = chordTarget(name, frets);
   return {
     kind: "chord",
     beat,
     duration,
-    name: `${rootName}${def.suffix}`,
+    name,
     colorHex: CHORD_PALETTE[paletteIndex % CHORD_PALETTE.length] ?? "#1db4e8",
-    pitchClasses: def.intervals.map((iv) => (normalizedRoot + iv) % 12),
+    pitchClasses: target.pitchClasses,
     rootPitchClass: normalizedRoot,
-    frets: getChordFretShape(normalizedRoot, quality),
+    frets,
   };
 }
 

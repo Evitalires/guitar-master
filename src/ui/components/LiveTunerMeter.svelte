@@ -20,15 +20,15 @@ let {
 }: Props = $props();
 
 const CX = 120;
-const CY = 112;
+const CY = 110;
 const RADIUS = 88;
-const NEEDLE_LENGTH = 68;
+const NEEDLE_LENGTH = 78;
 
 const resolvedState = $derived<TunerState>(
   state ?? (cents < -3 ? "flat" : cents > 3 ? "sharp" : "in-tune"),
 );
 const clampedCents = $derived(Math.max(-50, Math.min(50, cents)));
-const needleAngle = $derived(-90 + (clampedCents / 50) * 60);
+const needleAngle = $derived((clampedCents / 50) * 60);
 
 const COPY: Record<TunerState, { label: string; hint: string }> = {
   flat: { label: "FLAT", hint: "Tune up" },
@@ -36,7 +36,7 @@ const COPY: Record<TunerState, { label: string; hint: string }> = {
   sharp: { label: "SHARP", hint: "Tune down" },
 };
 const copy = $derived(COPY[resolvedState]);
-const centsLabel = $derived(`${clampedCents > 0 ? "+" : ""}${clampedCents}¢`);
+const centsLabel = $derived(`${cents > 0 ? "+" : ""}${cents}¢`);
 const frequencyLabel = $derived(
   detectedHz === undefined
     ? null
@@ -57,7 +57,6 @@ const arcPath = `M ${arcLeft.x} ${arcLeft.y} A ${RADIUS} ${RADIUS} 0 0 1 ${arcRi
 const inTuneLeft = polar(RADIUS, -96);
 const inTuneRight = polar(RADIUS, -84);
 const inTunePath = `M ${inTuneLeft.x} ${inTuneLeft.y} A ${RADIUS} ${RADIUS} 0 0 1 ${inTuneRight.x} ${inTuneRight.y}`;
-const needleTip = $derived(polar(NEEDLE_LENGTH, needleAngle));
 
 const ticks = [-50, -25, 0, 25, 50].map((value) => {
   const angle = -90 + (value / 50) * 60;
@@ -95,25 +94,27 @@ const ticks = [-50, -25, 0, 25, 50].map((value) => {
     <text class="scale-label" x={arcLeft.x} y={arcLeft.y + 18} text-anchor="middle">
       -50
     </text>
-    <text class="scale-label" x={CX} y={arcRight.y + 18} text-anchor="middle">
+    <text class="scale-label" x={CX} y={CY - RADIUS - 9} text-anchor="middle">
       0
     </text>
     <text class="scale-label" x={arcRight.x} y={arcRight.y + 18} text-anchor="middle">
       +50
     </text>
 
-    <circle class="halo" cx={CX} cy={CY} r="26" />
+    <circle class="halo" cx={CX} cy={CY} r="10" />
     <line
       class="needle"
       x1={CX}
       y1={CY}
-      x2={needleTip.x}
-      y2={needleTip.y}
+      x2={CX}
+      y2={CY - NEEDLE_LENGTH}
+      style:transform-origin={`${CX}px ${CY}px`}
+      style:transform={`rotate(${needleAngle}deg) scaleY(var(--needle-reach, 1))`}
     />
     <circle class="pivot" cx={CX} cy={CY} r="4" />
 
-    <text class="note" x={CX} y={CY + 26} text-anchor="middle">{note}</text>
-    <text class="cents" x={CX} y={CY + 44} text-anchor="middle">
+    <text class="note" x={CX} y={CY + 29} text-anchor="middle">{note}</text>
+    <text class="cents" x={CX} y={CY + 46} text-anchor="middle">
       {centsLabel}
     </text>
   </svg>
@@ -237,6 +238,7 @@ const ticks = [-50, -25, 0, 25, 50].map((value) => {
   .needle {
     stroke: var(--tuner-tone);
     stroke-width: 3;
+    transition: transform 95ms linear, stroke 100ms linear;
     stroke-linecap: round;
   }
 
@@ -247,7 +249,7 @@ const ticks = [-50, -25, 0, 25, 50].map((value) => {
   .note {
     fill: var(--text-primary);
     font-family: var(--font-display);
-    font-size: 24px;
+    font-size: 22px;
     font-weight: 700;
   }
 
@@ -268,6 +270,7 @@ const ticks = [-50, -25, 0, 25, 50].map((value) => {
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .needle {transition:none}
     .tuner.state-in-tune .halo {
       animation: none;
       opacity: 0.16;

@@ -11,6 +11,7 @@
  *   right-to-left infinite loop, never depth travel.
  */
 
+import { type ChordFret, chordSlabDepthRange } from "./chord-slab";
 import {
   type RhythmChart,
   type RhythmChartEvent,
@@ -391,36 +392,16 @@ export interface ChordDepthRange {
   readonly farZ: number;
 }
 
-const CHORD_SLAB_MIN_Z = 0.015;
-const CHORD_SLAB_MAX_Z = 0.985;
-const CHORD_SLAB_STRING_PAD_Z = 0.075;
-
 /**
- * Vertical depth span for a fretted chord shape. Unplayed (`null`) strings are
- * left out, while open (`0`) and dead (`"x"`) strings are included, then a
- * small margin is added so the slab clears the outermost played strings.
+ * Vertical depth span for a chord shape. Delegates to the shared ChordSlab
+ * geometry so omitted (`null`) strings stay outside the slab while open (`0`),
+ * fretted and dead (`"x"`) strings are covered with symmetric capsule room.
  */
 export function chordShapeDepthRange(
-  frets: readonly (number | null | "x")[],
+  frets: readonly ChordFret[],
   stringCount = Math.max(1, frets.length),
 ): ChordDepthRange {
-  let near = Number.POSITIVE_INFINITY;
-  let far = Number.NEGATIVE_INFINITY;
-  frets.forEach((fret, index) => {
-    if (fret === null) {
-      return;
-    }
-    const z = stringDepth(index, stringCount);
-    near = Math.min(near, z);
-    far = Math.max(far, z);
-  });
-  if (!Number.isFinite(near) || !Number.isFinite(far)) {
-    return { nearZ: CHORD_SLAB_MIN_Z, farZ: CHORD_SLAB_MAX_Z };
-  }
-  return {
-    nearZ: Math.max(CHORD_SLAB_MIN_Z, near - CHORD_SLAB_STRING_PAD_Z),
-    farZ: Math.min(CHORD_SLAB_MAX_Z, far + CHORD_SLAB_STRING_PAD_Z),
-  };
+  return chordSlabDepthRange(frets, stringCount);
 }
 
 /** Travel position of a fret wire; wires sit exactly on cell boundaries. */

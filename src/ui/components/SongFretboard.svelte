@@ -11,8 +11,8 @@ import { markProjection } from "./projection-marker";
 
 /**
  * Static full-neck fretboard in the visual language of
- * `docs/examples/Fretboard.html`: a horizontal neck from the nut to fret 12,
- * logarithmic fret spacing, wood board, inlay dots and one marker per song
+ * `docs/examples/Fretboard.html`: a horizontal neck from the nut to the highest required fret,
+ * tapered spacing up to 12 frets and equal spacing on longer necks, wood board, inlay dots and one marker per song
  * position. Markers stay hidden until the shared Mock Loop clock reaches their
  * beat, so the staff and neck agree on when each note sounds.
  */
@@ -41,23 +41,30 @@ const NUT_X = 70;
 const OCTAVE_SPAN = 900;
 const STRING_TOP = 34;
 const STRING_GAP = 40;
-const FRET_COUNT = 12;
+const FRET_COUNT = $derived(Math.max(12, ...song.notes.map((n) => n.fret)));
 const BOARD_TOP = STRING_TOP - 16;
 const BOARD_HEIGHT = STRING_GAP * 5 + 32;
 const OPEN_STRING_X = 48;
 const STRING_LABELS = ["e", "B", "G", "D", "A", "E"] as const;
 
-const FRET_WIRES = Array.from({ length: FRET_COUNT + 1 }, (_, index) => index);
-const FRET_NUMBERS = Array.from(
-  { length: FRET_COUNT },
-  (_, index) => index + 1,
+const FRET_WIRES = $derived(
+  Array.from({ length: FRET_COUNT + 1 }, (_, index) => index),
 );
-const INLAY_FRETS = [3, 5, 7, 9, 12] as const;
+const FRET_NUMBERS = $derived(
+  Array.from({ length: FRET_COUNT }, (_, index) => index + 1),
+);
+const INLAY_FRETS = $derived(
+  [3, 5, 7, 9, 12, 15, 17, 19, 21, 24].filter((f) => f <= FRET_COUNT),
+);
 const INLAY_ROWS: readonly number[] = [2.5];
 
 /** Boundary of a fret cell, with the reference file's compressed octave taper. */
 function fretLineX(fret: number): number {
-  return NUT_X + (OCTAVE_SPAN / 0.5) * (1 - 2 ** (-fret / 12));
+  if (FRET_COUNT > 12) return NUT_X + (OCTAVE_SPAN * fret) / FRET_COUNT;
+  return (
+    NUT_X +
+    (OCTAVE_SPAN / (1 - 2 ** (-FRET_COUNT / 12))) * (1 - 2 ** (-fret / 12))
+  );
 }
 
 /** Centre of a fret cell; open strings sit just left of the nut. */
@@ -134,7 +141,7 @@ $effect(() => {
       entry.previous = event;
       entry.lap = lap;
       entry.traversal = traversal;
-      const family = event.degree.replace(/^b/, "");
+      const family = event.degree.replace(/^[b#]/, "");
       const layer = layerForDegree(event.degree);
       node.dataset.eventId = event.id;
       node.dataset.lap = String(lap);
@@ -146,7 +153,9 @@ $effect(() => {
           : `var(--fret-degree-${family})`;
       if (text) {
         text.textContent =
-          labels === "degree" ? event.degree.replace("b", "♭") : event.noteName;
+          labels === "degree"
+            ? event.degree.replace("b", "♭").replace("#", "♯")
+            : event.noteName;
         text.classList.toggle("dark", colors === "layers" || family !== "6");
       }
     }
@@ -177,7 +186,7 @@ $effect(() => {
   >
     <title>{resolvedAriaLabel}</title>
     <desc>
-      Horizontal guitar neck from the open strings to fret twelve. Each song note
+      Horizontal guitar neck from the open strings to fret {FRET_COUNT}. Each song note
       appears on its string and fret when the playhead reaches its beat.
     </desc>
 
@@ -203,7 +212,7 @@ $effect(() => {
 
     {#each INLAY_FRETS as fret (fret)}
       {@const x = cellCenterX(fret)}
-      {@const rows = fret === 12 ? [1.5, 3.5] : INLAY_ROWS}
+      {@const rows = fret % 12 === 0 ? [1.5, 3.5] : INLAY_ROWS}
       {#each rows as row (row)}
         <circle
           class="neck-inlay"

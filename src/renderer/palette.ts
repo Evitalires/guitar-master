@@ -24,18 +24,48 @@ export interface CanvasPalette {
   readonly highwayFretMarker: HexColor;
 
   /* 3D highway: chord slab */
+  readonly highwayChordFaceLight: HexColor;
   readonly highwayChordFill: HexColor;
-  readonly highwayChordChevron: HexColor;
   readonly highwayChordBevel: HexColor;
+  readonly highwayChordChevron: HexColor;
+  readonly highwayChordMarker: HexColor;
+  readonly highwayChordEdge: HexColor;
   readonly highwayChordText: HexColor;
-  readonly highwayPillInk: HexColor;
-  readonly highwayPillOutline: HexColor;
+  readonly highwayChordArrow: HexColor;
+  readonly highwayChordMuted: HexColor;
+  readonly highwayChordMutedEdge: HexColor;
+  readonly highwayChordMutedInk: HexColor;
+  readonly highwayChordCapsule: HexColor;
+  readonly highwayChordOpenStroke: HexColor;
+  readonly highwayChordOpenInk: HexColor;
+  readonly highwayChordExcluded: HexColor;
+  readonly highwayChordMarkerInk: HexColor;
+  readonly highwayChordActiveFaceLight: HexColor;
+  readonly highwayChordActiveFill: HexColor;
+  readonly highwayChordActiveChevron: HexColor;
+  readonly highwayChordActiveBevel: HexColor;
+  readonly highwayChordActiveMarker: HexColor;
+  readonly highwayChordActiveEdge: HexColor;
+  readonly highwayChordHitFaceLight: HexColor;
   readonly highwayChordHitFill: HexColor;
   readonly highwayChordHitChevron: HexColor;
   readonly highwayChordHitBevel: HexColor;
+  readonly highwayChordHitMarker: HexColor;
+  readonly highwayChordHitEdge: HexColor;
+  readonly highwayChordMissFaceLight: HexColor;
   readonly highwayChordMissFill: HexColor;
   readonly highwayChordMissChevron: HexColor;
   readonly highwayChordMissBevel: HexColor;
+  readonly highwayChordMissMarker: HexColor;
+  readonly highwayChordMissEdge: HexColor;
+  readonly highwayChordGhostFaceLight: HexColor;
+  readonly highwayChordGhostFill: HexColor;
+  readonly highwayChordGhostChevron: HexColor;
+  readonly highwayChordGhostBevel: HexColor;
+  readonly highwayChordGhostMarker: HexColor;
+  readonly highwayChordGhostEdge: HexColor;
+  readonly highwayPillInk: HexColor;
+  readonly highwayPillOutline: HexColor;
 
   /* 3D highway: note pills by interval */
   readonly highwayNoteSecondExtrusion: HexColor;
@@ -83,18 +113,48 @@ export const PALETTE = {
   highwayStringPlain: "#E2E8F0",
   highwayFretWire: "#39465E",
   highwayFretMarker: "#56637A",
-  highwayChordFill: "#F59E0B",
-  highwayChordChevron: "#FBBF24",
-  highwayChordBevel: "#92400E",
-  highwayChordText: "#F9FAFB",
+  highwayChordFaceLight: "#FFC638",
+  highwayChordFill: "#F4AC18",
+  highwayChordChevron: "#D9850A",
+  highwayChordBevel: "#A85B12",
+  highwayChordMarker: "#FFCA49",
+  highwayChordEdge: "#FFE39A",
+  highwayChordText: "#FFF8E8",
+  highwayChordArrow: "#17130C",
+  highwayChordMuted: "#493E2F",
+  highwayChordMutedEdge: "#B49960",
+  highwayChordMutedInk: "#E2D5B8",
+  highwayChordCapsule: "#202733",
+  highwayChordOpenStroke: "#C6CFDB",
+  highwayChordOpenInk: "#E2E9F1",
+  highwayChordExcluded: "#AAB6C5",
+  highwayChordMarkerInk: "#202733",
   highwayPillInk: "#FFFFFF",
   highwayPillOutline: "#000000",
-  highwayChordHitFill: "#10B981",
-  highwayChordHitChevron: "#6EE7B7",
-  highwayChordHitBevel: "#065F46",
-  highwayChordMissFill: "#EF4444",
-  highwayChordMissChevron: "#FCA5A5",
-  highwayChordMissBevel: "#991B1B",
+  highwayChordActiveFaceLight: "#FFD45B",
+  highwayChordActiveFill: "#F7B829",
+  highwayChordActiveChevron: "#D98B0B",
+  highwayChordActiveBevel: "#B87515",
+  highwayChordActiveMarker: "#FFD15C",
+  highwayChordActiveEdge: "#FFF0B5",
+  highwayChordHitFaceLight: "#69E4B6",
+  highwayChordHitFill: "#32C995",
+  highwayChordHitChevron: "#079B70",
+  highwayChordHitBevel: "#087952",
+  highwayChordHitMarker: "#63E3AF",
+  highwayChordHitEdge: "#A0F5D6",
+  highwayChordMissFaceLight: "#FFA4A8",
+  highwayChordMissFill: "#F46B70",
+  highwayChordMissChevron: "#D92E3A",
+  highwayChordMissBevel: "#B2212C",
+  highwayChordMissMarker: "#FF969C",
+  highwayChordMissEdge: "#FFD1D4",
+  highwayChordGhostFaceLight: "#414B5B",
+  highwayChordGhostFill: "#303947",
+  highwayChordGhostChevron: "#465263",
+  highwayChordGhostBevel: "#202733",
+  highwayChordGhostMarker: "#596677",
+  highwayChordGhostEdge: "#778395",
   highwayNoteSecondExtrusion: "#94510D",
   highwayNoteSecondTop: "#F08A1E",
   highwayNoteFourthExtrusion: "#2C5E1D",
@@ -119,3 +179,12 @@ export const PALETTE = {
 
 /** Union of every literal color value exported by {@link PALETTE}. */
 export type PaletteColor = (typeof PALETTE)[keyof typeof PALETTE];
+
+/** Canvas-ready `rgba()` string for a palette hex color with an alpha 0..1. */
+export function withAlpha(color: HexColor, alpha: number): string {
+  const value = Math.min(1, Math.max(0, alpha));
+  const red = Number.parseInt(color.slice(1, 3), 16);
+  const green = Number.parseInt(color.slice(3, 5), 16);
+  const blue = Number.parseInt(color.slice(5, 7), 16);
+  return `rgba(${red}, ${green}, ${blue}, ${value})`;
+}

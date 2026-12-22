@@ -20,7 +20,15 @@ export type ScaleName =
   | "Minor pentatonic"
   | "Blues";
 
-export type ChordQualityId = "M" | "m" | "7" | "m7" | "maj7" | "5";
+export type ChordQualityId =
+  | "M"
+  | "m"
+  | "7"
+  | "m7"
+  | "maj7"
+  | "5"
+  | "sus2"
+  | "sus4";
 
 export type EventHitStatus = 0 | 1 | 2; // 0: pending, 1: hit, 2: miss
 

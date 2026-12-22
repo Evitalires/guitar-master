@@ -161,6 +161,7 @@ describe("Physical position and written pitch", () => {
         {
           ...first,
           noteName: "Db",
+          octave: 4,
           pitchClass: 1,
           midi: 61,
           string: 4,
@@ -309,15 +310,17 @@ describe("Rhythmic spelling and attacks", () => {
     for (const song of HIGHWAY_SONGS) {
       const chart = songRhythmChart(song);
       expect(
-        chart.events.map((e) => [
-          e.id,
-          e.beat,
-          e.duration,
-          e.string,
-          e.fret,
-          e.spelling,
-          e.attack,
-        ]),
+        chart.events
+          .filter((e) => e.attack)
+          .map((e) => [
+            e.id,
+            e.beat,
+            e.duration,
+            e.string,
+            e.fret,
+            e.spelling,
+            e.attack,
+          ]),
       ).toEqual(
         song.notes.map((e) => [
           e.id,

@@ -1,10 +1,12 @@
-# Estado actual — 2026-12-19
+# Estado actual — 2026-12-22
 
-Fase 6 (Aplicación y audio real) implementada en práctica y **abierta**: faltan validación acústica, rendimiento y revisión en equipo físico, y la aprobación visual de transiciones. [Evidencia de fase 6](phase-6.md).
+[Fase 6](phase-6.md) abierta. Pendientes acústica, rendimiento, dispositivos y aprobación visual.
 
-- [Practice Lab](practice-lab.md) en revisión visual y física. L-053 resuelto. Se conservan / y Mock Loop.
-- [Grabado](engraving-investigation.md): enmienda ADR-011 aprobada. Candidato B2 aislado en `src/engraving/` con 26 pruebas y evidencia en `docs/engraving-evidence/`; correcciones de revisión externa aplicadas ([nota](engraving-b2-review/review-corrections.md)). **Integración bloqueada hasta aprobación visual explícita**. Producción ya usa escala uniforme, composición `full`/`compact`/`minimal` y Mock Loop apilado por debajo de 814 px, conservando 120/240.
-- [F2-01](phase-2.md) abierto. Play pierde el foco al arrancar el audio. Las vistas dobles desbordan en 667 y 844. [Pendientes](phase-2-6-validation.md) de teléfono físico, glifos, técnicas y escucha comparativa.
+- Prioridad F6-02. Validar entradas reales y vueltas de Ode to Joy. [Song Builder](phase-0/roadmap.md) aplazado hasta después de fase 8.
+- [Audio acústico](acoustic-playback.md) integrado. My songs, JSON v1 y trastes 0–24 en prueba.
+- [Practice Lab](practice-lab.md) 4.1 con márgenes por objetivo y avisos de entrada. Falta validar Developing y Foundation con guitarra.
+- [Grabado](engraving-investigation.md): enmienda ADR-011 aprobada. Candidato B2 aislado en `src/engraving/` con 26 pruebas y evidencia en `docs/engraving-evidence/`; correcciones externas aplicadas ([nota](engraving-b2-review/review-corrections.md)). **Integración bloqueada hasta aprobación visual explícita**. Mock Loop apilado si ancho <814 y altura >520.
+- [F2-01](phase-2.md) abierto. Chrome conserva foco y encaja vistas dobles a 667 y 844. Falta aprobación visual. [Pendientes](phase-2-6-validation.md) de teléfono físico, glifos, técnicas y escucha comparativa.
 - Staff pitch guarda guitarra/concierto (ADR-012). [Últimas comprobaciones](progress.md) y [política de modelos](model-routing.md).
 
 Reemplaza este resumen cuando cambien fase, objetivo o bloqueos. Mantén menos de 400 tokens y conserva la historia en progress.md.
