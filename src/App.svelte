@@ -280,6 +280,19 @@ function collectChord(frame: DspAnalysisMessage) {
 }
 
 const viewOptions = $derived(availableViews(lesson));
+const showLaneRange = $derived(
+  visible("range") &&
+    (!lab || (!catalogSong && (previewItem ?? currentItem)?.type === "scale")),
+);
+const showHeadOptions = $derived(
+  visible("options") &&
+    ((!!stageScore && visible("view")) ||
+      visible("tempo") ||
+      (view !== "lane" && visible("layers"))),
+);
+const showLaneOptions = $derived(
+  visible("options") && (view === "lane" || showLaneRange),
+);
 let storedPitch = $state<"guitar" | "concert">("guitar");
 const pitch = $derived(lesson.locks?.pitch ?? storedPitch);
 const pitchKey = "guitar-master.staff-pitch";
@@ -3177,7 +3190,8 @@ $effect(() => {
 <Button disabled={!enabled("guitar")||guitarLoading} variant="outlined" onclick={toggleGuitar}>Guitar sound · {guitarSound ? "on" : "off"}
 </Button>
 </div>
-{#if lab && stageScore}
+{/if}
+{#if visible("guitar") && lab && stageScore}
 <label data-part="Audio.Guitar.Instrument">Playback instrument
 <select value={guitarInstrument} disabled={!enabled("guitar")||guitarLoading} onchange={e=>setGuitarInstrument(e.currentTarget.value)}>
 {#each INSTRUMENTS as instrument (instrument.id)}
@@ -3190,7 +3204,6 @@ $effect(() => {
 </label>
 {#if guitarLoading || guitarError}
 <span role="status">{guitarLoading ? "Loading guitar samples…" : guitarError}</span>
-{/if}
 {/if}
 {/if}
   {#if visible("drums")}
@@ -3412,24 +3425,31 @@ $effect(() => {
 {#if lab}
 <div class="lane-head">
 {#if visible("title")}{@render laneTitle()}{/if}
-{#if visible("feedback")}{@render timingFeedback()}{/if}
-</div>
-{:else if visible("title")}{@render laneTitle()}
-{/if}
-{#if visible("options")}
-<div class="lane-options" inert={!enabled("options")} data-part="Stage.Options">
-{#if lab && stageScore && visible("view")}
+{#if showHeadOptions}
+<div class="lane-head-options" inert={!enabled("options")}>
+{#if stageScore && visible("view")}
 <label data-part="Stage.View">View <select aria-label="Musical view" disabled={!enabled("view")||!!lesson.locks?.view} value={view} onchange={e=>preferredView=e.currentTarget.value as View}>
 {#each viewOptions as value}<option {value}>{views[value]}</option>
 {/each}
 </select>
 </label>
 {/if}
-{#if lab&&visible("tempo")}
+{#if visible("tempo")}
 <label data-part="Transport.Tempo">BPM <input type="number" min="30" max="240" aria-label="Tempo" value={tempo} disabled={!enabled("tempo")||lesson.locks?.tempo!==undefined} onchange={e=>{localTempo=Math.min(240,Math.max(30,e.currentTarget.valueAsNumber||tempo));e.currentTarget.value=String(localTempo)}}/>
 </label>
 {/if}
-{#if visible("range") && (!lab || (!catalogSong && (previewItem??currentItem)?.type==="scale"))}
+{#if view!=="lane" && visible("layers")}
+<button type="button" data-part="Stage.Layers" disabled={!enabled("layers")} onclick={openSettings}>Layers</button>
+{/if}
+</div>
+{/if}
+{#if visible("feedback")}{@render timingFeedback()}{/if}
+</div>
+{:else if visible("title")}{@render laneTitle()}
+{/if}
+{#if showLaneOptions}
+<div class="lane-options" inert={!enabled("options")} data-part="Stage.Options">
+{#if showLaneRange}
 <label data-part="Stage.Range" >Range <select title="Choose how many notes the practice lane reveals" disabled={!!catalogSong||!enabled("range")} value={stage} onchange={(e)=>{stage=Number(e.currentTarget.value) as ScaffoldingStage; rebuildPass();}}><option value={1}>Root anchors</option><option value={2}>First positions</option><option value={3}>Full scale</option>
 </select>
 </label>
@@ -3448,10 +3468,6 @@ $effect(() => {
 </label>
 {/if}
 <span class="lane-legend"><i class="legend-root"></i>Root <i class="legend-tone"></i>Scale degrees</span>
-{:else}
-{#if visible("layers")}
-<button type="button" data-part="Stage.Layers" disabled={!enabled("layers")} onclick={openSettings}>Layers</button>
-{/if}
 {/if}
 </div>
 {/if}
@@ -3649,7 +3665,6 @@ $effect(() => {
 .lab :is(button,a,input,select,canvas):focus-visible {outline:2px solid var(--color-primary);outline-offset:-2px}
 .lab .lane-options{display:flex;align-items:center;gap:var(--space-2);overflow-x:auto;white-space:nowrap;min-width:0}
 .lab .lane-options :is(input,select,button){font:500 var(--text-caption) var(--font-body);color:var(--text-primary);background:var(--bg-elevated);border:1px solid var(--border-subtle);padding:var(--space-1);border-radius:var(--radius-md);min-height:30px}
-.lab .lane-options input{width:64px}
 .lab .lane-options select{max-width:130px}
 .lab .lane-panel{display:flex;flex-direction:column;min-height:0}
 .lab .lane-panel>:not(.highway-wrap){flex:none}
@@ -3741,4 +3756,36 @@ $effect(() => {
  .lab .player-panel,.lab .mic-panel{min-height:0;padding:var(--space-1) var(--space-2)}
  .lab .mic-panel{gap:var(--space-2)}
 }
+.lab .lane-head{justify-content:flex-start}
+.lab .lane-head .lane-heading{flex:0 1 auto}
+.lab .lane-head .lane-heading .ready-indicator{flex:none}
+.lab .lane-head-options{display:flex;align-items:center;gap:var(--space-2);flex:0 1 auto;min-width:0;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+.lab .lane-head-options::-webkit-scrollbar{display:none}
+.lab .lane-head-options label{display:flex;align-items:center;gap:5px;flex:none;color:var(--muted);font-size:10px;white-space:nowrap}
+.lab .lane-head-options :is(input,select,button){flex:none;font:500 var(--text-caption) var(--font-body);color:var(--text-primary);background:var(--bg-elevated);border:1px solid var(--border-subtle);padding:var(--space-1);border-radius:var(--radius-md);min-height:30px}
+.lab .lane-head-options input{width:64px}
+.lab .lane-head-options select{max-width:130px}
+.lab .lane-head .lane-position{margin-left:auto;flex:none}
+@media(min-width:1920px){
+ .lab .lane-head-options label{font-size:clamp(10px,.4vw,15px)}
+ .lab .lane-head-options select{font-size:clamp(10px,.4vw,15px);height:clamp(28px,1.5vw,42px)}
+}
+@media(max-width:520px) and (orientation:portrait){
+ .lab .lane-head{flex-wrap:wrap;row-gap:var(--space-1)}
+ .lab .lane-head-options{flex:1 1 auto}
+ .lab .lane-head .lane-position{flex:1 0 100%;justify-content:flex-end;margin-left:0}
+}
+.loop-markers button[data-part="Timeline.Start"],
+.loop-markers button[data-part="Timeline.End"],
+.player-panel>button[data-part="Transport.Metronome"] {
+  box-sizing: border-box;
+  flex: 0 0 39px;
+  width: 39px;
+  min-width: 39px;
+  padding-inline: 0;
+}
+.lab .player-panel>.loop-markers{flex:0 0 auto;width:auto}
+.lab .loop-markers button[data-part="Timeline.Start"],
+.lab .loop-markers button[data-part="Timeline.End"],
+.lab .player-panel>button[data-part="Transport.Metronome"]{flex:0 0 39px;width:39px;min-width:39px}
 </style>

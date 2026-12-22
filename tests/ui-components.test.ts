@@ -503,6 +503,46 @@ describe("core UI components", () => {
     expect(data).toContain("Ghost Sway");
   });
 
+  it("matches timeline loop markers to the metronome width", async () => {
+    const app = await Bun.file(
+      new URL("../src/App.svelte", import.meta.url),
+    ).text();
+    expect(app).toContain('data-part="Timeline.Start"');
+    expect(app).toContain('data-part="Timeline.End"');
+    expect(app).toContain('data-part="Transport.Metronome"');
+    expect(app).toContain('title="Set the loop start at the current beat"');
+    expect(app).toContain('title="Set the loop end at the current beat"');
+    expect(app).toMatch(
+      /\.loop-markers button\[data-part="Timeline\.Start"\][\s\S]*?\.player-panel>button\[data-part="Transport\.Metronome"\][\s\S]*?width: 39px;/,
+    );
+    expect(app).toMatch(
+      /\.lab \.player-panel>\.loop-markers\{flex:0 0 auto;width:auto\}/,
+    );
+    expect(app).toMatch(
+      /\.lab \.player-panel>button\[data-part="Transport\.Metronome"\]\{flex:0 0 39px;width:39px;min-width:39px\}/,
+    );
+  });
+
+  it("places the Practice Lab view, tempo, and layers controls beside the stage status", async () => {
+    const app = await Bun.file(
+      new URL("../src/App.svelte", import.meta.url),
+    ).text();
+    const status = app.indexOf('data-part="Stage.Status"');
+    const headOptions = app.indexOf('class="lane-head-options"', status);
+    const view = app.indexOf('data-part="Stage.View"', headOptions);
+    const tempo = app.indexOf('data-part="Transport.Tempo"', view);
+    const layers = app.indexOf('data-part="Stage.Layers"', tempo);
+    const feedback = app.indexOf("{@render timingFeedback()}", layers);
+    const options = app.indexOf('data-part="Stage.Options"', feedback);
+    expect(status).toBeGreaterThan(-1);
+    expect(headOptions).toBeGreaterThan(status);
+    expect(view).toBeGreaterThan(headOptions);
+    expect(tempo).toBeGreaterThan(view);
+    expect(layers).toBeGreaterThan(tempo);
+    expect(feedback).toBeGreaterThan(layers);
+    expect(options).toBeGreaterThan(feedback);
+  });
+
   it("places the Practice Lab guitar sound control immediately before metronome", async () => {
     const app = await Bun.file(
       new URL("../src/App.svelte", import.meta.url),

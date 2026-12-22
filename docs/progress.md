@@ -9,6 +9,12 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 ## Hitos y bloqueos recientes
 
+- **2026-12-22 · Marcadores A/B alineados con el metrónomo**
+  - Cambios · `Timeline.Start` y `Timeline.End` comparten ancho fijo de 39 px con `Transport.Metronome` en el panel de reproducción, conservando sus `data-part` y el ajuste de Practice Lab. Añadida prueba de regresión en `tests/ui-components.test.ts`.
+  - Verificación · `bun run verify` — `bun run check` sin errores ni avisos y 484 pruebas correctas en 53 archivos.
+  - Visual · Pendiente la aprobación visual en navegador.
+  - Incidente · ninguno
+
 - **2026-12-20 · ChordSlab Liquid Chevron en styleguide, Mock Loop y Practice Lab**
   - Cambios · Motor compartido [ChordSlab](practice-lab.md#chordslab-liquid-chevron) en `src/renderer/chord-slab.ts` y `highway-primitives.ts`, con slab adaptativa, cápsula de trastes, marcadores, tipografía medida y cinco estados. `StyleguideView` demuestra direcciones, estados, voicings 6/5/4/3, exclusiones, al aire, trastes dobles, nombres largos, slab estrecha, palm mute y rake muerto; `HighwayCanvas` usa la fase del reloj y respeta movimiento reducido; Practice Lab y Mock Loop consumen el mismo motor.
   - Verificación · `bun run check` (tsc, svelte-check y biome, 0 errores), `bun test` — 426 pruebas en 49 archivos, 56384 aserciones, y `bun run build` correcto.
@@ -34,12 +40,6 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
   - Verificación · `bun test tests/harness.test.ts tests/codex-gm01.test.ts` — 27 pruebas, 218 aserciones.
   - Visual · Capturas SVG del control medidas, aprobación humana pendiente. H-010 y H-016 abiertos. Sin importaciones ni activación de recogida o routing.
   - Incidente · L-046, L-047, L-048
-
-- **2026-12-18 · H-014 y cobertura H-015**
-  - Cambios · Verificación de cierre y lecciones en state.ts, invalidación de recibos en verify.ts y pruebas de integración con repositorios temporales.
-  - Verificación · `bun test tests/harness.test.ts tests/task-router.test.ts` — 31 pruebas, 246 aserciones.
-  - Visual · No aplica al harness. H-015 sigue abierto para los siguientes incrementos. Router y recogida automática suspendidos.
-  - Incidente · L-045
 
 Archivo documental del 14 de diciembre de 2026 · [Conversación de diseño y Fase 0](archive/design-conversation/README.md). Se preservaron 33 mensajes, ocho citas y la imagen de referencia sin cambiar la fase activa.
 

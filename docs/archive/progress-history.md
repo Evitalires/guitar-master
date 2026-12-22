@@ -13,6 +13,12 @@ Historial completo de fases y sesiones anteriores movido desde [docs/progress.md
   - H-012 cerrado tras revisión estándar. Doctor correcto y 6 pruebas de harness con 53 aserciones. Registro real pendiente en H-013.
   - H-007 · [Inventario local](../model-routing.md#inventario-local-h-007) y 19 pruebas de harness y router con 127 aserciones. Pendientes integración y revisión arquitectónica. Router suspendido y B2 pendiente de aprobación visual.
 
+- **2026-12-18 · H-014 y cobertura H-015**
+  - Cambios · Verificación de cierre y lecciones en state.ts, invalidación de recibos en verify.ts y pruebas de integración con repositorios temporales.
+  - Verificación · `bun test tests/harness.test.ts tests/task-router.test.ts` — 31 pruebas, 246 aserciones.
+  - Visual · No aplica al harness. H-015 sigue abierto para los siguientes incrementos. Router y recogida automática suspendidos.
+  - Incidente · L-045
+
 ## Sesión anterior
 
 - **2026-12-16 · Investigación de grabado musical**
