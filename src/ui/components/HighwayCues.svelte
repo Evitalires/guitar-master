@@ -67,7 +67,7 @@ const cards = $derived(
     : [],
 );
 // The showcase owns the face and bevel. Degree/layer colors identify
-// timed spans on the sustain, never replace the technique's own colors.
+// timed spans, never replace the technique's own colors.
 const bodies = $derived(
   (scene.techniques ?? []).map((pill) => {
     const marks = pill.marks.map((m) => m.articulation);
@@ -164,9 +164,10 @@ export function paint(
     const height = face + depth;
     element.style.transform = `translate3d(${x}px,${row.y - height / 2}px,0)`;
     element.style.setProperty("--scale", String(scale));
+    // The body runs for the whole sustain, never narrower than its labels.
     element.style.setProperty(
       "--pill-width",
-      `${Math.max(cue.size.face, Math.min(cue.size.width, cue.room / scale))}px`,
+      `${Math.max(56 * cue.positions.length, (cue.sustain - 2) / scale)}px`,
     );
     element.style.height = `${height}px`;
     const elapsed = (projection.songStartX ?? SONG_START_X) - SONG_GUTTER - x;
@@ -211,13 +212,8 @@ export function paint(
 <div class="lane" bind:this={lane}>
   {#each gestures as cue (cue.key)}
     <div hidden class="gesture" data-event-id={cue.pill.id} title={cue.description}>
-      <div class="sustain" aria-hidden="true" style:width={`${cue.sustain}px`}>
-        {#each cue.positions as p}
-          <span style:width={`${p.width}px`} style:background={p.color}></span>
-        {/each}
-      </div>
       <div class="body">
-        <TechniquePill bind:this={views[cue.key]} positions={cue.positions} marks={cue.marks} />
+        <TechniquePill bind:this={views[cue.key]} positions={cue.positions} marks={cue.marks} spans={cue.positions.map((p) => p.width)} />
       </div>
     </div>
   {/each}
@@ -231,16 +227,6 @@ export function paint(
     transform-origin: left top;
     transform: scale(var(--scale));
   }
-  .sustain {
-    position: absolute;
-    top: 50%;
-    height: 4px;
-    transform: translateY(-50%);
-    display: flex;
-    border-radius: var(--radius-full);
-    overflow: hidden;
-  }
-  .sustain span {flex-shrink:0;}
   .gesture,.rail button {position:absolute;top:0;left:0;}
   button,dialog {background:var(--bg-elevated);color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:var(--radius-md);}
   button {cursor:pointer;font:600 var(--text-label)/1 var(--font-mono);padding:var(--space-3);}

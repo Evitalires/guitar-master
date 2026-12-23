@@ -11,11 +11,24 @@ let {
   positions,
   marks,
   state = "default",
+  spans,
 }: {
   positions: readonly TechniquePosition[];
   marks: readonly Articulation[];
   state?: TechniqueState;
+  /** Duration of each position. When given, the body covers the whole sustain. */
+  spans?: readonly number[];
 } = $props();
+const total = $derived(spans?.reduce((sum, span) => sum + span, 0) ?? 0);
+// The icon sits where the next note starts; a lone note keeps it by its number.
+function markLeft(index: number) {
+  if (spans && positions.length === 1) return "80px";
+  if (spans && total > 0) {
+    const before = spans.slice(0, index + 1).reduce((sum, v) => sum + v, 0);
+    return `${(100 * before) / total}%`;
+  }
+  return `${positions.length === 1 ? 65 : (100 * (index + 1)) / positions.length}%`;
+}
 const size = $derived(techniqueSize(positions.length));
 let body: HTMLDivElement | undefined;
 
@@ -77,6 +90,7 @@ const description = $derived(
   class="pill"
   data-state={state}
   class:single={positions.length === 1}
+  class:stretched={Boolean(spans)}
   style:width={`var(--pill-width, ${size.width}px)`}
   style:--pill-height={`${size.face}px`}
   style:--pill-lift={`${size.lift}px`}
@@ -84,13 +98,13 @@ const description = $derived(
   aria-label={description}
 >
   <span class="pill-depth" aria-hidden="true">
-    {#each positions as p}
-      <span class="depth-half {p.tone}"></span>
+    {#each positions as p, i}
+      <span class="depth-half {p.tone}" style:flex-grow={spans?.[i]}></span>
     {/each}
   </span>
   <span class="pill-face" aria-hidden="true">
-    {#each positions as p}
-      <span class="half {p.tone}" class:long={p.label.length > 4} data-event-id={p.id}>
+    {#each positions as p, i}
+      <span class="half {p.tone}" class:long={p.label.length > 4} data-event-id={p.id} style:flex-grow={spans?.[i]}>
         {#if p.above}<span class="name">{p.above}</span>{/if}
         {p.label}
       </span>
@@ -98,7 +112,7 @@ const description = $derived(
     {#each marks as mark, index}
       {@const connector = CONNECTORS[mark]}
       {@const origin = positions[index]}
-      {@const left = `${positions.length === 1 ? 65 : (100 * (index + 1)) / positions.length}%`}
+      {@const left = markLeft(index)}
       <span class="symbol" style:left={left}>
         {#if connector === "slide"}
           <svg
@@ -379,6 +393,31 @@ const description = $derived(
 
   .half, .depth-half {
     flex: 1 1 0;
+  }
+
+  .pill.stretched :is(.half, .depth-half) {
+    min-width: 56px;
+  }
+
+  /* Each note's number marks where that note starts. */
+  .pill.stretched .half {
+    justify-items: start;
+    padding: 0 0 0 10px;
+  }
+
+  .pill.stretched .half + .half {
+    padding-left: 28px;
+  }
+
+  .pill.stretched .badge {
+    top: 2px;
+    min-width: 30px;
+    height: 30px;
+    font-size: 24px;
+  }
+
+  .pill.stretched.single .name {
+    left: 30px;
   }
 
   .half.long {
