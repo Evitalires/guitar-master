@@ -61,7 +61,7 @@ function frame(
     fillRect() {},
     fill() {},
     arc(_x: number, y: number, radius: number) {
-      if (radius === 5) balls.push(y);
+      if (radius === 8) balls.push(y);
     },
     ellipse() {},
     closePath() {},

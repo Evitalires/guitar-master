@@ -12,6 +12,7 @@ export interface CanvasPalette {
   readonly colorTertiary: HexColor;
   readonly colorDanger: HexColor;
   readonly colorNeutral: HexColor;
+  readonly ballRing: HexColor;
   readonly textPrimary: HexColor;
   readonly textMuted: HexColor;
 
@@ -104,6 +105,7 @@ export const PALETTE = {
   colorTertiary: "#A855F7",
   colorDanger: "#EF4444",
   colorNeutral: "#374151",
+  ballRing: "#FFFFFF",
   textPrimary: "#F3F4F6",
   textMuted: "#9CA3AF",
 

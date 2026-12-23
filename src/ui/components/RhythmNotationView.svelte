@@ -1925,7 +1925,7 @@ $effect(() => {
 
 <style>
   .rhythm-notation.stageOnly {border:0;}
-  .staff-cue {position:absolute;top:-5px;margin-left:-5px;width:10px;height:10px;border-radius:var(--radius-full);background:var(--ui-accent);box-shadow:0 0 0 1px var(--bg-canvas);z-index:2;}
+  .staff-cue {position:absolute;top:-8px;margin-left:-8px;width:16px;height:16px;border:2.5px solid var(--ball-ring);border-radius:var(--radius-full);background:var(--ui-accent);z-index:3;}
   .rhythm-notation {
     display: grid;
     gap: 10px;
@@ -2153,8 +2153,8 @@ $effect(() => {
     left: 0;
     width: 2px;
     border-radius: 1px;
-    background: var(--color-primary);
-    box-shadow: 0 0 10px var(--color-primary);
+    background: var(--feedback-hit);
+    box-shadow: 0 0 10px var(--feedback-hit);
     transform: translateX(-1px);
     pointer-events: none;
   }

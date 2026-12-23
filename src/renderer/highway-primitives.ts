@@ -1230,9 +1230,11 @@ export function drawHitLine(
 ): void {
   const near = projectTravelPoint(lateral, 0, 0, projection);
   const far = projectTravelPoint(lateral, 1, 0, projection);
-  const color = projection.songLoopBeats
-    ? PALETTE.colorPrimary
-    : PALETTE.colorSecondary;
+  const color = PALETTE.colorSecondary;
+  // Song scenes run the line edge to edge, so it continues from the staff above.
+  const song = Boolean(projection.songLoopBeats);
+  const top = song ? { x: far.x, y: 0 } : far;
+  const bottom = song ? { x: near.x, y: projection.height } : near;
 
   ctx.save();
   ctx.lineCap = "round";
@@ -1241,15 +1243,15 @@ export function drawHitLine(
   ctx.strokeStyle = color;
   ctx.lineWidth = active ? 8 : 5;
   ctx.beginPath();
-  ctx.moveTo(near.x, near.y);
-  ctx.lineTo(far.x, far.y);
+  ctx.moveTo(bottom.x, bottom.y);
+  ctx.lineTo(top.x, top.y);
   ctx.stroke();
 
   ctx.globalAlpha = 0.95;
   ctx.lineWidth = 2.4;
   ctx.beginPath();
-  ctx.moveTo(near.x, near.y);
-  ctx.lineTo(far.x, far.y);
+  ctx.moveTo(bottom.x, bottom.y);
+  ctx.lineTo(top.x, top.y);
   ctx.stroke();
 
   ctx.fillStyle = color;
@@ -2002,14 +2004,14 @@ export function drawHighwayScene(
       front.beginPath();
       front.arc(
         (projection.songStartX ?? SONG_START_X) - SONG_GUTTER,
-        point.y,
-        5,
+        Math.max(10, point.y),
+        8,
         0,
         Math.PI * 2,
       );
       front.fillStyle = PALETTE.colorPrimary;
-      front.strokeStyle = PALETTE.bgCanvas;
-      front.lineWidth = 2;
+      front.strokeStyle = PALETTE.ballRing;
+      front.lineWidth = 2.5;
       front.fill();
       front.stroke();
       front.restore();

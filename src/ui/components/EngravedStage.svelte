@@ -77,7 +77,7 @@ $effect(() => {
         fixedSize: true,
         scrolling: true,
       },
-    )}</div><div class="b2-header">${renderEngravingHeader(layout)}</div><div class="b2-playhead" aria-hidden="true" style="top:0;height:${layout.viewBox.height}px;left:${playheadX(projection)}px"></div>`;
+    )}</div><div class="b2-header">${renderEngravingHeader(layout)}</div><div class="b2-playhead" aria-hidden="true" style="left:${playheadX(projection)}px"></div>`;
     failed = false;
     report?.(Math.ceil(layout.viewBox.height));
     if (targets?.length) {
@@ -96,7 +96,8 @@ $effect(() => {
           targets,
           clock.loopAt(now).beat,
           chart.loopBeats,
-          (t) => (tops.get(t.beat) ?? rest) - layout.viewBox.y - 7,
+          (t) =>
+            Math.max(9, (tops.get(t.beat) ?? rest) - layout.viewBox.y - 10),
           reduced,
         );
         ball.hidden = !point;
@@ -135,13 +136,13 @@ $effect(() => {
 <div class="engraved" hidden={legacy} bind:this={root} role="img" aria-label={input.ariaLabel}></div>
 
 <style>
- .engraved{position:relative;width:100%;overflow:hidden;background:var(--bg-canvas)}
+ .engraved{position:relative;width:100%;height:100%;overflow:hidden;background:var(--bg-canvas)}
  .engraved[hidden]{display:none}
  .engraved :global(.b2-svg){display:block;overflow:visible}
  .engraved :global(.b2-track){position:relative;width: max-content;will-change: transform}
  .engraved :global(.b2-header){position: absolute;inset: 0 auto auto 0;background: var(--bg-canvas);pointer-events: none}
  .engraved :global(.b2-fixed-header){display: block}
- .engraved :global(.b2-playhead){position: absolute;width: 2px;border-radius: 1px;background: var(--color-primary);box-shadow: 0 0 10px var(--color-primary);transform: translateX(-1px);pointer-events: none}
+ .engraved :global(.b2-playhead){position:absolute;top:0;bottom:0;width:3px;margin-left:-1.5px;background:var(--feedback-hit);box-shadow:0 0 10px var(--feedback-hit);pointer-events:none}
  .engraved :global(.b2-staff-line){stroke: var(--text-muted);opacity: 0.5}
  .engraved :global(.b2-barline),.engraved :global(.b2-ledger){stroke: var(--text-primary);opacity: 0.85}
  .engraved :global(.b2-stem){stroke: var(--text-primary);stroke-linecap: round}
@@ -161,5 +162,5 @@ $effect(() => {
  .engraved :global(.b2-count),.engraved :global(.b2-lyric){fill: var(--text-muted)}
  .engraved :global(.b2-hit){fill: transparent;pointer-events: all}
  .engraved :global(.staff-rule){position:absolute;left:0;right:0;height:1px;background:var(--text-muted);opacity:0.5}
- .engraved :global(.tempo-ball){position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--color-primary);pointer-events:none}
+ .engraved :global(.tempo-ball){position:absolute;z-index:3;width:16px;height:16px;margin:-8px 0 0 -8px;border:2.5px solid var(--ball-ring);border-radius:50%;background:var(--color-primary);pointer-events:none}
 </style>

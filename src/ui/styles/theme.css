@@ -18,6 +18,7 @@
   --color-tertiary: #a855f7; /* Purple: SRS review / electives / harmonics */
   --color-danger: #ef4444; /* Coral: missed note / sharp-flat warning */
   --color-neutral: #374151; /* Slate: neutral scale degrees, ghosts and muted marks */
+  --ball-ring: #ffffff; /* Tempo ball outline */
 
   /* Text */
   --text-primary: #f3f4f6;
