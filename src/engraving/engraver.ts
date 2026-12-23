@@ -145,6 +145,10 @@ export type AnnotationTextMeasurer = (
 ) => Bounds | undefined;
 
 export interface EngravingOptions {
+  /** Set false to drop the bar-number row. */
+  readonly measureNumbers?: boolean;
+  /** Stem length in staff spaces (default 3). */
+  readonly stemSpaces?: number;
   /** Optional browser-provided ink metrics relative to x=0, baseline=0. */
   readonly measureAnnotationText?: AnnotationTextMeasurer;
   /** Explicit active learning aids survive compact/minimal composition. */
@@ -532,8 +536,8 @@ export function buildEngraving(
   if (!Number.isFinite(staffSpace) || staffSpace < 6) {
     throw new RangeError("staffSpace must be finite and at least 6 design px");
   }
-  if (staffSpace > 10) {
-    throw new RangeError("staffSpace above 10 design px is not part of B2");
+  if (staffSpace > 14) {
+    throw new RangeError("staffSpace above 14 design px is not part of B2");
   }
   const pitch = options.pitch ?? "guitar";
   const policy = options.policy ?? "full";
@@ -544,6 +548,7 @@ export function buildEngraving(
     }
   }
   for (const aid of options.requiredAssistance ?? []) flags[aid] = true;
+  if (options.measureNumbers === false) flags.measure = false;
 
   const draftText = (
     kind: EngravedAnnotation["kind"],
@@ -569,7 +574,7 @@ export function buildEngraving(
 
   const G = staffSpace;
   const HALF = G / 2;
-  const STEM_LEN = 3 * G;
+  const STEM_LEN = (options.stemSpaces ?? 3) * G;
   const BEAM_T = 0.5 * G;
   const LINE_W = 0.13 * G;
   const HEAD_W = 1.18 * G;
@@ -1847,8 +1852,8 @@ export function composeEngraving(
     minStaffSpace,
     options.staffSpace ?? (options.optimizeStaffSpace ? 10 : 6),
   );
-  if (!Number.isFinite(preferred) || preferred > 10)
-    throw new RangeError("staffSpace must be between 6 and 10");
+  if (!Number.isFinite(preferred) || preferred > 14)
+    throw new RangeError("staffSpace must be between 6 and 14");
   const sizes = [preferred];
   if (options.optimizeStaffSpace) {
     for (let size = preferred - 0.5; size > minStaffSpace; size -= 0.5)
@@ -1861,6 +1866,8 @@ export function composeEngraving(
     requiredAssistance: options.requiredAssistance,
     visibleAssistance: options.visibleAssistance,
     measureAnnotationText: options.measureAnnotationText,
+    stemSpaces: options.stemSpaces,
+    measureNumbers: options.measureNumbers,
   };
   const allPolicies: AnnotationPolicyId[] = ["full", "compact", "minimal"];
   const requested = options.policy;

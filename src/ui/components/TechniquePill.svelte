@@ -77,7 +77,7 @@ const description = $derived(
   class="pill"
   data-state={state}
   class:single={positions.length === 1}
-  style:width={`${size.width}px`}
+  style:width={`var(--pill-width, ${size.width}px)`}
   style:--pill-height={`${size.face}px`}
   style:--pill-lift={`${size.lift}px`}
   role="img"
@@ -258,8 +258,17 @@ const description = $derived(
     padding-right: 35%;
   }
 
-  .pill .half, .pill .badge {
+  .pill .half {
     color: var(--highway-pill-ink);
+    font-size: 35px;
+  }
+
+  .pill .half:is(.slate *, .slate) {
+    color: var(--text-primary);
+  }
+
+  .pill .badge {
+    color: var(--text-primary);
     -webkit-text-stroke: 2px var(--highway-pill-outline);
     paint-order: stroke fill;
   }

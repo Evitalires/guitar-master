@@ -131,7 +131,7 @@ export const PALETTE = {
   highwayChordOpenInk: "#E2E9F1",
   highwayChordExcluded: "#AAB6C5",
   highwayChordMarkerInk: "#202733",
-  highwayPillInk: "#FFFFFF",
+  highwayPillInk: "#0B0F17",
   highwayPillOutline: "#000000",
   highwayChordActiveFaceLight: "#FFD45B",
   highwayChordActiveFill: "#F7B829",

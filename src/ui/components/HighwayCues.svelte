@@ -8,8 +8,9 @@ import {
   SONG_START_X,
   diagramFrames,
   previewLaps,
+  projectFretboardRow,
+  songPillSize,
   songPillX,
-  techniqueFrame,
   techniqueRoom,
 } from "../../renderer/highway-projection";
 import {
@@ -25,7 +26,13 @@ let {
   scene,
   diagrams,
   length,
-}: { scene: MockHighwayScene; diagrams: boolean; length: number } = $props();
+  extrusion = 7,
+}: {
+  scene: MockHighwayScene;
+  diagrams: boolean;
+  length: number;
+  extrusion?: number;
+} = $props();
 const laps = $derived(previewLaps(length));
 const singleVoicing = $derived(
   scene.chords.filter((c) => c.diagram).length === 1,
@@ -148,10 +155,20 @@ export function paint(
       x + Math.max(cue.sustain, cue.size.width) < 0 || x >= projection.width;
     if (element.hidden !== hidden) element.hidden = hidden;
     if (hidden) continue;
-    const frame = techniqueFrame(projection, cue.pill.z, cue.size, cue.room);
-    element.style.transform = `translate3d(${x}px,${frame.top}px,0)`;
-    element.style.setProperty("--scale", String(frame.scale));
-    element.style.height = `${frame.height}px`;
+    // Same face and depth as a normal pill; a tight slot narrows the body only.
+    const row = projectFretboardRow(cue.pill.z, projection);
+    const normal = songPillSize(projection, extrusion, false);
+    const face = Math.max(9, normal.height * row.scale);
+    const depth = normal.extrusion * row.scale;
+    const scale = face / cue.size.face;
+    const height = face + depth;
+    element.style.transform = `translate3d(${x}px,${row.y - height / 2}px,0)`;
+    element.style.setProperty("--scale", String(scale));
+    element.style.setProperty(
+      "--pill-width",
+      `${Math.max(cue.size.face, Math.min(cue.size.width, cue.room / scale))}px`,
+    );
+    element.style.height = `${height}px`;
     const elapsed = (projection.songStartX ?? SONG_START_X) - SONG_GUTTER - x;
     const current = elapsed >= -1e-6 && elapsed < cue.duration - 1e-6;
     const result =

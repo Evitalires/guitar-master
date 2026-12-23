@@ -847,7 +847,7 @@ describe("core UI components", () => {
 
     const cues = await readComponent("HighwayCues.svelte");
     expect(cues).toContain("<TechniquePill");
-    expect(cues).toContain("techniqueFrame");
+    expect(cues).toContain("songPillSize");
     expect(cues).toContain("scale(var(--scale))");
     expect(cues).not.toMatch(/\.badge|\.symbol|\.pill-face|--live-pill/);
 

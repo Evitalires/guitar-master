@@ -18,8 +18,6 @@ type Props = Parameters<typeof RhythmNotationView>[1] & {
   chart: RhythmChart;
   clock: Pick<PlaybackClock, "loopAt">;
   staffPitch?: StaffPitch;
-  /** Height of the drawn notation, or undefined for the previous renderer. */
-  onHeight?: (height: number | undefined) => void;
 };
 
 let { visible = $bindable(), ...rest }: Props = $props();
@@ -38,7 +36,6 @@ $effect(() => {
   const height = input.chartMaxHeight ?? 240;
   const startX = input.tabStartX;
   const targets = input.targets;
-  const report = input.onHeight;
   let paintBall: ((now: number) => void) | undefined;
   // Beside the TAB, the staff reads pitch and rhythm; the slabs already show
   // chord names, strokes, dead strums and accents.
@@ -49,7 +46,6 @@ $effect(() => {
       !(companion && (aid === "chords" || aid === "strums")),
   );
   if (!host || needsLegacy) {
-    report?.(undefined);
     return;
   }
   const projection =
@@ -67,14 +63,16 @@ $effect(() => {
           events: chart.events.map((event) => ({
             ...event,
             accent: false,
-            technique: event.technique?.startsWith("×")
-              ? undefined
-              : event.technique,
+            technique: undefined,
           })),
         }
       : chart;
     const { layout } = composeEngraving(engraved, {
-      availableHeight: Math.max(1, height),
+      availableHeight: Math.max(1, height - 4),
+      staffSpace: 14,
+      // Bar numbers give their row back to the notes beside the TAB.
+      measureNumbers: !companion,
+      stemSpaces: companion ? 2.5 : 3,
       projection,
       pitch: staffPitch,
       policy: "full",
@@ -89,18 +87,18 @@ $effect(() => {
       (_, i) =>
         `<div class="staff-rule" style="top:${i * layout.staffSpace - layout.viewBox.y}px"></div>`,
     ).join("");
-    host.innerHTML = `${lines}<div class="b2-track">${renderEngravingSvg(
+    host.innerHTML = `<div class="b2-sheet" style="height:${layout.viewBox.height}px">${lines}<div class="b2-track">${renderEngravingSvg(
       layout,
       {
         laps: previewLaps(chart.loopBeats),
         fixedSize: true,
         scrolling: true,
       },
-    )}</div><div class="b2-header">${renderEngravingHeader(layout)}</div><div class="b2-playhead" aria-hidden="true" style="left:${playheadX(projection)}px"></div>`;
+    )}</div><div class="b2-header">${renderEngravingHeader(layout)}</div></div><div class="b2-playhead" aria-hidden="true" style="left:${playheadX(projection)}px"></div>`;
     failed = false;
-    report?.(Math.ceil(layout.viewBox.height));
     if (targets?.length) {
-      const ball = host.appendChild(document.createElement("div"));
+      const sheet = host.querySelector(".b2-sheet") ?? host;
+      const ball = sheet.appendChild(document.createElement("div"));
       ball.className = "tempo-ball";
       ball.style.left = `${playheadX(projection)}px`;
       // The ball lands just above the highest ink of each attack.
@@ -126,7 +124,6 @@ $effect(() => {
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     failed = true;
-    report?.(undefined);
     return;
   }
   const handle = bindEngravingPlayback({
@@ -155,7 +152,7 @@ $effect(() => {
 <div class="engraved" class:companion={input.tabStartX !== undefined} hidden={legacy} bind:this={root} role="img" aria-label={input.ariaLabel}></div>
 
 <style>
- .engraved{position:relative;width:100%;height:100%;overflow:hidden;background:var(--bg-canvas)}
+ .engraved{display:flex;flex-direction:column;justify-content:center;position:relative;width:100%;height:100%;overflow:hidden;background:var(--bg-canvas)}
  .engraved[hidden]{display:none}
  .engraved :global(.b2-svg){display:block;overflow:visible}
  .engraved :global(.b2-track){position:relative;width: max-content;will-change: transform}
@@ -187,4 +184,5 @@ $effect(() => {
  .engraved.companion :global(.b2-track){z-index:1}
  .engraved.companion :global(.b2-header){z-index:2}
  .engraved :global(.tempo-ball){position:absolute;z-index:3;width:16px;height:16px;margin:-8px 0 0 -8px;border:2.5px solid var(--ball-ring);border-radius:50%;background:var(--color-primary);pointer-events:none}
+ .engraved :global(.b2-sheet){position:relative;flex:none}
 </style>

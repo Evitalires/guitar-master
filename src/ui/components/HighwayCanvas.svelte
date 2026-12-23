@@ -473,7 +473,7 @@ onMount(() => {
     </div>
   {/if}
   {#if scene && clock && (scene.chords.length || scene.techniques?.length)}
-    <HighwayCues bind:this={cues} {scene} {diagrams} length={scene.loopBeats ?? clock.getLoopBeats()}/>
+    <HighwayCues bind:this={cues} {scene} {diagrams} {extrusion} length={scene.loopBeats ?? clock.getLoopBeats()}/>
   {/if}
   <canvas
     bind:this={canvas}

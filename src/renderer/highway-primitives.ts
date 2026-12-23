@@ -708,11 +708,7 @@ function drawPillText(
   y: number,
   maxWidth?: number,
 ) {
-  ctx.strokeStyle = PALETTE.highwayPillOutline;
   ctx.fillStyle = PALETTE.highwayPillInk;
-  ctx.lineWidth = 2;
-  ctx.lineJoin = "round";
-  ctx.strokeText(label, x, y, maxWidth);
   ctx.fillText(label, x, y, maxWidth);
 }
 
@@ -990,7 +986,8 @@ function paintChordSlabFace(
     ? left + width * 0.82
     : full
       ? capsuleEnd + markerSpacing * 0.33
-      : left + width / 2;
+      : // Repeat strokes move left, into the fret column of the first stroke.
+        Math.min(layout.markerX, left + width / 2);
   if (frets && span) {
     const arm = muted
       ? Math.min(width * 0.064, spacing * 0.16)
@@ -1533,7 +1530,8 @@ export function drawNotePill(
   ctx.lineWidth = Math.max(1, (isHit ? 2 : 1.4) * scale);
   ctx.stroke();
 
-  const fontSize = Math.max(9, Math.min(29, Math.round(height * 0.66)));
+  // Standard pill label: 0.79 of the face, shared with the technique pills.
+  const fontSize = Math.max(11, Math.min(35, Math.round(height * 0.79)));
   ctx.font = `700 ${fontSize}px "Space Grotesk", system-ui, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";

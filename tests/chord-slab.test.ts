@@ -770,7 +770,8 @@ it("keeps strokes, capsule, crosses and directions on the same rows across feedb
             direction === "up",
           );
           if (variant === "ContinuationChordSlab") {
-            expect(arrow[0]?.[0]).toBe(width / 2);
+            // Repeat strokes sit in the left arrow column, never past centre.
+            expect(Number(arrow[0]?.[0])).toBeLessThanOrEqual(width / 2);
             expect(texts).toEqual(["PM"]);
           }
           if (muted) {
