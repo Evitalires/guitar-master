@@ -569,7 +569,7 @@ export function buildEngraving(
 
   const G = staffSpace;
   const HALF = G / 2;
-  const STEM_LEN = 3.5 * G;
+  const STEM_LEN = 3 * G;
   const BEAM_T = 0.5 * G;
   const LINE_W = 0.13 * G;
   const HEAD_W = 1.18 * G;
@@ -1594,7 +1594,8 @@ export function buildEngraving(
         "b2-count",
       ),
     );
-    const { placed, edge } = placeRow(countDrafts, bottomCursor, "below");
+    // Counts sit directly under the lowest ink.
+    const { placed, edge } = placeRow(countDrafts, bottomCursor, "below", 0);
     commitBelow(placed);
     if (placed.length > 0) bottomCursor = edge;
   }

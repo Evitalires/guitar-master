@@ -18,6 +18,8 @@ type Props = Parameters<typeof RhythmNotationView>[1] & {
   chart: RhythmChart;
   clock: Pick<PlaybackClock, "loopAt">;
   staffPitch?: StaffPitch;
+  /** Height of the drawn notation, or undefined for the previous renderer. */
+  onHeight?: (height: number | undefined) => void;
 };
 
 let { visible = $bindable(), ...rest }: Props = $props();
@@ -36,9 +38,13 @@ $effect(() => {
   const height = input.chartMaxHeight ?? 240;
   const startX = input.tabStartX;
   const targets = input.targets;
+  const report = input.onHeight;
   let paintBall: ((now: number) => void) | undefined;
   const aids = assistance.filter((aid) => input.visible?.[aid] ?? true);
-  if (!host || needsLegacy) return;
+  if (!host || needsLegacy) {
+    report?.(undefined);
+    return;
+  }
   const projection =
     startX === undefined
       ? MOCK_LOOP_PROJECTION
@@ -73,6 +79,7 @@ $effect(() => {
       },
     )}</div><div class="b2-header">${renderEngravingHeader(layout)}</div><div class="b2-playhead" aria-hidden="true" style="top:0;height:${layout.viewBox.height}px;left:${playheadX(projection)}px"></div>`;
     failed = false;
+    report?.(Math.ceil(layout.viewBox.height));
     if (targets?.length) {
       const ball = host.appendChild(document.createElement("div"));
       ball.className = "tempo-ball";
@@ -99,6 +106,7 @@ $effect(() => {
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     failed = true;
+    report?.(undefined);
     return;
   }
   const handle = bindEngravingPlayback({

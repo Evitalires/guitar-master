@@ -56,8 +56,16 @@ let height = $state(240);
 let width = $state(0);
 const songStartX = $derived(practiceStartX(width));
 const staff = $derived(view.startsWith("staff"));
-const scoreHeight = $derived(
+const scoreBudget = $derived(
   view === "staff" ? height : Math.min(200, Math.floor(height * 0.4)),
+);
+// The staff takes what its notation needs, plus room below the counts.
+const SCORE_PADDING = 10;
+let drawnHeight = $state<number>();
+const scoreHeight = $derived(
+  view === "staff" || drawnHeight === undefined
+    ? scoreBudget
+    : Math.min(drawnHeight + SCORE_PADDING, Math.floor(height * 0.55)),
 );
 const instrumentHeight = $derived(
   Math.max(1, height - (staff ? scoreHeight : 0)),
@@ -82,7 +90,7 @@ const scene = $derived(
 <div class="practice-stage" data-part="Stage" data-view={view} bind:clientHeight={height} bind:clientWidth={width}>
  {#if staff}
   <div data-part="Stage.Staff" style:height={scoreHeight+"px"}>
-   <EngravedStage compact tabStartX={view==="staff-tab"?songStartX:undefined} stageOnly showFingeringControl staffPitch={pitch} {visible} {chart} {clock} targets={view==="staff-tab"&&!visible.mirror?undefined:targets} {playing} chartMaxHeight={Math.max(1,scoreHeight)} {tempo} {tempoUnit} ariaLabel={song.title+" staff"}/>
+   <EngravedStage compact tabStartX={view==="staff-tab"?songStartX:undefined} stageOnly showFingeringControl staffPitch={pitch} {visible} {chart} {clock} targets={view==="staff-tab"&&!visible.mirror?undefined:targets} {playing} chartMaxHeight={Math.max(1,scoreBudget)} onHeight={(value:number|undefined)=>(drawnHeight=value)} {tempo} {tempoUnit} ariaLabel={song.title+" staff"}/>
   </div>
  {/if}
  {#if view==="staff-fret"}
