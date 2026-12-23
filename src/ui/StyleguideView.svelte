@@ -90,6 +90,7 @@ import PageHeader from "./components/PageHeader.svelte";
 import PairSwitchDrillWidget from "./components/PairSwitchDrillWidget.svelte";
 import PickingBadge from "./components/PickingBadge.svelte";
 import PlaylistBar from "./components/PlaylistBar.svelte";
+import PlaylistModal from "./components/PlaylistModal.svelte";
 import RhythmNotationView from "./components/RhythmNotationView.svelte";
 import SearchInput from "./components/SearchInput.svelte";
 import Select from "./components/Select.svelte";
@@ -600,6 +601,7 @@ const hasHighway = $derived(
 const effectiveHorizon = $derived(shown.vanishingY);
 const hasStaff = $derived(highwayViewMode.startsWith("standard"));
 const layers = ["chords", "counts", "strums", "lyrics", "fingering"] as const;
+let demoModal = $state<PlaylistModal>();
 let demoPlaylist = $state(
   appendPlaylistEntries(createPlaylistState(), [
     createPlaylistEntry({
@@ -4037,7 +4039,16 @@ function report(action: string, title: string): void {
           <PlaylistBar
             entries={demoPlaylist.entries}
             activeEntryId={demoPlaylist.activeEntryId}
+            onOpen={() => demoModal?.open()}
             onSelectEntry={(id) => (demoPlaylist = selectPlaylistEntry(demoPlaylist, id))}
+            onReorder={(from, to) => (demoPlaylist = reorderPlaylistEntries(demoPlaylist, from, to))}
+            onClear={() => (demoPlaylist = clearPlaylist(demoPlaylist))}
+          />
+          <PlaylistModal
+            bind:this={demoModal}
+            entries={demoPlaylist.entries}
+            activeEntryId={demoPlaylist.activeEntryId}
+            onSelect={(id) => (demoPlaylist = selectPlaylistEntry(demoPlaylist, id))}
             onReorder={(from, to) => (demoPlaylist = reorderPlaylistEntries(demoPlaylist, from, to))}
             onClear={() => (demoPlaylist = clearPlaylist(demoPlaylist))}
           />

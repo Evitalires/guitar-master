@@ -125,6 +125,7 @@ import Checkbox from "./ui/components/Checkbox.svelte";
 import EmptyState from "./ui/components/EmptyState.svelte";
 import MicrophoneInput from "./ui/components/MicrophoneInput.svelte";
 import PlaylistBar from "./ui/components/PlaylistBar.svelte";
+import PlaylistModal from "./ui/components/PlaylistModal.svelte";
 import Select from "./ui/components/Select.svelte";
 import SettingsGroup from "./ui/components/SettingsGroup.svelte";
 import SettingsNav from "./ui/components/SettingsNav.svelte";
@@ -441,7 +442,7 @@ function setPitch(v: string) {
 }
 type MicStatus = "off" | "calibrating" | "listening" | "error";
 type FeedbackTone = "neutral" | "perfect" | "early" | "late" | "miss";
-type SessionTab = "queue" | "electives";
+type SessionTab = "queue" | "library";
 
 const synth = new ReferenceSynth();
 const mic = new MicController();
@@ -546,11 +547,10 @@ function showCue(cue?: StageCue) {
     }, 900);
 }
 let micPitchClarity = $state<number | null>(null);
-let showElectives = $state(false);
 let showRoutine = $state(false);
 let showSettings = $state(false);
 let settingsDialog = $state<HTMLDialogElement>();
-let routineDialog = $state<HTMLDialogElement>();
+let playlistModal = $state<PlaylistModal>();
 let searchText = $state("");
 let activeFilter = $state("All");
 let notice = $state("");
@@ -578,11 +578,11 @@ $effect(() => {
 
 function openRoutine(): void {
   showRoutine = true;
-  routineDialog?.showModal();
+  playlistModal?.open();
 }
 
 function closeRoutine(): void {
-  routineDialog?.close();
+  playlistModal?.close();
   showRoutine = false;
 }
 
@@ -2573,7 +2573,6 @@ function addRandomExercises(): void {
     syncExerciseBuilder(playlistEntryToQueueItem(first) ?? undefined);
   }
   sessionTab = "queue";
-  showElectives = false;
   persist();
   if (wasEmpty && first && !isPlaying && activePlayback.source === "none") {
     loadPlaylistEntry(first);
@@ -2593,7 +2592,6 @@ function addElective(id: string): void {
   if (wasEmpty && first && !isPlaying && activePlayback.source === "none") {
     syncExerciseBuilder(playlistEntryToQueueItem(first) ?? undefined);
   }
-  showElectives = false;
   sessionTab = "queue";
   persist();
   if (wasEmpty && first && !isPlaying && activePlayback.source === "none") {
@@ -3034,7 +3032,7 @@ $effect(() => {
   const diagnostic = enabled("diagnostics");
   const wait = enabled("wait");
   untrack(() => {
-    if (!routine && routineDialog?.open) closeRoutine();
+    if (!routine && showRoutine) closeRoutine();
     if (!diagnostic && scenario !== "off") {
       resetPass();
       scenario = "off";
@@ -3775,42 +3773,20 @@ $effect(() => {
 />
 </section>
 {/if}
-<dialog data-part="Routine" id="routine-dialog" bind:this={routineDialog} class="routine-modal" aria-labelledby="routine-title" onclose={() => showRoutine = false}>
-<section class="routine-panel">
-<div data-part="Routine.Title" class="routine-heading"><strong id="routine-title">Your routine</strong>
-<button type="button" data-part="Routine.Queue" title="Edit and reorder your exercise queue" onclick={() => {sessionTab="queue";showElectives=false;}}>Queue</button>
-<button type="button" data-part="Routine.Browse" title="Find and add an elective exercise" onclick={() => {sessionTab="electives";showElectives=true;}}>Browse</button>
-<button type="button" data-part="Routine.Close" title="Close the routine panel" onclick={closeRoutine} aria-label="Close routine" class="routine-close">×</button>
-</div>
-{#if showElectives || sessionTab === "electives"}
-<input data-part="Routine.Search" title="Filter the exercise library by name" bind:value={searchText} placeholder="Search electives"/>
-<div class="filter-row">
+{#snippet playlistLibrary()}
+<div class="pm-filters">
 {#each ["All","Genres","Techniques","Ear Training"] as filter}
-<button type="button" data-part={"Routine.Filter."+filter} title="Filter electives by category" class:filter-active={activeFilter===filter} onclick={() => activeFilter=filter}>{filter}
-</button>
+<button type="button" data-part={"Routine.Filter."+filter} aria-pressed={activeFilter===filter} onclick={() => activeFilter=filter}>{filter}</button>
 {/each}
 </div>
-<div class="elective-grid">
+<div class="pm-grid">
 {#each filteredElectives as elective}
-<button type="button" data-part={"Routine.Elective."+elective.id} title="Add this elective to your queue" onclick={() => addElective(elective.id)}><strong>{elective.title}</strong><small>{elective.description}</small>
-</button>
+<button type="button" data-part={"Routine.Elective."+elective.id} title="Add this elective to your queue" onclick={() => addElective(elective.id)}><strong>{elective.title}</strong><small>{elective.description}</small></button>
+{:else}<p>No matching exercises.</p>
 {/each}
 </div>
-{:else}
-{#if queue.length === 0}<p class="routine-empty">Your queue is empty. Add a scale, chord, or elective.</p>
-{:else}
-{#each queue as item,index (item.id)}
-<div data-part={"Routine.Item."+item.id} class="routine-item">
-<button type="button" title="Load this exercise for practice" onclick={() => chooseQueueItem(index)}>{index+1}. {entryTitle(item)}
-</button>
-<button type="button" title="Move this exercise earlier" onclick={() => moveQueueItem(index,-1)} disabled={index===0}>↑</button>
-<button type="button" title="Move this exercise later" onclick={() => moveQueueItem(index,1)} disabled={index===queue.length-1}>↓</button>
-<button type="button" title="Remove this exercise from the queue" onclick={() => removeQueueItem(index)}>×</button>
-</div>
-{/each}
-{/if}
-{/if}
-<div class="routine-actions">
+{/snippet}
+{#snippet playlistActions()}
 {#if visible("restart")}<button disabled={!enabled("restart")} data-part="Routine.Restart" type="button" title="Restart the current practice pass" onclick={resetPass}>↺ Restart</button>
 {/if}
 {#if visible("next")}<button disabled={!enabled("next")} data-part="Routine.Skip" type="button" title="Move to the next exercise" onclick={skipItem}>↠ Skip</button>
@@ -3821,9 +3797,21 @@ $effect(() => {
 {#if visible("wait")}
 <button disabled={!enabled("wait")||mixedStudy||simulating} data-part="Routine.Wait" type="button" title="Pause between notes until you play each one" class:option-active={waitMode} onclick={toggleWait}>Ⅱ Wait mode</button>
 {/if}
-</div>
-</section>
-</dialog>
+{/snippet}
+<PlaylistModal
+  bind:this={playlistModal}
+  bind:tab={sessionTab}
+  bind:query={searchText}
+  entries={playlistState.entries}
+  activeEntryId={currentEntry?.id ?? null}
+  library={playlistLibrary}
+  actions={playlistActions}
+  onSelect={selectPlaylistEntryById}
+  onReorder={reorderPlaylist}
+  onRemove={removeQueueItem}
+  onClear={confirmClearPlaylist}
+  onClose={() => (showRoutine = false)}
+/>
 <section role="group" aria-label="Practice lane" data-part="Stage.Panel" class="lane-panel">
 {#if lab}
 <div class="lane-head">
@@ -3979,20 +3967,20 @@ $effect(() => {
 </div>
 <style>
 :global(*){box-sizing:border-box}:global(:root){font-family:var(--font-body);background:var(--bg-canvas);color:var(--text-primary)}:global(body){margin:0;min-width:320px;min-height:100vh;background:var(--bg-canvas)}:global(button),:global(input),:global(select){font:inherit}:global(button){color:inherit}:global(button:focus-visible),:global(select:focus-visible),:global(input:focus-visible),:global(canvas:focus-visible){outline:2px solid #86b4f4;outline-offset:2px}
-.practice-app{--surface:#20212a;--border:#363742;--muted:#9b9ca7;min-height:100vh;padding:8px 12px;background:linear-gradient(140deg,#1c1d26,#15161d);color:#eee}.practice-app.light{background:#f2f3f7;color:#222}.app-header{display:grid;grid-template-columns:auto minmax(100px,1fr) auto auto;align-items:center;gap:12px;min-height:50px;padding-bottom:7px}.app-mark{display:grid;place-items:center;width:42px;height:42px;border:1px solid #41424d;border-radius:12px;background:#292a34;text-decoration:none;font-size:24px}.header-stats{display:flex;gap:6px}.header-stats span{display:flex;align-items:center;gap:6px;padding:0 9px;height:36px;border:1px solid #33343f;border-radius:11px;background:#24252e;font-size:11px;white-space:nowrap}.header-actions{display:flex}.settings-toggle{height:37px;border:1px solid #474853;border-radius:10px;background:#292a34}.settings-toggle{width:36px;border:0;background:none;font-size:19px}.practice-layout{display:grid;gap:8px;max-width:1800px;margin:auto}.routine-panel{padding:9px;border:1px solid var(--border);border-radius:10px;background:var(--surface)}.routine-panel button{margin:2px;padding:6px 9px;border:1px solid var(--border);border-radius:7px;background:#292a34;cursor:pointer}.session-bar{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(220px,1fr);align-items:center;gap:8px;padding:6px 8px;border:1px solid #2d2e37;border-radius:10px;background:#20212a}.picker-tools{display:flex;align-items:center;gap:6px;min-width:0}.picker-tools select,.lane-options select{max-width:130px;height:31px;padding:0 7px;border:0;border-radius:8px;background:#2b2c36;color:inherit;font-size:10px}.segmented{display:flex;gap:2px;padding:3px;background:#181920;border-radius:12px}.segmented button{border:0;border-radius:10px;background:none;padding:6px 10px;color:var(--muted);transition:background-color 140ms ease,color 140ms ease}.segmented .segment-active{border-radius:10px;background:#383944;color:white}.picker-tools>button{padding:7px 9px;border:1px solid #383944;border-radius:8px;background:#292a34;white-space:nowrap}.routine-panel>div:first-child{display:flex;align-items:center;justify-content:space-between}.routine-item{display:flex;align-items:center;gap:5px;padding:5px;border-bottom:1px solid var(--border)}.routine-item button:first-child{margin-right:auto}.elective-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px}.elective-grid button{display:grid;text-align:left}.elective-grid small{color:var(--muted)}.filter-row{display:flex;overflow:auto}.lane-panel{padding:8px 10px 6px;border:1px solid #2d2e37;border-radius:12px;background:#20212a;min-width:0}.lane-heading{display:flex;align-items:center;gap:10px;min-height:26px}.lane-heading h1{margin:0;font-size:14px;font-weight:550}.ready-indicator{font-size:9px;color:#77bc92}.lane-options{display:flex;align-items:center;gap:12px;min-height:33px;overflow:auto}.lane-options label{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:10px;white-space:nowrap}.lane-legend{margin-left:auto;color:var(--muted);font-size:9px;white-space:nowrap}.highway-wrap{position:relative;overflow:hidden;border:1px solid #383944;border-radius:10px;background:#1c1d25}.highway-canvas{display:block;width:100%;height:clamp(165px,35vh,380px);cursor:pointer;touch-action:manipulation}.lane-position{display:flex;justify-content:space-between;padding-top:4px;color:var(--muted);font-size:9px}.roll-canvas{width:100%;height:12px;display:block;margin-top:3px;border:0;border-radius:8px;background:#292a34;touch-action:none}.bottom-controls{display:contents}.session-bar,.lane-panel{grid-column:1/-1}.player-panel{grid-column:span 9}.mic-panel{grid-column:span 3}.player-panel,.mic-panel{position:relative;min-height:65px;display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid #3a3b46;border-radius:14px;background:#20212a}.play-button{width:47px;height:47px;border:1px solid #45414f;border-radius:13px;background:#342e3d;font-size:18px}.speed-slider{position:relative;flex:1}.speed-slider input{width:100%;accent-color:#62ae89}.speed-slider output{position:absolute;right:0;top:-25px;padding:4px 8px;border:1px solid #3a3b46;border-radius:15px;background:#2a2b35;font-size:10px}.audio-bars{height:43px;flex:1;display:flex;align-items:end;gap:3px;border-left:1px solid #ddd;padding-left:5px}.audio-bars i{height:calc(20% + (var(--i,1)*1%));width:5%;background:#518dac}.audio-bars i:nth-child(3n){height:55%;background:#c99559}.audio-bars i:nth-child(4n){height:82%;background:#885fc0}.audio-bars i:nth-child(5n){height:95%;background:#c85562}.player-panel>button:not(.play-button){height:42px;padding:0 10px;border:1px solid #393a45;border-radius:9px;background:#282933}.option-active{color:#98dbb2!important}.mic-panel{flex-direction:column;justify-content:center;gap:4px}.mic-panel>button{min-height:43px;display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid #48434f;border-radius:11px;background:#302a39}.mic-panel>button span{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:#40384b}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.toast{position:fixed;z-index:20;bottom:12px;left:50%;transform:translateX(-50%);padding:8px 12px;border:1px solid #555;border-radius:8px;background:#292a34}
+.practice-app{--surface:#20212a;--border:#363742;--muted:#9b9ca7;min-height:100vh;padding:8px 12px;background:linear-gradient(140deg,#1c1d26,#15161d);color:#eee}.practice-app.light{background:#f2f3f7;color:#222}.app-header{display:grid;grid-template-columns:auto minmax(100px,1fr) auto auto;align-items:center;gap:12px;min-height:50px;padding-bottom:7px}.app-mark{display:grid;place-items:center;width:42px;height:42px;border:1px solid #41424d;border-radius:12px;background:#292a34;text-decoration:none;font-size:24px}.header-stats{display:flex;gap:6px}.header-stats span{display:flex;align-items:center;gap:6px;padding:0 9px;height:36px;border:1px solid #33343f;border-radius:11px;background:#24252e;font-size:11px;white-space:nowrap}.header-actions{display:flex}.settings-toggle{height:37px;border:1px solid #474853;border-radius:10px;background:#292a34}.settings-toggle{width:36px;border:0;background:none;font-size:19px}.practice-layout{display:grid;gap:8px;max-width:1800px;margin:auto}.session-bar{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(220px,1fr);align-items:center;gap:8px;padding:6px 8px;border:1px solid #2d2e37;border-radius:10px;background:#20212a}.picker-tools{display:flex;align-items:center;gap:6px;min-width:0}.picker-tools select,.lane-options select{max-width:130px;height:31px;padding:0 7px;border:0;border-radius:8px;background:#2b2c36;color:inherit;font-size:10px}.segmented{display:flex;gap:2px;padding:3px;background:#181920;border-radius:12px}.segmented button{border:0;border-radius:10px;background:none;padding:6px 10px;color:var(--muted);transition:background-color 140ms ease,color 140ms ease}.segmented .segment-active{border-radius:10px;background:#383944;color:white}.picker-tools>button{padding:7px 9px;border:1px solid #383944;border-radius:8px;background:#292a34;white-space:nowrap}.lane-panel{padding:8px 10px 6px;border:1px solid #2d2e37;border-radius:12px;background:#20212a;min-width:0}.lane-heading{display:flex;align-items:center;gap:10px;min-height:26px}.lane-heading h1{margin:0;font-size:14px;font-weight:550}.ready-indicator{font-size:9px;color:#77bc92}.lane-options{display:flex;align-items:center;gap:12px;min-height:33px;overflow:auto}.lane-options label{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:10px;white-space:nowrap}.lane-legend{margin-left:auto;color:var(--muted);font-size:9px;white-space:nowrap}.highway-wrap{position:relative;overflow:hidden;border:1px solid #383944;border-radius:10px;background:#1c1d25}.highway-canvas{display:block;width:100%;height:clamp(165px,35vh,380px);cursor:pointer;touch-action:manipulation}.lane-position{display:flex;justify-content:space-between;padding-top:4px;color:var(--muted);font-size:9px}.roll-canvas{width:100%;height:12px;display:block;margin-top:3px;border:0;border-radius:8px;background:#292a34;touch-action:none}.bottom-controls{display:contents}.session-bar,.lane-panel{grid-column:1/-1}.player-panel{grid-column:span 9}.mic-panel{grid-column:span 3}.player-panel,.mic-panel{position:relative;min-height:65px;display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid #3a3b46;border-radius:14px;background:#20212a}.play-button{width:47px;height:47px;border:1px solid #45414f;border-radius:13px;background:#342e3d;font-size:18px}.speed-slider{position:relative;flex:1}.speed-slider input{width:100%;accent-color:#62ae89}.speed-slider output{position:absolute;right:0;top:-25px;padding:4px 8px;border:1px solid #3a3b46;border-radius:15px;background:#2a2b35;font-size:10px}.audio-bars{height:43px;flex:1;display:flex;align-items:end;gap:3px;border-left:1px solid #ddd;padding-left:5px}.audio-bars i{height:calc(20% + (var(--i,1)*1%));width:5%;background:#518dac}.audio-bars i:nth-child(3n){height:55%;background:#c99559}.audio-bars i:nth-child(4n){height:82%;background:#885fc0}.audio-bars i:nth-child(5n){height:95%;background:#c85562}.player-panel>button:not(.play-button){height:42px;padding:0 10px;border:1px solid #393a45;border-radius:9px;background:#282933}.option-active{color:#98dbb2!important}.mic-panel{flex-direction:column;justify-content:center;gap:4px}.mic-panel>button{min-height:43px;display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid #48434f;border-radius:11px;background:#302a39}.mic-panel>button span{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:#40384b}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.toast{position:fixed;z-index:20;bottom:12px;left:50%;transform:translateX(-50%);padding:8px 12px;border:1px solid #555;border-radius:8px;background:#292a34}
 @media(orientation:landscape) and (max-height:600px){.practice-app{padding:4px 8px}.app-header{min-height:37px;padding-bottom:3px}.app-mark{width:34px;height:34px}.header-stats span{height:29px}.settings-toggle{height:33px}.practice-layout{gap:6px}.lane-panel{padding:5px 7px}.lane-options{min-height:27px}.highway-canvas{height:clamp(120px,38vh,220px)}.player-panel{grid-column:span 8}.mic-panel{grid-column:span 4}.player-panel,.mic-panel{min-height:49px;padding:4px 7px}.play-button{width:37px;height:37px}.audio-bars{height:34px}.player-panel>button:not(.play-button){height:35px}.mic-panel>button{min-height:32px}}
 @media(max-width:820px){.practice-app{padding:5px 7px}.app-header{grid-template-columns:auto minmax(60px,1fr) auto;gap:6px}.header-stats{grid-column:1/-1;grid-row:2;overflow:auto}.header-actions{grid-column:3;grid-row:1}.header-stats span{height:27px;font-size:9px}.session-bar{grid-template-columns:1fr}.picker-tools{overflow:auto}.player-panel{grid-column:span 8}.mic-panel{grid-column:span 4}.audio-bars{display:none}}
 @media(max-width:820px) and (orientation:landscape){.app-header{grid-template-columns:minmax(70px,1fr) auto auto;grid-template-rows:1fr;min-height:35px}.app-mark{display:none}.header-stats{grid-column:2;grid-row:1;overflow:visible}.header-actions{grid-column:3;grid-row:1}.session-bar{grid-template-columns:minmax(0,1.1fr) minmax(140px,.9fr)}.picker-tools{overflow:visible}.highway-canvas{height:clamp(115px,36vh,205px)}.player-panel{grid-column:span 8}.mic-panel{grid-column:span 4}}
 @media(max-width:520px) and (orientation:portrait){.app-header{grid-template-columns:auto minmax(0,1fr) auto}.app-mark{width:31px;height:31px}.picker-tools>button[aria-label="Import"],.picker-tools>button[aria-label="Export"]{display:none}.picker-tools select{max-width:86px}.lane-legend{display:none}.highway-canvas{height:clamp(170px,30vh,270px)}.player-panel,.mic-panel{grid-column:1/-1}.player-panel{flex-wrap:wrap}.loop-markers{display:flex;width:100%;justify-content:flex-end}.audio-bars{display:flex}}
-.settings-modal{width:min(420px,calc(100vw - 28px));max-height:min(82vh,560px);padding:0;border:1px solid #484954;border-radius:14px;background:#20212a;color:#eee;box-shadow:0 24px 80px #0009}.settings-modal::backdrop{background:#090a10b8;backdrop-filter:blur(3px)}.settings-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}.settings-heading strong{font-size:16px}.settings-heading .settings-close{width:34px;height:34px;padding:0;border:0;text-align:center;font-size:22px}.transport-icon{width:36px;height:42px;flex:none;border:1px solid #393a45;border-radius:9px;background:#282933}.speed-presets{display:grid;grid-template-columns:repeat(2,auto);gap:3px}.speed-presets button,.loop-markers button{padding:4px 6px;border:1px solid #393a45;border-radius:7px;background:#292a34;color:#c7c7d0;font-size:9px;white-space:nowrap}.speed-presets button.speed-active{border-color:#589276;color:#a4dfbd}.loop-markers{display:flex;gap:3px}.loop-markers button{font-size:8px}.player-panel{gap:6px}.speed-slider{min-width:65px}@media(max-width:820px) and (orientation:landscape){.speed-presets{display:none}.loop-markers{display:none}.transport-icon{width:30px;height:34px}}@media(max-width:520px) and (orientation:portrait){.transport-icon{width:32px;height:36px}.speed-presets{grid-template-columns:repeat(4,auto)}.loop-markers{display:none}}.practice-app{max-width:3600px;margin:0 auto;padding:clamp(8px,.8vw,24px) clamp(10px,1.2vw,40px)}.practice-layout{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));width:100%;max-width:3200px}.session-bar{grid-column:span 8;min-width:0}.routine-panel{grid-column:span 4;align-self:start;min-width:0}.lane-panel{grid-column:1/-1}.player-panel{grid-column:span 9;min-width:0}.mic-panel{grid-column:span 3;min-width:0}@media(min-width:1920px){.header-stats span{height:clamp(36px,2.2vw,52px);padding-inline:clamp(10px,.7vw,22px);font-size:clamp(12px,.42vw,16px)}.session-bar,.routine-panel,.lane-panel,.player-panel,.mic-panel{border-radius:clamp(10px,.45vw,18px)}.lane-heading h1{font-size:clamp(15px,.6vw,22px)}.lane-options label{font-size:clamp(10px,.4vw,15px)}.lane-options select{font-size:clamp(10px,.4vw,15px);height:clamp(28px,1.5vw,42px)}.highway-canvas{height:clamp(320px,34vh,760px)}.player-panel,.mic-panel{min-height:clamp(72px,4vw,120px)}.play-button{width:clamp(48px,3vw,86px);height:clamp(48px,3vw,86px)}.settings-toggle{font-size:clamp(13px,.48vw,18px)}}@media(max-width:1100px){.session-bar,.routine-panel{grid-column:1/-1}.routine-panel{position:fixed;z-index:30;top:76px;right:10px;bottom:10px;width:min(430px,calc(100vw - 20px));overflow:auto;box-shadow:0 16px 60px #000a}.player-panel{grid-column:span 8}.mic-panel{grid-column:span 4}}@media(max-width:820px) and (orientation:landscape){.practice-layout{gap:6px}.session-bar{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr)}.player-panel{grid-column:span 8}.mic-panel{grid-column:span 4}.highway-canvas{height:clamp(200px,38vh,340px)}}@media(max-width:520px) and (orientation:portrait){.session-bar,.routine-panel,.lane-panel,.player-panel,.mic-panel{grid-column:1/-1}.routine-panel{top:62px}.highway-canvas{height:clamp(190px,34vh,360px)}.picker-tools{flex-wrap:wrap}}.ui-icon{display:inline-block;width:18px;height:18px;flex:none;vertical-align:middle}.header-stats .ui-icon{width:15px;height:15px}.settings-toggle .ui-icon{width:19px;height:19px}.picker-tools>button .ui-icon{width:17px;height:17px}.picker-tools>button[title^="Add four random"]{display:inline-flex;align-items:center;gap:6px}.transport-icon{display:grid;place-items:center;padding:0}.transport-icon .ui-icon{width:20px;height:20px}.play-button{display:grid;place-items:center}.play-button .ui-icon{width:25px;height:25px}.player-panel>button .ui-icon{width:17px;height:17px}.player-panel>button:not(.play-button){display:inline-flex;align-items:center;justify-content:center;gap:6px}.mic-panel>button .mic-symbol{display:grid;place-items:center;flex:none}.mic-symbol .ui-icon{width:20px;height:20px}.ready-indicator{display:inline-flex;align-items:center;gap:6px}.ready-indicator i,.legend-root,.legend-tone{display:inline-block;width:7px;height:7px;border-radius:50%;background:#70bf8b}.lane-legend{display:flex;align-items:center;gap:5px}.legend-tone{margin-left:5px;background:#6096cf}
+.settings-modal{width:min(420px,calc(100vw - 28px));max-height:min(82vh,560px);padding:0;border:1px solid #484954;border-radius:14px;background:#20212a;color:#eee;box-shadow:0 24px 80px #0009}.settings-modal::backdrop{background:#090a10b8;backdrop-filter:blur(3px)}.settings-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}.settings-heading strong{font-size:16px}.settings-heading .settings-close{width:34px;height:34px;padding:0;border:0;text-align:center;font-size:22px}.transport-icon{width:36px;height:42px;flex:none;border:1px solid #393a45;border-radius:9px;background:#282933}.speed-presets{display:grid;grid-template-columns:repeat(2,auto);gap:3px}.speed-presets button,.loop-markers button{padding:4px 6px;border:1px solid #393a45;border-radius:7px;background:#292a34;color:#c7c7d0;font-size:9px;white-space:nowrap}.speed-presets button.speed-active{border-color:#589276;color:#a4dfbd}.loop-markers{display:flex;gap:3px}.loop-markers button{font-size:8px}.player-panel{gap:6px}.speed-slider{min-width:65px}@media(max-width:820px) and (orientation:landscape){.speed-presets{display:none}.loop-markers{display:none}.transport-icon{width:30px;height:34px}}@media(max-width:520px) and (orientation:portrait){.transport-icon{width:32px;height:36px}.speed-presets{grid-template-columns:repeat(4,auto)}.loop-markers{display:none}}.practice-app{max-width:3600px;margin:0 auto;padding:clamp(8px,.8vw,24px) clamp(10px,1.2vw,40px)}.practice-layout{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));width:100%;max-width:3200px}.session-bar{grid-column:span 8;min-width:0}.lane-panel{grid-column:1/-1}.player-panel{grid-column:span 9;min-width:0}.mic-panel{grid-column:span 3;min-width:0}@media(min-width:1920px){.header-stats span{height:clamp(36px,2.2vw,52px);padding-inline:clamp(10px,.7vw,22px);font-size:clamp(12px,.42vw,16px)}.session-bar,.lane-panel,.player-panel,.mic-panel{border-radius:clamp(10px,.45vw,18px)}.lane-heading h1{font-size:clamp(15px,.6vw,22px)}.lane-options label{font-size:clamp(10px,.4vw,15px)}.lane-options select{font-size:clamp(10px,.4vw,15px);height:clamp(28px,1.5vw,42px)}.highway-canvas{height:clamp(320px,34vh,760px)}.player-panel,.mic-panel{min-height:clamp(72px,4vw,120px)}.play-button{width:clamp(48px,3vw,86px);height:clamp(48px,3vw,86px)}.settings-toggle{font-size:clamp(13px,.48vw,18px)}}@media(max-width:1100px){.session-bar{grid-column:1/-1}.player-panel{grid-column:span 8}.mic-panel{grid-column:span 4}}@media(max-width:820px) and (orientation:landscape){.practice-layout{gap:6px}.session-bar{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr)}.player-panel{grid-column:span 8}.mic-panel{grid-column:span 4}.highway-canvas{height:clamp(200px,38vh,340px)}}@media(max-width:520px) and (orientation:portrait){.session-bar,.lane-panel,.player-panel,.mic-panel{grid-column:1/-1}.highway-canvas{height:clamp(190px,34vh,360px)}.picker-tools{flex-wrap:wrap}}.ui-icon{display:inline-block;width:18px;height:18px;flex:none;vertical-align:middle}.header-stats .ui-icon{width:15px;height:15px}.settings-toggle .ui-icon{width:19px;height:19px}.picker-tools>button .ui-icon{width:17px;height:17px}.picker-tools>button[title^="Add four random"]{display:inline-flex;align-items:center;gap:6px}.transport-icon{display:grid;place-items:center;padding:0}.transport-icon .ui-icon{width:20px;height:20px}.play-button{display:grid;place-items:center}.play-button .ui-icon{width:25px;height:25px}.player-panel>button .ui-icon{width:17px;height:17px}.player-panel>button:not(.play-button){display:inline-flex;align-items:center;justify-content:center;gap:6px}.mic-panel>button .mic-symbol{display:grid;place-items:center;flex:none}.mic-symbol .ui-icon{width:20px;height:20px}.ready-indicator{display:inline-flex;align-items:center;gap:6px}.ready-indicator i,.legend-root,.legend-tone{display:inline-block;width:7px;height:7px;border-radius:50%;background:#70bf8b}.lane-legend{display:flex;align-items:center;gap:5px}.legend-tone{margin-left:5px;background:#6096cf}
 .session-bar{grid-template-columns:minmax(0,1fr);align-items:stretch;gap:7px}.picker-tools{grid-column:1/-1;width:100%;min-width:0;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}.picker-tools>*{flex:0 0 auto}.picker-tools select{flex:0 1 155px;width:clamp(76px,12vw,155px);min-width:72px;max-width:155px}@media(max-width:820px) and (orientation:landscape){.session-bar{grid-template-columns:minmax(0,1fr)}.picker-tools{gap:4px}}@media(max-width:520px) and (orientation:portrait){.picker-tools{flex-wrap:wrap;overflow-x:visible}.picker-tools select{width:auto;max-width:105px;min-width:66px}}
 .session-bar{grid-column:1/-1;width:100vw;max-width:none;margin-left:calc((100% - 100vw)/2)}
-.routine-modal{overflow:hidden;width:min(760px,calc(100vw - 28px));max-height:min(82vh,700px);padding:0;border:1px solid #484954;border-radius:14px;background:#20212a;color:#eee;box-shadow:0 24px 80px #0009}.routine-modal::backdrop{background:#090a10b8;backdrop-filter:blur(3px)}.routine-panel{display:grid;gap:8px;max-height:min(82vh,700px);overflow:auto;padding:16px;border:0;border-radius:14px;background:#20212a}.routine-heading{position:sticky;top:-16px;z-index:1;display:flex;align-items:center;gap:8px;padding:4px 0 8px;background:#20212a}.routine-heading strong{margin-right:auto;font-size:18px}.routine-heading button{font-size:18px}
-.routine-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;min-width:0}.routine-actions button{min-width:0;margin:0;padding:8px 4px;overflow:hidden;text-align:center;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(10px,1.2vw,14px)}@media(max-width:420px){.routine-actions{gap:4px}.routine-actions button{padding-inline:2px;font-size:10px}}
-.routine-heading .routine-close{display:grid;place-items:center;width:38px;height:38px;margin-left:2px;flex:none;transition:background-color 160ms ease,border-color 160ms ease,color 160ms ease,transform 160ms ease,box-shadow 160ms ease}.routine-heading .routine-close:hover,.routine-heading .routine-close:focus-visible{border-color:#ff5368;background:#c9364d;color:#fff;transform:scale(1.08);box-shadow:0 0 14px #d83c5366}@media(prefers-reduced-motion:reduce){.routine-heading .routine-close{transition:none}}
+
+
+
 
 @media(max-width:820px){.app-header{grid-template-columns:auto minmax(0,1fr) auto}}@media(max-width:820px) and (orientation:landscape){.app-header{grid-template-columns:minmax(0,1fr) auto}.header-stats{grid-column:1;grid-row:1}.header-actions{grid-column:2;grid-row:1}}
-.routine-empty{margin:8px 2px;color:#9b9ca8;font-size:14px;text-align:center}
+
 :global(html:has(.practice-app)),:global(body:has(.practice-app)){width:100%;height:100%;overflow:hidden}
 .practice-app{width:100%;height:100vh;height:100dvh;min-height:0;max-width:none;margin:0;overflow:hidden;display:flex;flex-direction:column;padding:clamp(6px,.65vw,20px) clamp(8px,.9vw,28px)}
 .app-header{flex:none}
@@ -4064,7 +4052,7 @@ $effect(() => {
 }
 .lab {--surface:var(--bg-surface);--muted:var(--text-muted);--border:var(--border-subtle);font-family:var(--font-body)}
 .lab:not(.light){background:var(--bg-canvas);color:var(--text-primary)}
-.lab:not(.light) :is(.lane-panel,.session-bar,.player-panel,.mic-panel,.settings-modal,.routine-modal){background:var(--bg-surface);border-color:var(--border-subtle)}
+
 .lab :is(button,a,input,select,canvas):focus-visible {outline:2px solid var(--color-primary);outline-offset:-2px}
 .lab .lane-options{display:flex;align-items:center;gap:var(--space-2);overflow-x:auto;white-space:nowrap;min-width:0}
 .lab .lane-options :is(input,select,button){font:500 var(--text-caption) var(--font-body);color:var(--text-primary);background:var(--bg-elevated);border:1px solid var(--border-subtle);padding:var(--space-1);border-radius:var(--radius-md);min-height:30px}
