@@ -63,7 +63,12 @@ $effect(() => {
           events: chart.events.map((event) => ({
             ...event,
             accent: false,
-            technique: undefined,
+            // Short marks only: the TAB pills carry the fret numbers.
+            technique: event.technique?.startsWith("×")
+              ? undefined
+              : event.gesture?.articulation === "trill"
+                ? event.technique
+                : event.technique?.replace(/ \d+.*$/, ""),
           })),
         }
       : chart;

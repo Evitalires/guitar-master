@@ -69,6 +69,10 @@ const section = $derived(
 );
 const clock = $derived(projectionClock(player.clock, now));
 const chart = $derived(songRhythmChart(section));
+// Only the engraved staff also writes arrival notes; cues keep the attacks.
+const engravedChart = $derived(
+  songRhythmChart(section, undefined, { arrivals: true }),
+);
 const targets = $derived(visible.pulse ? landings(chart, follow) : undefined);
 const scene = $derived(
   songHighwayScene(
@@ -83,7 +87,7 @@ const scene = $derived(
 <div class="practice-stage" data-part="Stage" data-view={view} bind:clientHeight={height} bind:clientWidth={width}>
  {#if staff}
   <div data-part="Stage.Staff" style:height={scoreHeight+"px"}>
-   <EngravedStage compact tabStartX={view==="staff-tab"?songStartX:undefined} stageOnly showFingeringControl staffPitch={pitch} {visible} {chart} {clock} targets={view==="staff-tab"&&!visible.mirror?undefined:targets} {playing} chartMaxHeight={Math.max(1,scoreBudget)} {tempo} {tempoUnit} ariaLabel={song.title+" staff"}/>
+   <EngravedStage compact tabStartX={view==="staff-tab"?songStartX:undefined} stageOnly showFingeringControl staffPitch={pitch} {visible} chart={engravedChart} {clock} targets={view==="staff-tab"&&!visible.mirror?undefined:targets} {playing} chartMaxHeight={Math.max(1,scoreBudget)} {tempo} {tempoUnit} ariaLabel={song.title+" staff"}/>
   </div>
  {/if}
  {#if view==="staff-fret"}
