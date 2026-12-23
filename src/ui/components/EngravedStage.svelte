@@ -40,7 +40,14 @@ $effect(() => {
   const targets = input.targets;
   const report = input.onHeight;
   let paintBall: ((now: number) => void) | undefined;
-  const aids = assistance.filter((aid) => input.visible?.[aid] ?? true);
+  // Beside the TAB, the staff reads pitch and rhythm; the slabs already show
+  // chord names, strokes, dead strums and accents.
+  const companion = startX !== undefined;
+  const aids = assistance.filter(
+    (aid) =>
+      (input.visible?.[aid] ?? true) &&
+      !(companion && (aid === "chords" || aid === "strums")),
+  );
   if (!host || needsLegacy) {
     report?.(undefined);
     return;
@@ -54,7 +61,19 @@ $effect(() => {
           endPadding: 30,
         });
   try {
-    const { layout } = composeEngraving(chart, {
+    const engraved = companion
+      ? {
+          ...chart,
+          events: chart.events.map((event) => ({
+            ...event,
+            accent: false,
+            technique: event.technique?.startsWith("×")
+              ? undefined
+              : event.technique,
+          })),
+        }
+      : chart;
+    const { layout } = composeEngraving(engraved, {
       availableHeight: Math.max(1, height),
       projection,
       pitch: staffPitch,
@@ -133,7 +152,7 @@ $effect(() => {
 {#if legacy}
  <RhythmNotationView {...rest} bind:visible />
 {/if}
-<div class="engraved" hidden={legacy} bind:this={root} role="img" aria-label={input.ariaLabel}></div>
+<div class="engraved" class:companion={input.tabStartX !== undefined} hidden={legacy} bind:this={root} role="img" aria-label={input.ariaLabel}></div>
 
 <style>
  .engraved{position:relative;width:100%;height:100%;overflow:hidden;background:var(--bg-canvas)}
@@ -143,8 +162,9 @@ $effect(() => {
  .engraved :global(.b2-header){position: absolute;inset: 0 auto auto 0;background: var(--bg-canvas);pointer-events: none}
  .engraved :global(.b2-fixed-header){display: block}
  .engraved :global(.b2-playhead){position:absolute;top:0;bottom:0;width:3px;margin-left:-1.5px;background:var(--feedback-hit);box-shadow:0 0 10px var(--feedback-hit);pointer-events:none}
- .engraved :global(.b2-staff-line){stroke: var(--text-muted);opacity: 0.5}
+ .engraved :global(.b2-staff-line){stroke: var(--text-muted);opacity: 0.35}
  .engraved :global(.b2-barline),.engraved :global(.b2-ledger){stroke: var(--text-primary);opacity: 0.85}
+ .engraved :global(.b2-barline){opacity:0.4}
  .engraved :global(.b2-stem){stroke: var(--text-primary);stroke-linecap: round}
  .engraved :global(.b2-beam),.engraved :global(.b2-head),.engraved :global(.b2-dot),.engraved :global(.b2-accidental),.engraved :global(.b2-rest),.engraved :global(.b2-flag),.engraved :global(.b2-timesig),.engraved :global(.b2-chord),.engraved :global(.b2-strum),.engraved :global(.b2-measure){fill: var(--text-primary)}
  .engraved :global(.b2-ghost-head){fill: var(--bg-canvas);stroke: var(--text-muted)}
@@ -161,6 +181,10 @@ $effect(() => {
  .engraved :global(.b2-lyric){font-family: var(--font-body);font-size: 10px}
  .engraved :global(.b2-count),.engraved :global(.b2-lyric){fill: var(--text-muted)}
  .engraved :global(.b2-hit){fill: transparent;pointer-events: all}
- .engraved :global(.staff-rule){position:absolute;left:0;right:0;height:1px;background:var(--text-muted);opacity:0.5}
+ .engraved :global(.staff-rule){position:absolute;left:0;right:0;height:1px;background:var(--text-muted);opacity:0.35}
+ /* Notes read in front of the hit line; the TAB below keeps it solid. */
+ .engraved.companion :global(.b2-playhead){z-index:0;width:2px;margin-left:-1px;opacity:0.45;box-shadow:none}
+ .engraved.companion :global(.b2-track){z-index:1}
+ .engraved.companion :global(.b2-header){z-index:2}
  .engraved :global(.tempo-ball){position:absolute;z-index:3;width:16px;height:16px;margin:-8px 0 0 -8px;border:2.5px solid var(--ball-ring);border-radius:50%;background:var(--color-primary);pointer-events:none}
 </style>
