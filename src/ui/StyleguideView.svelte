@@ -3,6 +3,14 @@ import { onDestroy, onMount, untrack } from "svelte";
 import { BRIDGE_SAMPLES } from "../audio/clean-guitar";
 import { LabBacking } from "../audio/lab-backing";
 import { pitchClassName } from "../engine/notation";
+import {
+  appendPlaylistEntries,
+  clearPlaylist,
+  createPlaylistEntry,
+  createPlaylistState,
+  reorderPlaylistEntries,
+  selectPlaylistEntry,
+} from "../engine/playlist";
 import { articulationLabel } from "../engine/technique";
 import type { LabelMode, ScaleName } from "../engine/types";
 import type { ChordFret } from "../renderer/chord-slab";
@@ -81,6 +89,7 @@ import MusicalNumberTranslator from "./components/MusicalNumberTranslator.svelte
 import PageHeader from "./components/PageHeader.svelte";
 import PairSwitchDrillWidget from "./components/PairSwitchDrillWidget.svelte";
 import PickingBadge from "./components/PickingBadge.svelte";
+import PlaylistBar from "./components/PlaylistBar.svelte";
 import RhythmNotationView from "./components/RhythmNotationView.svelte";
 import SearchInput from "./components/SearchInput.svelte";
 import Select from "./components/Select.svelte";
@@ -184,6 +193,7 @@ const SECTION_LINKS: readonly {
   { id: "practice", num: "09", label: "Drills & Audio" },
   { id: "highway", num: "10", label: "3D Highway" },
   { id: "settings", num: "11", label: "Settings" },
+  { id: "playlist", num: "12", label: "Playlist" },
 ];
 
 const PREVIEW_ROOTS: readonly {
@@ -590,6 +600,21 @@ const hasHighway = $derived(
 const effectiveHorizon = $derived(shown.vanishingY);
 const hasStaff = $derived(highwayViewMode.startsWith("standard"));
 const layers = ["chords", "counts", "strums", "lyrics", "fingering"] as const;
+let demoPlaylist = $state(
+  appendPlaylistEntries(createPlaylistState(), [
+    createPlaylistEntry({
+      category: "song",
+      songId: "ode",
+      title: "Ode to Joy",
+    }),
+    createPlaylistEntry({
+      category: "scale",
+      root: 0,
+      scale: "Major (Ionian)",
+    }),
+    createPlaylistEntry({ category: "chord", root: 7, quality: "M" }),
+  ]),
+);
 const highwayRhythmChart = $derived(songRhythmChart(sourceSong));
 const highwayScene = $derived(
   songHighwayScene(highwaySong, tabLabel, previewColorMode, highwayRhythmChart),
@@ -4004,6 +4029,18 @@ function report(action: string, title: string): void {
               </p>
             </div>
           </div>
+        </section>
+
+        <section id="sg-playlist" class="sg-card" aria-labelledby="sg-playlist-title">
+          <h2 id="sg-playlist-title">12 · Playlist bar</h2>
+          <p>Click a chip to make it NOW, drag chips to reorder, or clear the list.</p>
+          <PlaylistBar
+            entries={demoPlaylist.entries}
+            activeEntryId={demoPlaylist.activeEntryId}
+            onSelectEntry={(id) => (demoPlaylist = selectPlaylistEntry(demoPlaylist, id))}
+            onReorder={(from, to) => (demoPlaylist = reorderPlaylistEntries(demoPlaylist, from, to))}
+            onClear={() => (demoPlaylist = clearPlaylist(demoPlaylist))}
+          />
         </section>
       </div>
     </div>
