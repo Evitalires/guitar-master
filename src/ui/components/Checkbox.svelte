@@ -3,17 +3,35 @@ interface Props {
   label: string;
   checked?: boolean;
   disabled?: boolean;
+  description?: string;
+  dataPart?: string;
+  onchange?: (checked: boolean) => void;
 }
 
-let { label, checked = $bindable(false), disabled = false }: Props = $props();
+let {
+  label,
+  checked = $bindable(false),
+  disabled = false,
+  description,
+  dataPart,
+  onchange,
+}: Props = $props();
+
+function handleChange(
+  event: Event & { currentTarget: HTMLInputElement },
+): void {
+  checked = event.currentTarget.checked;
+  onchange?.(checked);
+}
 </script>
 
-<label class="ui-checkbox" class:disabled>
+<label class="ui-checkbox" class:disabled data-part={dataPart}>
   <input
     class="ui-checkbox-input"
     type="checkbox"
-    bind:checked
-    {disabled}
+    checked={checked}
+    disabled={disabled}
+    onchange={handleChange}
   />
   <span class="ui-checkbox-box" aria-hidden="true">
     {#if checked}
@@ -22,7 +40,12 @@ let { label, checked = $bindable(false), disabled = false }: Props = $props();
       </svg>
     {/if}
   </span>
-  <span class="ui-checkbox-label">{label}</span>
+  <span class="ui-checkbox-text">
+    <span class="ui-checkbox-label">{label}</span>
+    {#if description}
+      <span class="ui-checkbox-desc">{description}</span>
+    {/if}
+  </span>
 </label>
 
 <style>
@@ -30,10 +53,25 @@ let { label, checked = $bindable(false), disabled = false }: Props = $props();
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
+    min-height: 40px;
+    padding-block: var(--space-1);
     color: var(--text-primary);
     font-size: var(--text-label);
     cursor: pointer;
     user-select: none;
+  }
+
+  .ui-checkbox-text {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .ui-checkbox-desc {
+    color: var(--text-muted);
+    font-size: var(--text-caption);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
   }
 
   .ui-checkbox.disabled {
@@ -51,6 +89,7 @@ let { label, checked = $bindable(false), disabled = false }: Props = $props();
   .ui-checkbox-box {
     display: grid;
     place-items: center;
+    flex: none;
     width: 18px;
     height: 18px;
     border-radius: var(--radius-sm);
@@ -72,5 +111,11 @@ let { label, checked = $bindable(false), disabled = false }: Props = $props();
 
   .ui-checkbox-input:focus-visible + .ui-checkbox-box {
     box-shadow: var(--focus-ring);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ui-checkbox-box {
+      transition: none;
+    }
   }
 </style>

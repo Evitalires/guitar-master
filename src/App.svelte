@@ -23,6 +23,40 @@ import {
   evaluateTimingFeedback,
 } from "./engine/grading";
 import {
+  type PlaylistEntry,
+  type PlaylistState,
+  appendPlaylistEntries,
+  clearPlaylist,
+  createPlaylistEntry,
+  createPlaylistState,
+  getActivePlaylistEntry,
+  getActivePlaylistIndex,
+  getUpcomingPlaylistEntries,
+  isPlaylistEmpty,
+  movePlaylistEntry,
+  playlistEntryTitle,
+  playlistEntryToQueueItem,
+  playlistToLegacyQueue,
+  queueItemToPlaylistEntry,
+  removePlaylistEntry,
+  replacePlaylistEntries,
+  resolvePlaylistAfterHydration,
+  selectPlaylistEntry,
+} from "./engine/playlist";
+import {
+  type ActivePlaybackRef,
+  EMPTY_ACTIVE_PLAYBACK,
+  completionMessageForReason,
+  createDetachedPlaybackRef,
+  createPlaylistPlaybackRef,
+  detachPlaybackAfterClear,
+  detachPlaybackAfterRemoval,
+  getScorablePlaylistEntryId,
+  resolvePlaylistEntryPlayable,
+  resolveProgressionAfterPass,
+  shouldRebuildAfterPlaylistMutation,
+} from "./engine/playlist-playback";
+import {
   type LiveCue,
   classifyInput,
   confidentMatch,
@@ -30,17 +64,6 @@ import {
   pitchCue,
   pitchLabel,
 } from "./engine/practice-input";
-import {
-  appendPracticeExercises,
-  createPracticeSessionState,
-  getCurrentPracticeExercise,
-  getUpcomingPracticeExercises,
-  movePracticeExercise,
-  removePracticeExercise,
-  replacePracticeQueue,
-  resolvePracticeSessionAfterHydration,
-  selectPracticeExercise,
-} from "./engine/practice-session";
 import { createInitialSrsState, updateSrsAfterPass } from "./engine/srs";
 import {
   CHORD_TYPES,
@@ -83,26 +106,39 @@ import {
   seekBeatFromRollX,
 } from "./renderer/timeline-roll";
 import {
+  CURRENT_PLAYLIST_VERSION,
   CURRENT_QUEUE_VERSION,
   type PersistedAppState,
   defaultAppState,
   exportSessionJson,
   loadAllSrsCards,
   loadAppState,
-  migratePersistedQueue,
-  parseImportedSessionJson,
+  migratePersistedPlaylist,
+  parseImportedPlaylistJson,
   saveAppState,
   saveSrsCard,
 } from "./storage/db";
 import GuitarTuner from "./ui/GuitarTuner.svelte";
 import Button from "./ui/components/Button.svelte";
+import Checkbox from "./ui/components/Checkbox.svelte";
+import EmptyState from "./ui/components/EmptyState.svelte";
 import MicrophoneInput from "./ui/components/MicrophoneInput.svelte";
+import Select from "./ui/components/Select.svelte";
+import SettingsGroup from "./ui/components/SettingsGroup.svelte";
+import SettingsNav from "./ui/components/SettingsNav.svelte";
+import SettingsRow from "./ui/components/SettingsRow.svelte";
+import Slider from "./ui/components/Slider.svelte";
+import Switch from "./ui/components/Switch.svelte";
 import TextField from "./ui/components/TextField.svelte";
 import {
   type PracticeReport,
   PracticeTrace,
   sessionReport,
 } from "./ui/practice-report";
+import {
+  SETTINGS_CATEGORIES,
+  type SettingsCategory,
+} from "./ui/settings-categories";
 
 import {
   COMMON_GROUND,
@@ -202,10 +238,16 @@ const enabled = (id: Part) =>
         "upcoming",
       ].includes(id)
     ));
-let practiceSession = $state(
-  createPracticeSessionState(defaultAppState().queue),
+let playlistState = $state<PlaylistState>(
+  defaultAppState().playlist ?? createPlaylistState(),
 );
-const currentItem = $derived(getCurrentPracticeExercise(practiceSession));
+let activePlayback = $state.raw<ActivePlaybackRef>(EMPTY_ACTIVE_PLAYBACK);
+const currentEntry = $derived(getActivePlaylistEntry(playlistState));
+const currentItem = $derived(
+  currentEntry
+    ? (playlistEntryToQueueItem(currentEntry) ?? undefined)
+    : undefined,
+);
 let stage = $state<ScaffoldingStage>(3);
 let catalogSong = $state.raw<HighwaySong>();
 let previewItem = $state.raw<QueueItem>();
@@ -417,8 +459,8 @@ const starOptions = ["–", "★", "★★", "★★★"];
 
 let saved = $state<PersistedAppState>(defaultAppState());
 let srsCards = $state<SrsCardState[]>([]);
-const queue = $derived(practiceSession.queue);
-const selectedIndex = $derived(practiceSession.selectedIndex);
+const queue = $derived(playlistState.entries);
+const selectedIndex = $derived(getActivePlaylistIndex(playlistState));
 let queueTouchedBeforeHydration = false;
 let appStateHydrated = $state(false);
 let sessionTab = $state<SessionTab>("queue");
@@ -514,6 +556,24 @@ let highwayCanvas = $state<HTMLCanvasElement>();
 let rollCanvas = $state<HTMLCanvasElement>();
 let importInput = $state<HTMLInputElement>();
 
+let selectedSettingsCategory = $state<SettingsCategory | null>(null);
+let settingsCategory = $derived<SettingsCategory>(
+  selectedSettingsCategory ?? (lab ? "practice" : "appearance"),
+);
+let settingsReturnFocus: HTMLElement | null = null;
+let settingsContentEl = $state<HTMLElement>();
+let compactSettingsNav = $state(false);
+
+$effect(() => {
+  const media = window.matchMedia("(max-width: 720px)");
+  const update = () => {
+    compactSettingsNav = media.matches;
+  };
+  update();
+  media.addEventListener("change", update);
+  return () => media.removeEventListener("change", update);
+});
+
 function openRoutine(): void {
   showRoutine = true;
   routineDialog?.showModal();
@@ -525,13 +585,40 @@ function closeRoutine(): void {
 }
 
 function openSettings(): void {
+  if (!settingsDialog?.open) {
+    settingsReturnFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+  }
   showSettings = true;
-  settingsDialog?.showModal();
+  if (!settingsDialog?.open) settingsDialog?.showModal();
+}
+
+function restoreSettingsFocus(): void {
+  const target = settingsReturnFocus;
+  settingsReturnFocus = null;
+  if (target?.isConnected) target.focus();
 }
 
 function closeSettings(): void {
-  settingsDialog?.close();
+  if (settingsDialog?.open) settingsDialog.close();
   showSettings = false;
+  restoreSettingsFocus();
+}
+
+function handleSettingsClose(): void {
+  cancelMeasurement();
+  learnChord();
+  showSettings = false;
+  restoreSettingsFocus();
+}
+
+function selectSettingsCategory(id: string): void {
+  if (id === settingsCategory) return;
+  if (!SETTINGS_CATEGORIES.some((item) => item.id === id)) return;
+  selectedSettingsCategory = id as SettingsCategory;
+  if (settingsContentEl) settingsContentEl.scrollTop = 0;
 }
 
 let playheadBeat = 0;
@@ -809,7 +896,7 @@ let rollState: TimelineRollState = {
   cameraX: null,
 };
 
-const upcomingItems = $derived(getUpcomingPracticeExercises(practiceSession));
+const upcomingItems = $derived(getUpcomingPlaylistEntries(playlistState, 5));
 const dueCount = $derived(
   srsCards.filter((card) => card.dueAt <= Date.now()).length,
 );
@@ -820,6 +907,7 @@ const itemTitle = (item: QueueItem): string => {
     ? `${root} ${item.scale}`
     : `${root}${CHORD_TYPES[item.quality].suffix} ${CHORD_TYPES[item.quality].name}`;
 };
+const entryTitle = (entry: PlaylistEntry): string => playlistEntryTitle(entry);
 const filteredElectives = $derived(
   ELECTIVE_CATALOG.filter((entry) => {
     const matchesCategory =
@@ -1000,10 +1088,23 @@ function rebuildPass(changeSource?: () => void): void {
     scenario = "off";
     localTempo = undefined;
   }
-  const selected = queue[selectedIndex];
+  const activeQueueItems = (() => {
+    if (activePlayback.source !== "playlist" || !activePlayback.entryId) {
+      return [];
+    }
+    const playable = resolvePlaylistEntryPlayable({
+      id: activePlayback.entryId,
+      artifact: activePlayback.artifact ?? {
+        category: "scale",
+        root: 0,
+        scale: "Major (Ionian)",
+      },
+    });
+    return playable.kind === "queue" ? playable.items : [];
+  })();
   const pass = song
     ? { events: practiceSong(song), totalBeats: song.loopBeats }
-    : buildPassFromQueue(selected ? [selected] : [], stage);
+    : buildPassFromQueue(activeQueueItems, stage);
   events = pass.events;
   totalBeats = pass.totalBeats;
   mic.setPolyphonic(!tuningOpen && events[0]?.kind === "chord");
@@ -1015,16 +1116,91 @@ function rebuildPass(changeSource?: () => void): void {
   configurePlayer();
 }
 
+function loadPlaylistEntry(entry: PlaylistEntry): boolean {
+  const playable = resolvePlaylistEntryPlayable(entry);
+  if (playable.kind === "missing") {
+    setFeedbackMessage(playable.reason);
+    return false;
+  }
+  if (playable.kind === "song") {
+    const found = library.find((item) => item.id === playable.songId);
+    if (!found) {
+      setFeedbackMessage(`${playlistEntryTitle(entry)} is unavailable`);
+      return false;
+    }
+    const nextSong =
+      found.id === COMMON_GROUND.id &&
+      playable.pattern &&
+      COMMON_PATTERNS.includes(
+        playable.pattern as (typeof COMMON_PATTERNS)[number],
+      )
+        ? commonGround(playable.pattern as (typeof COMMON_PATTERNS)[number])
+        : found;
+    rebuildPass(() => {
+      learnChord();
+      if (nextSong.id !== catalogSong?.id) localTempo = undefined;
+      if (nextSong.id === COMMON_GROUND.id && playable.pattern) {
+        pattern = playable.pattern as (typeof COMMON_PATTERNS)[number];
+      }
+      catalogSong = nextSong;
+      previewItem = undefined;
+      activePlayback = createPlaylistPlaybackRef(entry);
+      scenario = "off";
+      if (mixedStudy) waitMode = false;
+    });
+    setFeedbackMessage(studyLabel(nextSong));
+    return true;
+  }
+  const legacy = playlistEntryToQueueItem(entry) ?? undefined;
+  syncExerciseBuilder(legacy);
+  rebuildPass(() => {
+    learnChord();
+    localTempo = undefined;
+    catalogSong = undefined;
+    previewItem = undefined;
+    activePlayback = createPlaylistPlaybackRef(entry);
+    scenario = "off";
+    if (mixedStudy) waitMode = false;
+  });
+  setFeedbackMessage(playlistEntryTitle(entry));
+  return true;
+}
+
 function selectMaterial(next?: HighwaySong, exercise?: QueueItem) {
+  if (!next && !exercise) {
+    const active = getActivePlaylistEntry(playlistState);
+    if (active) {
+      loadPlaylistEntry(active);
+      return;
+    }
+    rebuildPass(() => {
+      learnChord();
+      localTempo = undefined;
+      catalogSong = undefined;
+      previewItem = undefined;
+      activePlayback = EMPTY_ACTIVE_PLAYBACK;
+      scenario = "off";
+    });
+    setFeedbackMessage("Playlist is empty");
+    return;
+  }
   rebuildPass(() => {
     learnChord();
     if (next?.id !== catalogSong?.id || !next) localTempo = undefined;
     catalogSong = next;
     previewItem = exercise;
+    activePlayback = createDetachedPlaybackRef(
+      next ? "catalog" : "preview",
+      next
+        ? { category: "song", songId: next.id, title: next.title }
+        : exercise
+          ? queueItemToPlaylistEntry(exercise).artifact
+          : null,
+    );
     scenario = "off";
     if (mixedStudy) waitMode = false;
   });
-  setFeedbackMessage(song ? studyLabel(song) : "Back to routine");
+  setFeedbackMessage(song ? studyLabel(song) : "Back to playlist");
 }
 
 function selectSong(next?: HighwaySong) {
@@ -1036,7 +1212,15 @@ function selectSong(next?: HighwaySong) {
 
 function persist(): void {
   if (!appStateHydrated) return;
-  saved = { ...saved, speed: userSpeed, theme, queue };
+  saved = {
+    ...saved,
+    speed: userSpeed,
+    theme,
+    queueVersion: CURRENT_QUEUE_VERSION,
+    playlistVersion: CURRENT_PLAYLIST_VERSION,
+    queue: playlistToLegacyQueue(playlistState),
+    playlist: playlistState,
+  };
   void saveAppState($state.snapshot(saved));
 }
 
@@ -2030,21 +2214,18 @@ function completePass(lapStart?: number): void {
     return;
   }
   bestScore = Math.max(bestScore, score);
-  const currentItemId = queue[selectedIndex]?.id;
-  if (currentItemId) {
+  const scorableId = getScorablePlaylistEntryId(activePlayback, playlistState);
+  if (scorableId) {
     saved = {
       ...saved,
       bestScores: {
         ...saved.bestScores,
-        [currentItemId]: Math.max(saved.bestScores[currentItemId] ?? 0, score),
+        [scorableId]: Math.max(saved.bestScores[scorableId] ?? 0, score),
       },
     };
-  }
-  const active = queue[selectedIndex];
-  if (active) {
     const card =
-      srsCards.find((entry) => entry.itemId === active.id) ??
-      createInitialSrsState(active.id, Date.now());
+      srsCards.find((entry) => entry.itemId === scorableId) ??
+      createInitialSrsState(scorableId, Date.now());
     const offsets = timingOffsetsMs.filter((_, index) => results[index] === 1);
     const averageOffset = offsets.length
       ? offsets.reduce((sum, value) => sum + value, 0) / offsets.length
@@ -2069,18 +2250,18 @@ function completePass(lapStart?: number): void {
 }
 
 function advanceQueue() {
-  if (
-    !song &&
-    !loopEnabled &&
-    queue.length > 1 &&
-    selectedIndex < queue.length - 1
-  ) {
-    practiceSession = selectPracticeExercise(
-      practiceSession,
-      selectedIndex + 1,
-    );
-    syncExerciseBuilder(getCurrentPracticeExercise(practiceSession));
-    rebuildPass();
+  const decision = resolveProgressionAfterPass(
+    playlistState,
+    activePlayback,
+    loopEnabled,
+  );
+  if (decision.action === "advance") {
+    playlistState = selectPlaylistEntry(playlistState, decision.nextEntry.id);
+    loadPlaylistEntry(decision.nextEntry);
+    return;
+  }
+  if (decision.action === "finish" && decision.reason !== "non-playlist") {
+    setFeedbackMessage(completionMessageForReason(decision.reason));
   }
 }
 
@@ -2303,9 +2484,7 @@ function handleTransportShortcut(event: KeyboardEvent): void {
   resetPass();
 }
 
-function syncExerciseBuilder(
-  item: QueueItem | undefined = queue[selectedIndex],
-): void {
+function syncExerciseBuilder(item: QueueItem | undefined = currentItem): void {
   if (!item) return;
   selectedRoot = item.root;
   scaleType = item.type === "scale";
@@ -2351,72 +2530,137 @@ function addSelected(): void {
   const item = selectedExercise(
     `${scaleType ? "scale" : "chord"}_${Date.now()}`,
   );
-  const wasEmpty = queue.length === 0;
+  const entry = createPlaylistEntry(queueItemToPlaylistEntry(item).artifact);
+  const wasEmpty = isPlaylistEmpty(playlistState);
   if (!appStateHydrated) queueTouchedBeforeHydration = true;
-  practiceSession = appendPracticeExercises(practiceSession, [item]);
-  if (wasEmpty) syncExerciseBuilder(item);
+  playlistState = appendPlaylistEntries(playlistState, [entry]);
+  if (wasEmpty && !isPlaying && activePlayback.source === "none") {
+    syncExerciseBuilder(item);
+  }
   persist();
-  if (wasEmpty && !previewItem) selectMaterial();
+  if (
+    wasEmpty &&
+    !previewItem &&
+    !isPlaying &&
+    activePlayback.source === "none"
+  ) {
+    loadPlaylistEntry(entry);
+  }
 }
 
 function addRandomExercises(): void {
-  const additions = makeRandomQueue(4);
-  const wasEmpty = queue.length === 0;
+  const additions = makeRandomQueue(4).map((item) =>
+    createPlaylistEntry(queueItemToPlaylistEntry(item).artifact),
+  );
+  const wasEmpty = isPlaylistEmpty(playlistState);
   if (!appStateHydrated) queueTouchedBeforeHydration = true;
-  practiceSession = appendPracticeExercises(practiceSession, additions);
-  if (wasEmpty)
-    syncExerciseBuilder(getCurrentPracticeExercise(practiceSession));
+  playlistState = appendPlaylistEntries(playlistState, additions);
+  const first = additions[0];
+  if (wasEmpty && first && !isPlaying && activePlayback.source === "none") {
+    syncExerciseBuilder(playlistEntryToQueueItem(first) ?? undefined);
+  }
   sessionTab = "queue";
   showElectives = false;
   persist();
-  if (wasEmpty) selectMaterial();
+  if (wasEmpty && first && !isPlaying && activePlayback.source === "none") {
+    loadPlaylistEntry(first);
+  }
 }
 
 function addElective(id: string): void {
   const template = ELECTIVE_CATALOG.find((entry) => entry.id === id);
   if (!template) return;
-  const wasEmpty = queue.length === 0;
-  if (!appStateHydrated) queueTouchedBeforeHydration = true;
-  practiceSession = appendPracticeExercises(
-    practiceSession,
-    instantiateElective(template),
+  const additions = instantiateElective(template).map((item) =>
+    createPlaylistEntry(queueItemToPlaylistEntry(item).artifact),
   );
-  if (wasEmpty)
-    syncExerciseBuilder(getCurrentPracticeExercise(practiceSession));
+  const wasEmpty = isPlaylistEmpty(playlistState);
+  if (!appStateHydrated) queueTouchedBeforeHydration = true;
+  playlistState = appendPlaylistEntries(playlistState, additions);
+  const first = additions[0];
+  if (wasEmpty && first && !isPlaying && activePlayback.source === "none") {
+    syncExerciseBuilder(playlistEntryToQueueItem(first) ?? undefined);
+  }
   showElectives = false;
   sessionTab = "queue";
   persist();
-  if (wasEmpty) selectMaterial();
+  if (wasEmpty && first && !isPlaying && activePlayback.source === "none") {
+    loadPlaylistEntry(first);
+  }
   setFeedbackMessage(`${template.title} added to your queue`);
 }
 
 function chooseQueueItem(index: number): void {
-  practiceSession = selectPracticeExercise(practiceSession, index);
-  syncExerciseBuilder(getCurrentPracticeExercise(practiceSession));
-  selectMaterial();
+  const entry = playlistState.entries[index];
+  if (!entry) return;
+  playlistState = selectPlaylistEntry(playlistState, entry.id);
+  loadPlaylistEntry(entry);
 }
 
 function removeQueueItem(index: number): void {
+  const target = playlistState.entries[index];
+  if (!target) return;
+  const shouldRebuild = shouldRebuildAfterPlaylistMutation({
+    isPlaying,
+    active: activePlayback,
+    mutation: "remove",
+    targetEntryId: target.id,
+  });
+  if (activePlayback.entryId === target.id && isPlaying) {
+    activePlayback = detachPlaybackAfterRemoval(
+      activePlayback,
+      playlistState,
+      target.id,
+    );
+  }
   if (!appStateHydrated) queueTouchedBeforeHydration = true;
-  practiceSession = removePracticeExercise(practiceSession, index);
-  if (!previewItem)
-    syncExerciseBuilder(getCurrentPracticeExercise(practiceSession));
+  playlistState = removePlaylistEntry(playlistState, target.id);
+  if (!previewItem && !isPlaying) {
+    syncExerciseBuilder(currentItem);
+  }
   persist();
-  rebuildPass();
+  if (shouldRebuild) selectMaterial();
 }
 
 function moveQueueItem(index: number, direction: -1 | 1): void {
-  const target = index + direction;
-  if (target < 0 || target >= queue.length) return;
+  const target = playlistState.entries[index];
+  if (!target) return;
+  const nextIndex = index + direction;
+  if (nextIndex < 0 || nextIndex >= playlistState.entries.length) return;
   if (!appStateHydrated) queueTouchedBeforeHydration = true;
-  practiceSession = movePracticeExercise(practiceSession, index, direction);
+  playlistState = movePlaylistEntry(playlistState, target.id, direction);
   persist();
-  rebuildPass();
+  if (
+    shouldRebuildAfterPlaylistMutation({
+      isPlaying,
+      active: activePlayback,
+      mutation: "move",
+      targetEntryId: target.id,
+    })
+  ) {
+    rebuildPass();
+  }
+}
+
+function clearPlaylistEntries(): void {
+  if (isPlaylistEmpty(playlistState)) return;
+  const shouldRebuild = shouldRebuildAfterPlaylistMutation({
+    isPlaying,
+    active: activePlayback,
+    mutation: "clear",
+  });
+  if (isPlaying) {
+    activePlayback = detachPlaybackAfterClear(activePlayback);
+  }
+  if (!appStateHydrated) queueTouchedBeforeHydration = true;
+  playlistState = clearPlaylist(playlistState);
+  persist();
+  if (shouldRebuild) selectMaterial();
 }
 
 function skipItem(): void {
-  if (selectedIndex + 1 < queue.length) chooseQueueItem(selectedIndex + 1);
-  else resetPass();
+  if (selectedIndex >= 0 && selectedIndex + 1 < queue.length) {
+    chooseQueueItem(selectedIndex + 1);
+  } else resetPass();
 }
 
 function previousItem(): void {
@@ -2621,7 +2865,15 @@ async function hearExercise() {
 
 function exportSession(): void {
   const content = exportSessionJson(
-    { ...saved, queue, speed, theme },
+    {
+      ...saved,
+      queueVersion: CURRENT_QUEUE_VERSION,
+      playlistVersion: CURRENT_PLAYLIST_VERSION,
+      queue: playlistToLegacyQueue(playlistState),
+      playlist: playlistState,
+      speed,
+      theme,
+    },
     srsCards,
   );
   const url = URL.createObjectURL(
@@ -2643,16 +2895,22 @@ async function importSession(event: Event): Promise<void> {
   if (!(input instanceof HTMLInputElement)) return;
   const file = input.files?.[0];
   if (!file) return;
-  const imported = parseImportedSessionJson(await file.text());
+  const imported = parseImportedPlaylistJson(await file.text());
   if (!imported) {
     notice = "That file doesn’t contain a valid practice queue";
   } else {
     if (!appStateHydrated) queueTouchedBeforeHydration = true;
-    practiceSession = replacePracticeQueue(imported);
+    playlistState = replacePlaylistEntries(imported.entries, {
+      activeEntryId: imported.activeEntryId,
+      intentionallyEmpty: imported.intentionallyEmpty,
+    });
     syncExerciseBuilder();
     persist();
     selectMaterial();
-    notice = `Imported ${imported.length} practice item${imported.length === 1 ? "" : "s"}`;
+    notice =
+      imported.entries.length === 0
+        ? "Imported empty playlist"
+        : `Imported ${imported.entries.length} practice item${imported.entries.length === 1 ? "" : "s"}`;
   }
   input.value = "";
   window.setTimeout(() => {
@@ -2806,33 +3064,35 @@ onMount(() => {
   void Promise.all([loadAppState(), loadAllSrsCards()]).then(
     ([state, cards]) => {
       if (disposed) return;
-      const storedQueue = migratePersistedQueue(
-        state.queue,
-        state.queueVersion,
-      );
+      const restoredPlaylist = migratePersistedPlaylist(state);
       const queueEditedDuringLoad = queueTouchedBeforeHydration;
-      practiceSession = resolvePracticeSessionAfterHydration(
-        storedQueue,
-        practiceSession,
+      playlistState = resolvePlaylistAfterHydration(
+        restoredPlaylist,
+        playlistState,
         queueEditedDuringLoad,
       );
-      const restoredQueue = practiceSession.queue;
+      const restoredQueue = playlistToLegacyQueue(playlistState);
       appStateHydrated = true;
       saved = {
         ...state,
         queueVersion: CURRENT_QUEUE_VERSION,
+        playlistVersion: CURRENT_PLAYLIST_VERSION,
         queue: restoredQueue,
+        playlist: playlistState,
       };
-      if (state.queueVersion < CURRENT_QUEUE_VERSION || queueEditedDuringLoad) {
+      if (
+        state.queueVersion < CURRENT_QUEUE_VERSION ||
+        (state.playlistVersion ?? 0) < CURRENT_PLAYLIST_VERSION ||
+        queueEditedDuringLoad
+      ) {
         void saveAppState($state.snapshot(saved));
       }
       userSpeed = state.speed;
       theme = state.theme;
       srsCards = cards;
       bestScore = Math.max(0, ...Object.values(state.bestScores));
-      if (!previewItem)
-        syncExerciseBuilder(getCurrentPracticeExercise(practiceSession));
-      if (!queueEditedDuringLoad) rebuildPass();
+      if (!previewItem && !isPlaying) syncExerciseBuilder(currentItem);
+      if (!queueEditedDuringLoad && !isPlaying) selectMaterial();
     },
   );
   animationFrame = requestAnimationFrame(drawFrame);
@@ -2982,296 +3242,419 @@ $effect(() => {
 </header>
 {/if}
 <main id="practice" class="practice-layout" class:noSession={!visible("session")}>
-<dialog data-part="Settings" bind:this={settingsDialog} class="settings-modal" aria-labelledby="settings-title" onclose={() => {cancelMeasurement();learnChord();showSettings=false}}>
-<section class="settings-panel">
-<div data-part="Settings.Title" class="settings-heading"><strong id="settings-title">{lab?"Practice settings":"Settings"}</strong>
-<button type="button" class="settings-close" onclick={closeSettings} data-part="Settings.Close" title="Close settings" aria-label="Close settings">×</button>
-</div>
-{#if lab && visible("diagnostics") && enabled("diagnostics") && (song || report || studyLog)}
-<section class="practice-report" data-part="Diagnostics.Pass">
-  <strong>Practice report</strong>
-  {#if tracing || studyCapture}
-    <small>Recording diagnostics · Loop {loopNumber} · No audio saved</small>
-    <Button variant="secondary" onclick={()=>{syncPosition();pausePlayback()}}>Pause and review</Button>
-  {:else}
-    {#if session && report}
-      <small>{report.settings.song} · {session.matched}/{session.reviewed} matched across {session.loops.length} {session.loops.length===1?"loop":"loops"}</small>
-      <select aria-label="Review loop" bind:value={selectedLoop}>
-        {#each session.loops as item,i}
-          <option value={i}>Loop {item.number} · {item.matched}/{item.reviewed} matched · {item.reason}</option>
-        {/each}
-      </select>
-      <small>{report.settings.mode} · {report.attempts.length} attempts · {report.input.gaps} input gaps</small>
-      {#if report.input.events.some(event=>event.status==="calibrating")}
-        <small>Microphone calibration restarted during this loop.</small>
-      {/if}
-      <div class="report-counts">
-        {#each Object.entries(report.counts) as [name,count]}
-          <span>{name} <b>{count}</b></span>
-        {/each}
+<dialog data-part="Settings" bind:this={settingsDialog} class="settings-modal" aria-labelledby="settings-title" onclose={handleSettingsClose}>
+  <div class="settings-shell">
+    <header data-part="Settings.Title" class="settings-heading">
+      <div class="settings-heading-text">
+        <strong id="settings-title">{lab ? "Practice settings" : "Settings"}</strong>
+        <span class="settings-subtitle">{lab ? "Choose how practice looks, sounds, and responds." : "Adjust appearance, playback, input, and developer tools."}</span>
       </div>
-      <small>Missed means a wrong pitch was marked. Ghost means no accepted match by the deadline. Pending notes weren’t graded.</small>
-      <details>
-        <summary>Review notes · {report.attempts.length} attempts</summary>
-        <div class="report-table">
-          <table>
-            <thead><tr><th>#</th><th>Note</th><th>Heard</th><th>Result</th><th>Δ ms</th><th>Source</th></tr></thead>
-            <tbody>
-              {#each report.notes as n}
-                {@const heard=report.attempts.find(a=>a.target===n.index && a.source==="mic" && (n.outcome==="missed"?a.decision==="wrong pitch":a.decision==="monitor"||a.decision==="scored"||a.decision==="outside window"))}
-                <tr><td>{n.index+1}</td><td>{n.expected}</td><td>{n.source==="mic"?heard?.heard??"—":"—"}</td><td>{n.outcome}</td>
-                  <td>{n.offsetMs===null?"—":(n.offsetMs>0?"+":"")+Math.round(n.offsetMs)}</td><td>{n.source??"—"}</td></tr>
-              {/each}
-            </tbody>
-          </table>
+      <button type="button" class="settings-close" onclick={closeSettings} data-part="Settings.Close" title="Close settings" aria-label="Close settings">×</button>
+    </header>
+    <div class="settings-body">
+      <div class="settings-sidebar">
+        <SettingsNav items={SETTINGS_CATEGORIES} active={settingsCategory} idPrefix="settings" ariaLabel="Settings categories" orientation={compactSettingsNav ? "horizontal" : "vertical"} visible={showSettings} onSelect={selectSettingsCategory} />
+      </div>
+      <div class="settings-content" bind:this={settingsContentEl}>
+
+        <div class="settings-pane" id="settings-panel-practice" role="tabpanel" aria-labelledby="settings-tab-practice" hidden={settingsCategory !== "practice"} tabindex="0">
+          {#if lab && visible("feedback")}
+            {@const chordPractice = mixedStudy && song?.notes.some(n=>n.strum)}
+            <SettingsGroup title="Practice focus" description="Set the goal and tolerance used for live feedback.">
+              <SettingsRow label="Chord goal" forId="settings-chord-goal" dataPart="Settings.StudyGoal">
+                <Select id="settings-chord-goal" label="Chord goal" hideLabel value={goal} disabled={!chordPractice||isPlaying||!appStateHydrated||!enabled("feedback")||simulating} onchange={(value)=>setStudyGoal(value)} options={[
+                  { value: "foundation", label: "Foundation · strum" },
+                  { value: "developing", label: "Developing · chord tones" },
+                  { value: "mastery", label: "Mastery · tones and timing" },
+                ]} />
+              </SettingsRow>
+              {#if chordPractice}
+                <p class="ui-settings-help">{goal==="foundation"?"You can participate in music. Strum with the beat.":goal==="developing"?"Two clear chord tones together count as progress if no other tones conflict.":"Match the chord tones and the beat."}
+                  {#if monitorLabel==="Timed"} On time within ±{goalTolerance[goal]} ms.{:else} Timing off · mute backing and click, then measure delay for timing.{/if}
+                </p>
+              {:else}
+                <p class="ui-settings-help">Choose a strummed chord or song to use chord goals.</p>
+              {/if}
+            </SettingsGroup>
+            {#if song && mixedStudy}
+              <SettingsGroup title="Live feedback" description="Tune how much guidance appears while a mixed study listens.">
+                <SettingsRow label="Live feedback" forId="settings-live-feedback" dataPart="Settings.StudyDetail">
+                  <Select id="settings-live-feedback" label="Live feedback" hideLabel value={studyView.detail} disabled={!appStateHydrated||!enabled("feedback")||simulating} onchange={(value)=>setStudyDetail(value)} options={[
+                    { value: "detailed", label: "Detailed · tones and timing" },
+                    { value: "brief", label: "Brief · short cues and marks" },
+                    { value: "marks", label: "Marks only" },
+                    { value: "off", label: "Off" },
+                  ]} />
+                </SettingsRow>
+                <p class="ui-settings-help">Changes live feedback in mixed studies. Listening and diagnostic reports stay the same.</p>
+                {#if shapes.length && enabled("microphone")}
+                  <details class="settings-details" ontoggle={(event)=>{if(!event.currentTarget.open)learnChord()}}>
+                    <summary>Chord calibration · {tuner?.chordStatus() ?? "Optional"}</summary>
+                    <div class="settings-details-body">
+                      <Checkbox label="Use learned chords and string response" bind:checked={useProfiles} disabled={isPlaying} />
+                      {#if isPlaying || micStatus!=="listening"}
+                        <p class="ui-settings-help">Pause and connect your microphone to learn chords.</p>
+                      {:else if learning}
+                        <p class="settings-learning-readout">{learning.notes[0]?.chord} · {shapeKey(learning).replaceAll(",", " ")} · {examples.length}/3</p>
+                        <p class="ui-settings-help">Strum naturally three times, alternating down and up. Mute between strokes. {learnHint}</p>
+                        <div class="settings-action-row">
+                          <Button variant="secondary" onclick={()=>learnChord()}>Cancel</Button>
+                        </div>
+                      {:else}
+                        <p class="ui-settings-help">Optional · Three clear strums per shape. Only pitch numbers are saved with this guitar on this input.</p>
+                        {#each shapes as g (shapeKey(g))}
+                          <div class="settings-action-row">
+                            <Button variant="secondary" disabled={!tuner?.canLearn()||!!review||simulating} onclick={()=>learnChord(g)}>{tuner?.chordProfiles()?.[shapeKey(g)]?"Relearn":"Learn"} {g.notes[0]?.chord} · {shapeKey(g).replaceAll(",", " ")}</Button>
+                            {#if tuner?.chordProfiles()?.[shapeKey(g)]}<Button variant="secondary" onclick={()=>tuner?.storeChord(shapeKey(g),[])}>Forget {g.notes[0]?.chord}</Button>{/if}
+                          </div>
+                        {/each}
+                      {/if}
+                    </div>
+                  </details>
+                {/if}
+                <p class="ui-settings-help" data-part="Settings.StudyFeedback">{studyLabel(song)} · Live microphone feedback only. Matches indicate audible pitches or rhythm. Fingering and technique are ungraded. Wait mode is available for single-note songs. Downstroke: thick to thin strings. Upstroke: thin to thick.</p>
+              </SettingsGroup>
+            {/if}
+            {#if song && !mixedStudy}
+              <SettingsGroup title="Timing tolerance">
+                <p class="ui-settings-help" data-part="Settings.TimingTolerance">On time is within ±{ON_TIME_MS} ms. The microphone can match a nearby note after a miss. Leave at least {REPEAT_GAP_MS} ms between repeated attacks.</p>
+              </SettingsGroup>
+            {/if}
+          {:else}
+            <EmptyState title="No practice controls here" description="Practice focus and live feedback settings appear when feedback is visible in Practice Lab." />
+          {/if}
         </div>
-      </details>
-      {#if report.dropped}<small>{report.dropped} extra attempts omitted.</small>{/if}
-    {:else if studyLog}
-      <small>{studyLog.title}{studyLog.pattern ? " · "+studyLog.pattern : ""} · {studyLog.observations.length} observations · {studyLog.lastLap+1} loops</small>
-      <select aria-label="Review loop" bind:value={studyLoop}>
-        {#each Array.from({length:studyLog.lastLap+1},(_,i)=>i) as i (i)}
-          <option value={i}>Loop {i+1}</option>
-        {/each}
-      </select>
-      {#if studyLog.observations.length>=5000}<small>Capture stopped at 5,000 observations.</small>{/if}
-      {#if reviewedStudy.length}
-        <details>
-          <summary>Review notes · {reviewedStudy.length} observations</summary>
-          <div class="report-table"><table>
-            <thead><tr><th>Target beat</th><th>Heard beat</th><th>Goal</th><th>Feedback</th></tr></thead>
-            <tbody>{#each reviewedStudy as o}
-              <tr><td>{o.targetBeat.toFixed(2)}</td><td>{o.attackBeat?.toFixed(2) ?? "—"}</td><td>{o.goalMet==null?o.mark==="hit"?"Heard":"—":o.goalMet?o.goal==="developing"&&!o.matched?"Progress":"Met":"Practice"}</td><td>{o.feedback}</td></tr>
-            {/each}</tbody>
-          </table></div>
-        </details>
-      {:else}<small>No observations in this loop. Check the microphone and start a diagnostic pass before playing.</small>{/if}
-    {/if}
-    {#if studyLog || report}
-      <div>
-        <Button variant="secondary" onclick={studyLog?downloadStudy:downloadTrace}>Download JSON</Button>
-        <Button variant="outlined" onclick={clearReport}>Clear</Button>
+
+        <div class="settings-pane" id="settings-panel-playback" role="tabpanel" aria-labelledby="settings-tab-playback" hidden={settingsCategory !== "playback"} tabindex="0">
+          {#if visible("countIn") || visible("drums") || visible("gap") || (visible("guitar") && (!lab || stageScore)) || (lab && stageScore && view !== "lane" && visible("tempoUnit"))}
+            {#if (lab && stageScore && view !== "lane" && visible("tempoUnit")) || visible("countIn") || visible("drums") || visible("gap")}
+              <SettingsGroup title="Tempo and pulse" description="Control the pulse and the layers that accompany playback.">
+                {#if lab && stageScore && view !== "lane" && visible("tempoUnit")}
+                  <SettingsRow label="Tempo unit" forId="settings-tempo-unit" dataPart="Transport.Unit">
+                    <Select id="settings-tempo-unit" label="Tempo unit" hideLabel value={tempoUnit === 1.5 ? "1.5" : "1"} disabled={!enabled("tempoUnit")||!!lesson.locks?.tempoUnit} onchange={(value)=>preferredUnit=value==="1.5"?1.5:1} options={[
+                      { value: "1", label: "Quarter" },
+                      { value: "1.5", label: "Dotted quarter" },
+                    ]} />
+                  </SettingsRow>
+                {/if}
+                {#if visible("countIn")}
+                  <SettingsRow label="Count-in" description="Play a short lead-in before the first beat." dataPart="Audio.countIn">
+                    <Switch label="Count-in" hideLabel checked={countIn} disabled={!enabled("countIn")} onchange={(checked)=>{countIn=checked;}} />
+                  </SettingsRow>
+                {/if}
+                {#if visible("drums")}
+                  <SettingsRow label="Drums" description="Add synthesized percussion to the pulse." dataPart="Audio.drums">
+                    <Switch label="Drums" hideLabel checked={drums} disabled={!enabled("drums")} onchange={(checked)=>{drums=checked;scheduleCues();}} />
+                  </SettingsRow>
+                {/if}
+                {#if visible("gap")}
+                  <SettingsRow label="Silent alternate loops" description="Mute every other loop to test recall." dataPart="Audio.gap">
+                    <Switch label="Silent alternate loops" hideLabel checked={gap} disabled={!enabled("gap")} onchange={(checked)=>{gap=checked;scheduleCues();}} />
+                  </SettingsRow>
+                {/if}
+              </SettingsGroup>
+            {/if}
+            {#if visible("guitar") && (!lab || stageScore)}
+              <SettingsGroup title="Guitar sound" description="Choose the playback instrument and its level.">
+                {#if !lab}
+                  <SettingsRow label="Guitar sound" description="Use the synthesized guitar tone for playback." dataPart="Audio.guitar">
+                    <Switch label="Guitar sound" hideLabel checked={guitarSound} disabled={!enabled("guitar")||guitarLoading} onchange={()=>{void toggleGuitar();}} />
+                  </SettingsRow>
+                {/if}
+                {#if lab && stageScore}
+                  <SettingsRow label="Playback instrument" forId="settings-guitar-instrument" dataPart="Audio.Guitar.Instrument">
+                    <Select id="settings-guitar-instrument" label="Playback instrument" hideLabel value={guitarInstrument} disabled={!enabled("guitar")||guitarLoading} onchange={(value)=>setGuitarInstrument(value)} options={INSTRUMENTS.map((instrument)=>({ value: instrument.id, label: instrument.label }))} />
+                  </SettingsRow>
+                  <SettingsRow label="Guitar volume" forId="settings-guitar-volume" dataPart="Audio.Guitar.Volume">
+                    <Slider id="settings-guitar-volume" label="Guitar volume" hideLabel value={guitarVolume} min={0} max={100} step={1} unit="%" disabled={!enabled("guitar")} oninput={(value)=>setGuitarVolume(value)} />
+                  </SettingsRow>
+                  {#if guitarLoading || guitarError}
+                    <span class="settings-status" role="status" data-tone={guitarError ? "error" : "warn"}>{guitarLoading ? "Loading guitar samples…" : guitarError}</span>
+                  {/if}
+                {/if}
+              </SettingsGroup>
+            {/if}
+          {:else}
+            <EmptyState title="No playback controls here" description="Playback options appear when the transport or accompaniment is available." />
+          {/if}
+        </div>
+
+        <div class="settings-pane" id="settings-panel-notation" role="tabpanel" aria-labelledby="settings-tab-notation" hidden={settingsCategory !== "notation"} tabindex="0">
+          {#if lab && stageScore && view !== "lane" && ((view === "staff-fret" && visible("labels")) || (view.startsWith("staff") && visible("pitch")) || (view !== "staff" && visible("degreeRoot")) || visible("layers"))}
+            {#if (view === "staff-fret" && visible("labels")) || (view.startsWith("staff") && visible("pitch"))}
+              <SettingsGroup title="Staff and note labels" description="Control how notes are named on the staff and fretboard.">
+                {#if view === "staff-fret" && visible("labels")}
+                  <SettingsRow label="Fret labels" forId="settings-fret-labels" dataPart="Stage.Fretboard.Labels">
+                    <Select id="settings-fret-labels" label="Fret labels" hideLabel value={fretLabels} disabled={!enabled("labels")||!!lesson.locks?.fretLabels} onchange={(value)=>preferredLabels=value as typeof fretLabels} options={[
+                      { value: "name", label: "Note" },
+                      { value: "degree", label: "Degree" },
+                      { value: "none", label: "None" },
+                    ]} />
+                  </SettingsRow>
+                {/if}
+                {#if view.startsWith("staff") && visible("pitch")}
+                  <SettingsRow label="Staff pitch" description="Show written guitar pitch or concert pitch." forId="settings-staff-pitch" dataPart="Stage.Staff.Pitch">
+                    <Select id="settings-staff-pitch" label="Staff pitch" hideLabel value={pitch} disabled={!enabled("pitch")||!!lesson.locks?.pitch} onchange={(value)=>setPitch(value)} options={[
+                      { value: "guitar", label: "Guitar" },
+                      { value: "concert", label: "Concert" },
+                    ]} />
+                  </SettingsRow>
+                {/if}
+              </SettingsGroup>
+            {/if}
+            {#if (view !== "staff" && visible("degreeRoot")) || visible("layers")}
+              <SettingsGroup title={view !== "staff" && visible("degreeRoot") ? "Musical reference and layers" : "Musical layers"} description={view !== "staff" && visible("degreeRoot") ? "Choose the reference key and the musical layers shown on screen." : "Choose the musical layers shown on screen."}>
+                {#if view !== "staff" && visible("degreeRoot")}
+                  <SettingsRow label="Degree reference" forId="settings-degree-reference" dataPart="Stage.DegreeRoot">
+                    <Select id="settings-degree-reference" label="Degree reference" hideLabel value={String(degreeRoot)} disabled={!enabled("degreeRoot")||lesson.locks?.degreeRoot!==undefined} onchange={(value)=>preferredRoot=value==="chord"?"chord":Number(value)} options={[
+                      { value: "chord", label: "Chord root" },
+                      ...ROOT_NAMES.map((name, i) => ({ value: String(i), label: name })),
+                    ]} />
+                  </SettingsRow>
+                {/if}
+                {#if visible("layers")}
+                  <fieldset class="settings-checkbox-grid" data-part="Stage.Layers" disabled={!enabled("layers")}>
+                    <legend>Musical layers</legend>
+                    {#each layers as layer}
+                      {#if !lesson.hiddenLayers?.includes(layer) && layerAvailable(view, layer)}
+                        <Checkbox label={layerNames[layer]} dataPart={"Stage.Layers." + layer} checked={shown[layer]} disabled={lesson.locks?.layers?.[layer]!==undefined} onchange={(checked)=>{options[layer]=checked;}} />
+                      {/if}
+                    {/each}
+                  </fieldset>
+                {/if}
+              </SettingsGroup>
+            {/if}
+          {:else}
+            <EmptyState title="No notation controls here" description="Staff, degree, and layer options appear when notation is visible in Practice Lab." />
+          {/if}
+        </div>
+
+        <div class="settings-pane" id="settings-panel-visualization" role="tabpanel" aria-labelledby="settings-tab-visualization" hidden={settingsCategory !== "visualization"} tabindex="0">
+          {#if (lab && song?.id === GESTURE_STUDY.id && visible("techniques") && visible("guitar")) || (lab && stageScore && view !== "lane" && ((visible("follow") && shown.pulse) || (view !== "staff" && visible("colors"))))}
+            {#if lab && stageScore && view !== "lane" && ((visible("follow") && shown.pulse) || (view !== "staff" && visible("colors")))}
+              <SettingsGroup title="Visual motion and color" description="Tune how the stage follows the beat and colors notes.">
+                {#if visible("follow") && shown.pulse}
+                  <SettingsRow label="Tempo ball follows" forId="settings-follow" dataPart="Stage.Follow">
+                    <Select id="settings-follow" label="Tempo ball follows" hideLabel value={follow} disabled={!enabled("follow")||!!lesson.locks?.follow} onchange={(value)=>preferredFollow=value==="beat"?"beat":"notes"} options={[
+                      { value: "notes", label: "Attacks" },
+                      { value: "beat", label: "Beat" },
+                    ]} />
+                  </SettingsRow>
+                {/if}
+                {#if view !== "staff" && visible("colors")}
+                  <SettingsRow label="Color mode" forId="settings-color-mode" dataPart="Stage.Colors">
+                    <Select id="settings-color-mode" label="Color mode" hideLabel value={colors} disabled={!enabled("colors")||!!lesson.locks?.colors} onchange={(value)=>preferredColors=value==="degree"?"degree":"layers"} options={[
+                      { value: "degree", label: "Scale degrees" },
+                      { value: "layers", label: "SPJ layers" },
+                    ]} />
+                  </SettingsRow>
+                {/if}
+              </SettingsGroup>
+            {/if}
+            {#if lab && song?.id === GESTURE_STUDY.id && visible("techniques") && visible("guitar")}
+              <SettingsGroup title="Technique guide" description="Preview the articulation gestures used in this study.">
+                <details class="settings-details" data-part="Stage.Techniques">
+                  <summary>Technique guide</summary>
+                  <div class="settings-technique-list">
+                    {#each songAttacks(GESTURE_STUDY) as attack (attack.id)}
+                      {@const technique="midi" in attack ? attack.gesture?.articulation : "Muted strum"}
+                      {#if technique}
+                        <Button variant="secondary" dataPart={"Stage.Techniques." + attack.id} disabled={!enabled("techniques")||!enabled("guitar")||!enabled("transport")||waitMode} onclick={()=>auditionTechnique(attack.beat)}>{attack.beat+1} · {technique}</Button>
+                      {/if}
+                    {/each}
+                  </div>
+                </details>
+              </SettingsGroup>
+            {/if}
+          {:else}
+            <EmptyState title="No visualization controls here" description="Stage motion, color, and technique options appear in Practice Lab." />
+          {/if}
+        </div>
+
+        <div class="settings-pane" id="settings-panel-input" role="tabpanel" aria-labelledby="settings-tab-input" hidden={settingsCategory !== "input"} tabindex="0">
+          {#if visible("microphone")}
+            <SettingsGroup title="Microphone" description="Input and private takes stay on this device." dataPart="Audio">
+              <div class="settings-status-row">
+                <span data-part="Audio.Status" role="status" class="settings-status" data-tone={micStatus==="listening" ? "ok" : micStatus==="error" ? "error" : micStatus==="calibrating" ? "warn" : "muted"}>{micMessage}</span>
+              </div>
+              <div data-part="Settings.Audio.Connect" class="settings-action-row">
+                <Button variant={micStatus==="listening" || micStatus==="calibrating" ? "secondary" : "primary"} disabled={!enabled("microphone")} onclick={toggleMic}>{micStatus==="listening" || micStatus==="calibrating" ? "Disconnect input" : "Connect and calibrate input"}</Button>
+              </div>
+              {#if micStatus === "listening"}
+                <p class="settings-mode-note">{measuredDelay(delayText)===null || clickEnabled || drums || guitarSound ? "Play along · pitch monitor only" : "Play along · timing enabled"}</p>
+                {#if visible("delay")}
+                  <SettingsRow label="Measured round-trip delay" description="Pause to enter your measured value (0–1000). Mute click, drums and guitar to score. Wait mode can check pitch without delay." forId="input-delay" dataPart="Audio.Delay">
+                    <TextField id="input-delay" label="Measured round-trip delay (ms)" hideLabel disabled={measuring||isPlaying||!enabled("delay")} bind:value={delayText} placeholder="Unknown" />
+                  </SettingsRow>
+                {/if}
+                {#if lab && enabled("delay")}
+                  <div class="settings-measure-row" data-part="Audio.MeasureDelay">
+                    <div class="settings-action-row">
+                      <Button variant="secondary" disabled={isPlaying||recording==="recording"||recording==="finishing"} onclick={()=>measuring?cancelMeasurement():measureLatency()}>{measuring?"Cancel measurement":"Measure delay"}</Button>
+                    </div>
+                    <span class="settings-status" role="status" data-tone={measuring ? "warn" : delayResult.startsWith("Measured") ? "ok" : delayResult ? "error" : "muted"}>{measuring?"Listening for tones…":delayResult}</span>
+                    <p class="ui-settings-help">Use speakers the mic can hear. Stay quiet for three short tones. No audio is saved.</p>
+                  </div>
+                {/if}
+                {#if visible("recording")}
+                  <div data-part="Audio.Record" class="settings-action-row">
+                    <Button variant="secondary" disabled={measuring||!enabled("recording")||recording==="finishing" || takeUrls.length>=2} onclick={toggleRecording}>{recording==="recording" ? "Stop recording" : recording==="finishing" ? "Finishing…" : "Record private take"}</Button>
+                  </div>
+                {/if}
+              {/if}
+            </SettingsGroup>
+            {#if visible("recording")}
+              <SettingsGroup title="Private takes" description="Up to two takes, 2 minutes each. Held in this tab until you delete them or reload. Excluded from export.">
+                {#if recording==="error"}
+                  <span class="settings-status" role="status" data-tone="error">Recording unavailable. You can keep practising.</span>
+                {/if}
+                {#if review}
+                  <div class="settings-action-row">
+                    <Button onclick={stopReview}>Stop listening</Button>
+                  </div>
+                {/if}
+                {#each takeUrls as url, index (url)}
+                  <div class="settings-take-row" data-part={"Audio.Take."+(index+1)}>
+                    <Button variant="outlined" disabled={!enabled("recording")} onclick={()=>reviewTake(url)}>Listen to take {index+1}</Button>
+                    <Button variant="danger" onclick={() => {stopReview(); takes.delete(url);}}>Delete take {index+1}</Button>
+                  </div>
+                {/each}
+              </SettingsGroup>
+            {/if}
+          {:else}
+            <EmptyState title="No input controls here" description="Microphone and recording options appear when input is available for this activity." />
+          {/if}
+        </div>
+
+        <div class="settings-pane" id="settings-panel-appearance" role="tabpanel" aria-labelledby="settings-tab-appearance" hidden={settingsCategory !== "appearance"} tabindex="0">
+          {#if visible("theme")}
+            <SettingsGroup title="Appearance" description="Choose the color theme used across the practice space.">
+              <SettingsRow label="Light theme" description="Switch between dark and light appearance." dataPart="Settings.Theme">
+                <Switch label="Light theme" hideLabel checked={theme === "light"} disabled={!enabled("theme")} onchange={(checked)=>{theme=checked?"light":"dark";persist();}} />
+              </SettingsRow>
+            </SettingsGroup>
+          {:else}
+            <EmptyState title="No appearance controls here" description="Theme controls appear when appearance settings are visible." />
+          {/if}
+        </div>
+
+        <div class="settings-pane" id="settings-panel-diagnostics" role="tabpanel" aria-labelledby="settings-tab-diagnostics" hidden={settingsCategory !== "diagnostics"} tabindex="0">
+          {#if lab && visible("diagnostics")}
+            {#if enabled("diagnostics") && (song || report || studyLog)}
+              <section class="practice-report" data-part="Diagnostics.Pass">
+                <strong>Practice report</strong>
+                {#if tracing || studyCapture}
+                  <small>Recording diagnostics · Loop {loopNumber} · No audio saved</small>
+                  <Button variant="secondary" onclick={()=>{syncPosition();pausePlayback()}}>Pause and review</Button>
+                {:else}
+                  {#if session && report}
+                    <small>{report.settings.song} · {session.matched}/{session.reviewed} matched across {session.loops.length} {session.loops.length===1?"loop":"loops"}</small>
+                    <Select label="Review loop" hideLabel value={String(selectedLoop)} onchange={(value)=>{selectedLoop=Number(value);}} options={session.loops.map((item, i)=>({ value: String(i), label: `Loop ${item.number} · ${item.matched}/${item.reviewed} matched · ${item.reason}` }))} />
+                    <small>{report.settings.mode} · {report.attempts.length} attempts · {report.input.gaps} input gaps</small>
+                    {#if report.input.events.some(event=>event.status==="calibrating")}
+                      <small>Microphone calibration restarted during this loop.</small>
+                    {/if}
+                    <div class="report-counts">
+                      {#each Object.entries(report.counts) as [name, count]}
+                        <span>{name} <b>{count}</b></span>
+                      {/each}
+                    </div>
+                    <small>Missed means a wrong pitch was marked. Ghost means no accepted match by the deadline. Pending notes weren’t graded.</small>
+                    <details>
+                      <summary>Review notes · {report.attempts.length} attempts</summary>
+                      <div class="report-table">
+                        <table>
+                          <thead><tr><th>#</th><th>Note</th><th>Heard</th><th>Result</th><th>Δ ms</th><th>Source</th></tr></thead>
+                          <tbody>
+                            {#each report.notes as n}
+                              {@const heard=report.attempts.find(a=>a.target===n.index && a.source==="mic" && (n.outcome==="missed"?a.decision==="wrong pitch":a.decision==="monitor"||a.decision==="scored"||a.decision==="outside window"))}
+                              <tr><td>{n.index+1}</td><td>{n.expected}</td><td>{n.source==="mic"?heard?.heard??"—":"—"}</td><td>{n.outcome}</td>
+                                <td>{n.offsetMs===null?"—":(n.offsetMs>0?"+":"")+Math.round(n.offsetMs)}</td><td>{n.source??"—"}</td></tr>
+                            {/each}
+                          </tbody>
+                        </table>
+                      </div>
+                    </details>
+                    {#if report.dropped}<small>{report.dropped} extra attempts omitted.</small>{/if}
+                  {:else if studyLog}
+                    <small>{studyLog.title}{studyLog.pattern ? " · "+studyLog.pattern : ""} · {studyLog.observations.length} observations · {studyLog.lastLap+1} loops</small>
+                    <Select label="Review loop" hideLabel value={String(studyLoop)} onchange={(value)=>{studyLoop=Number(value);}} options={Array.from({length:studyLog.lastLap+1},(_,i)=>({ value: String(i), label: `Loop ${i+1}` }))} />
+                    {#if studyLog.observations.length>=5000}<small>Capture stopped at 5,000 observations.</small>{/if}
+                    {#if reviewedStudy.length}
+                      <details>
+                        <summary>Review notes · {reviewedStudy.length} observations</summary>
+                        <div class="report-table"><table>
+                          <thead><tr><th>Target beat</th><th>Heard beat</th><th>Goal</th><th>Feedback</th></tr></thead>
+                          <tbody>{#each reviewedStudy as o}
+                            <tr><td>{o.targetBeat.toFixed(2)}</td><td>{o.attackBeat?.toFixed(2) ?? "—"}</td><td>{o.goalMet==null?o.mark==="hit"?"Heard":"—":o.goalMet?o.goal==="developing"&&!o.matched?"Progress":"Met":"Practice"}</td><td>{o.feedback}</td></tr>
+                          {/each}</tbody>
+                        </table></div>
+                      </details>
+                    {:else}<small>No observations in this loop. Check the microphone and start a diagnostic pass before playing.</small>{/if}
+                  {/if}
+                  {#if studyLog || report}
+                    <div class="settings-action-row">
+                      <Button variant="secondary" onclick={studyLog?downloadStudy:downloadTrace}>Download JSON</Button>
+                      <Button variant="danger" onclick={clearReport}>Clear</Button>
+                    </div>
+                  {/if}
+                  {#if song && !simulating && enabled("transport")}
+                    <small>Pause to review, then press Play to continue. Download JSON includes all recorded loops. No audio saved.</small>
+                    {#if mixedStudy}<small>Up to 5,000 observations. Practice goals do not affect your score.</small>{/if}
+                    <small>Mic · {micStatus==="listening"?monitorLabel:micStatus}
+                      {#if micStatus==="listening" && !waitMode && (clickEnabled||drums||guitarSound||measuredDelay(delayText)===null)}
+                        · For timed scoring, mute click and backing and set a measured delay. Other offsets are estimates.
+                      {/if}
+                    </small>
+                    <div class="settings-action-row">
+                      <Button disabled={measuring||isPlaying||micStatus==="calibrating"} onclick={startTrace}>{report||studyLog?"Replace with new session":"Start diagnostic pass"}</Button>
+                    </div>
+                  {/if}
+                {/if}
+              </section>
+            {/if}
+            {#if song}
+              <SettingsGroup title="Simulation" description="Preview feedback and diagnostics without scoring a real pass.">
+                <SettingsRow label="Simulated feedback" description="Replay a scenario on the next run." forId="settings-simulated-feedback" dataPart="Diagnostics.Scenario">
+                  <Select id="settings-simulated-feedback" label="Simulated feedback" hideLabel value={scenario} disabled={!enabled("diagnostics")||waitMode} onchange={(value)=>{resetPass();scenario=value as LabScenario|"off";}} options={[
+                    { value: "off", label: "Off" },
+                    ...["on-time","early","late","silent","wrong","recover"].map((value)=>({ value, label: value })),
+                  ]} />
+                </SettingsRow>
+              </SettingsGroup>
+            {/if}
+            <SettingsGroup title="Review tools">
+              <SettingsRow label="Mock Loop sandbox" description="Inspect simulated feedback and diagnostics.">
+                <a inert={!enabled("diagnostics")} data-part="Diagnostics" class="styleguide-link" href="/uistyleguide#sg-mock-loop">Mock Loop · simulation</a>
+              </SettingsRow>
+            </SettingsGroup>
+          {:else}
+            <EmptyState title="No diagnostics here" description="Practice reports, simulated feedback, and diagnostic tools appear in Practice Lab." />
+          {/if}
+        </div>
+
+        <div class="settings-pane" id="settings-panel-developer" role="tabpanel" aria-labelledby="settings-tab-developer" hidden={settingsCategory !== "developer"} tabindex="0">
+          {#if !lab || visible("links")}
+            <SettingsGroup title="Developer tools" description="Jump to shared component and practice lab references.">
+              {#if !lab}
+                <SettingsRow label="Practice Lab" description="Open guided lessons, diagnostics, and lab tools.">
+                  <a data-part="PracticeLab" class="styleguide-link" href="/practice-lab">Practice Lab</a>
+                </SettingsRow>
+              {/if}
+              {#if visible("links")}
+                <SettingsRow label="UI styleguide" description="Open the shared UI components and design tokens page.">
+                  <a inert={!enabled("links")} data-part="Settings.Styleguide" class="styleguide-link" href="/uistyleguide" title="Open the shared UI components page">UI styleguide</a>
+                </SettingsRow>
+              {/if}
+            </SettingsGroup>
+          {:else}
+            <EmptyState title="No developer links here" description="Component and developer references appear when links are visible." />
+          {/if}
+        </div>
+
       </div>
-    {/if}
-    {#if song && !simulating && enabled("transport")}
-      <small>Pause to review, then press Play to continue. Download JSON includes all recorded loops. No audio saved.</small>
-      {#if mixedStudy}<small>Up to 5,000 observations. Practice goals do not affect your score.</small>{/if}
-      <small>Mic · {micStatus==="listening"?monitorLabel:micStatus}
-        {#if micStatus==="listening" && !waitMode && (clickEnabled||drums||guitarSound||measuredDelay(delayText)===null)}
-          · For timed scoring, mute click and backing and set a measured delay. Other offsets are estimates.
-        {/if}
-      </small>
-      <Button disabled={measuring||isPlaying||micStatus==="calibrating"} onclick={startTrace}>{report||studyLog?"Replace with new session":"Start diagnostic pass"}</Button>
-    {/if}
-  {/if}
-</section>
-{/if}
-{#if lab && song && !mixedStudy && visible("feedback")}
-<small data-part="Settings.TimingTolerance">On time is within ±{ON_TIME_MS} ms. The microphone can match a nearby note after a miss. Leave at least {REPEAT_GAP_MS} ms between repeated attacks.</small>
-{/if}
-{#if lab && visible("feedback")}
-{@const chordPractice = mixedStudy && song?.notes.some(n=>n.strum)}
-<label data-part="Settings.StudyGoal">Chord goal
-<select aria-label="Chord goal" value={goal} disabled={!chordPractice||isPlaying||!appStateHydrated||!enabled("feedback")||simulating} onchange={e=>setStudyGoal(e.currentTarget.value)}>
-<option value="foundation">Foundation · strum</option>
-<option value="developing">Developing · chord tones</option>
-<option value="mastery">Mastery · tones and timing</option>
-</select></label>
-{#if chordPractice}
-<small>{goal==="foundation"?"You can participate in music. Strum with the beat.":goal==="developing"?"Two clear chord tones together count as progress if no other tones conflict.":"Match the chord tones and the beat."}
-{#if monitorLabel==="Timed"} On time within ±{goalTolerance[goal]} ms.{:else} Timing off · mute backing and click, then measure delay for timing.{/if}</small>
-{:else}<small>Choose a strummed chord or song to use chord goals.</small>{/if}
-{/if}
-{#if lab && song && mixedStudy && visible("feedback")}
-<label data-part="Settings.StudyDetail">Live feedback
-<select value={studyView.detail} disabled={!appStateHydrated||!enabled("feedback")||simulating} onchange={e=>setStudyDetail(e.currentTarget.value)}>
-<option value="detailed">Detailed · tones and timing</option>
-<option value="brief">Brief · short cues and marks</option>
-<option value="marks">Marks only</option>
-<option value="off">Off</option>
-</select></label>
-<small>Changes live feedback in mixed studies. Listening and diagnostic reports stay the same.</small>
-{#if shapes.length && enabled("microphone")}
-<details ontoggle={(event)=>{if(!event.currentTarget.open)learnChord()}}>
-  <summary>Chord calibration · {tuner?.chordStatus() ?? "Optional"}</summary>
-  <label><input type="checkbox" bind:checked={useProfiles} disabled={isPlaying}/> Use learned chords and string response</label>
-  {#if isPlaying || micStatus!=="listening"}
-    <small>Pause and connect your microphone to learn chords.</small>
-  {:else if learning}
-    <p>{learning.notes[0]?.chord} · {shapeKey(learning).replaceAll(",", " ")} · {examples.length}/3</p>
-    <small>Strum naturally three times, alternating down and up. Mute between strokes. {learnHint}</small>
-    <Button variant="secondary" onclick={()=>learnChord()}>Cancel</Button>
-  {:else}
-    <small>Optional · Three clear strums per shape. Only pitch numbers are saved with this guitar on this input.</small>
-    {#each shapes as g (shapeKey(g))}
-      <div>
-        <Button variant="secondary" disabled={!tuner?.canLearn()||!!review||simulating} onclick={()=>learnChord(g)}>{tuner?.chordProfiles()?.[shapeKey(g)]?"Relearn":"Learn"} {g.notes[0]?.chord} · {shapeKey(g).replaceAll(",", " ")}</Button>
-        {#if tuner?.chordProfiles()?.[shapeKey(g)]}<Button variant="secondary" onclick={()=>tuner?.storeChord(shapeKey(g),[])}>Forget {g.notes[0]?.chord}</Button>{/if}
-      </div>
-    {/each}
-  {/if}
-</details>
-{/if}
-<small data-part="Settings.StudyFeedback">{studyLabel(song)} · Live microphone feedback only. Matches indicate audible pitches or rhythm. Fingering and technique are ungraded. Wait mode is available for single-note songs. Downstroke: thick to thin strings. Upstroke: thin to thick.</small>
-{/if}
-{#if lab&&stageScore&&view!=="lane"}
-{#if visible("tempoUnit")}
-<label data-part="Transport.Unit">Tempo unit
-<select value={tempoUnit} disabled={!enabled("tempoUnit")||!!lesson.locks?.tempoUnit} onchange={e=>preferredUnit=e.currentTarget.value==="1.5"?1.5:1}>
-<option value={1}>Quarter</option><option value={1.5}>Dotted quarter</option>
-</select></label>
-{/if}
-{#if visible("follow")&&shown.pulse}
-<label data-part="Stage.Follow">Tempo ball follows
-<select value={follow} disabled={!enabled("follow")||!!lesson.locks?.follow} onchange={e=>preferredFollow=e.currentTarget.value==="beat"?"beat":"notes"}>
-<option value="notes">Attacks</option><option value="beat">Beat</option>
-</select></label>
-{/if}
-{#if view!=="staff"}
-{#if visible("degreeRoot")}
-<label data-part="Stage.DegreeRoot">Degree reference
-<select value={degreeRoot} disabled={!enabled("degreeRoot")||lesson.locks?.degreeRoot!==undefined} onchange={e=>preferredRoot=e.currentTarget.value==="chord"?"chord":Number(e.currentTarget.value)}>
-<option value="chord">Chord root</option>
-{#each ROOT_NAMES as name,i}<option value={i}>{name}</option>{/each}
-</select></label>
-{/if}
-{#if visible("colors")}
-<label data-part="Stage.Colors">Color mode
-<select value={colors} disabled={!enabled("colors")||!!lesson.locks?.colors} onchange={e=>preferredColors=e.currentTarget.value==="degree"?"degree":"layers"}>
-<option value="degree">Scale degrees</option><option value="layers">SPJ layers</option>
-</select></label>
-{/if}
-{#if view==="staff-fret"&&visible("labels")}
-<label data-part="Stage.Fretboard.Labels">Fret labels
-<select value={fretLabels} disabled={!enabled("labels")||!!lesson.locks?.fretLabels} onchange={e=>preferredLabels=e.currentTarget.value as typeof fretLabels}>
-<option value="name">Note</option><option value="degree">Degree</option><option value="none">None</option>
-</select></label>
-{/if}
-{/if}
-{#if visible("pitch")&&view.startsWith("staff")}
-<label data-part="Stage.Staff.Pitch">Staff pitch <select value={pitch} disabled={!enabled("pitch")||!!lesson.locks?.pitch} onchange={e=>setPitch(e.currentTarget.value)}><option value="guitar">Guitar</option><option value="concert">Concert</option>
-</select>
-</label>
-{/if}
-{#if visible("layers")}
-<fieldset data-part="Stage.Layers" disabled={!enabled("layers")}><legend>Musical layers</legend>
-{#each layers as layer}
-{#if !lesson.hiddenLayers?.includes(layer) && layerAvailable(view,layer)}
-<label data-part={"Stage.Layers."+layer}>
-<input type="checkbox" checked={shown[layer]} disabled={lesson.locks?.layers?.[layer]!==undefined} onchange={e=>options[layer]=e.currentTarget.checked}/>{layerNames[layer]}
-</label>
-{/if}
-{/each}
-</fieldset>
-{/if}
-{/if}
-{#if lab && song?.id===GESTURE_STUDY.id && visible("techniques") && visible("guitar")}
-<details data-part="Stage.Techniques"><summary>Technique guide</summary>
-{#each songAttacks(GESTURE_STUDY) as attack (attack.id)}
-{@const technique="midi" in attack ? attack.gesture?.articulation : "Muted strum"}
-{#if technique}
-<button type="button" data-part={"Stage.Techniques."+attack.id} disabled={!enabled("techniques")||!enabled("guitar")||!enabled("transport")||waitMode} onclick={()=>auditionTechnique(attack.beat)}>{attack.beat+1} · {technique}</button>
-{/if}
-{/each}
-</details>
-{/if}
-{#if visible("theme")}
-<button disabled={!enabled("theme")} type="button" data-part="Settings.Theme" title="Switch between dark and light appearance" onclick={() => {theme = theme === "dark" ? "light" : "dark"; persist();}}>{theme === "dark" ? "☼ Light theme" : "☾ Dark theme"}
-</button>
-{/if}
-  {#if visible("countIn")}
-<div data-part="Audio.countIn">
-<Button disabled={!enabled("countIn")} variant="outlined" onclick={()=>{ countIn=!countIn; }}>Count-in · {countIn ? "on" : "off"}
-</Button>
-</div>
-{/if}
-  {#if visible("guitar") && !lab}
-<div data-part="Audio.guitar">
-<Button disabled={!enabled("guitar")||guitarLoading} variant="outlined" onclick={toggleGuitar}>Guitar sound · {guitarSound ? "on" : "off"}
-</Button>
-</div>
-{/if}
-{#if visible("guitar") && lab && stageScore}
-<label data-part="Audio.Guitar.Instrument">Playback instrument
-<select value={guitarInstrument} disabled={!enabled("guitar")||guitarLoading} onchange={e=>setGuitarInstrument(e.currentTarget.value)}>
-{#each INSTRUMENTS as instrument (instrument.id)}
-<option value={instrument.id}>{instrument.label}</option>
-{/each}
-</select>
-</label>
-<label data-part="Audio.Guitar.Volume">Guitar volume {guitarVolume}%
-<input type="range" min="0" max="100" step="1" value={guitarVolume} disabled={!enabled("guitar")} oninput={e=>setGuitarVolume(e.currentTarget.valueAsNumber)} />
-</label>
-{#if guitarLoading || guitarError}
-<span role="status">{guitarLoading ? "Loading guitar samples…" : guitarError}</span>
-{/if}
-{/if}
-  {#if visible("drums")}
-<div data-part="Audio.drums">
-<Button disabled={!enabled("drums")} variant="outlined" onclick={()=>{ drums=!drums; scheduleCues(); }}>Drums · {drums ? "on" : "off"}
-</Button>
-</div>
-{/if}
-  {#if visible("gap")}
-<div data-part="Audio.gap">
-<Button disabled={!enabled("gap")} variant="outlined" onclick={()=>{ gap=!gap; scheduleCues(); }}>Silent alternate loops · {gap ? "on" : "off"}
-</Button>
-</div>
-{/if}
-  {#if visible("microphone")}<strong data-part="Audio">Input and private takes</strong>
-  <span data-part="Audio.Status" role="status">{micMessage}
-</span>
-  <div data-part="Settings.Audio.Connect"><Button variant="secondary" disabled={!enabled("microphone")} onclick={toggleMic}>{micStatus==="listening" || micStatus==="calibrating" ? "Disconnect input" : "Connect and calibrate input"}
-</Button></div>
-  {#if micStatus==="listening"}
-    {#if visible("delay")}<div data-part="Audio.Delay"><TextField id="input-delay" label="Measured round-trip delay (ms)" disabled={measuring||isPlaying||!enabled("delay")} bind:value={delayText} placeholder="Unknown" hint="Pause to enter your measured value (0–1000). Mute click, drums and guitar to score. Wait mode can check pitch without delay." /></div>
-    {#if lab && enabled("delay")}
-      <small>Use speakers the mic can hear. Stay quiet for three short tones. No audio is saved.</small>
-      <div data-part="Audio.MeasureDelay">
-        <Button variant="secondary" disabled={isPlaying||recording==="recording"||recording==="finishing"} onclick={()=>measuring?cancelMeasurement():measureLatency()}>{measuring?"Cancel measurement":"Measure delay"}</Button>
-        <small role="status">{measuring?"Listening for tones…":delayResult}</small>
-      </div>
-    {/if}
-    {/if}
-<span>{measuredDelay(delayText)===null || clickEnabled || drums || guitarSound ? "Play along · pitch monitor only" : "Play along · timing enabled"}
-</span>
-    {#if visible("recording")}
-<div data-part="Audio.Record"><Button variant="secondary" disabled={measuring||!enabled("recording")||recording==="finishing" || takeUrls.length>=2} onclick={toggleRecording}>{recording==="recording" ? "Stop recording" : recording==="finishing" ? "Finishing…" : "Record private take"}
-</Button></div>
-{/if}
-  {/if}
-  {#if visible("recording")}<small>Up to two takes, 2 minutes each. Held in this tab until you delete them or reload. Excluded from export.</small>
-  {#if recording==="error"}
-<span role="status">Recording unavailable. You can keep practising.</span>
-{/if}
-  {#if review}
-<Button onclick={stopReview}>Stop listening</Button>
-{/if}
-  {#each takeUrls as url,index (url)}
-    <div data-part={"Audio.Take."+(index+1)}><Button variant="outlined" disabled={!enabled("recording")} onclick={()=>reviewTake(url)}>Listen to take {index+1}
-</Button>
-    <Button variant="outlined" onclick={()=>{stopReview(); takes.delete(url);}}>Delete take {index+1}
-</Button></div>
-  {/each}
-  {/if}
-{/if}
-{#if lab&&visible("diagnostics")}
-{#if song}
-<label data-part="Diagnostics.Scenario">Simulated feedback
-<select aria-label="Simulated feedback" disabled={!enabled("diagnostics")||waitMode} value={scenario} onchange={e=>{resetPass();scenario=e.currentTarget.value as LabScenario|"off"}}>
-<option value="off">Off</option>
-{#each ["on-time","early","late","silent","wrong","recover"] as value}<option {value}>{value}</option>{/each}
-</select></label>
-{/if}
-<a inert={!enabled("diagnostics")} data-part="Diagnostics" class="styleguide-link" href="/uistyleguide#sg-mock-loop">Mock Loop · simulation</a>
-{/if}
-{#if !lab}
-<a data-part="PracticeLab" class="styleguide-link" href="/practice-lab">Practice Lab</a>
-{/if}
-{#if visible("links")}
-<a inert={!enabled("links")} data-part="Settings.Styleguide" class="styleguide-link" href="/uistyleguide" title="Open the shared UI components page">UI styleguide</a>
-{/if}
-</section>
+    </div>
+  </div>
 </dialog>
 {#if visible("session")}
 <section inert={!enabled("session")} data-part="Session" role="group" aria-label="Exercise picker and upcoming queue" class="session-bar">
@@ -3361,7 +3744,7 @@ $effect(() => {
 <div inert={!enabled("upcoming")} data-part="Routine.Upcoming" class="upcoming-queue" role="group" aria-label="Next five exercises">
 <span class="queue-section-label">UP NEXT</span>
 {#each upcomingItems as item, offset (item.id)}
-<button type="button" title={`Load ${itemTitle(item)}`} onclick={() => chooseQueueItem(selectedIndex + offset + 1)}>{itemTitle(item)}
+<button type="button" title={`Load ${entryTitle(item)}`} onclick={() => chooseQueueItem(selectedIndex + offset + 1)}>{entryTitle(item)}
 </button>
 {:else}
 <span class="queue-empty">{queue.length === 0 ? "Queue is empty. Add an exercise with + or Browse an elective." : "No exercises after the current one."}
@@ -3396,9 +3779,9 @@ $effect(() => {
 {:else}
 {#if queue.length === 0}<p class="routine-empty">Your queue is empty. Add a scale, chord, or elective.</p>
 {:else}
-{#each queue as item,index}
+{#each queue as item,index (item.id)}
 <div data-part={"Routine.Item."+item.id} class="routine-item">
-<button type="button" title="Load this exercise for practice" onclick={() => chooseQueueItem(index)}>{index+1}. {itemTitle(item)}
+<button type="button" title="Load this exercise for practice" onclick={() => chooseQueueItem(index)}>{index+1}. {entryTitle(item)}
 </button>
 <button type="button" title="Move this exercise earlier" onclick={() => moveQueueItem(index,-1)} disabled={index===0}>↑</button>
 <button type="button" title="Move this exercise later" onclick={() => moveQueueItem(index,1)} disabled={index===queue.length-1}>↓</button>
@@ -3576,12 +3959,12 @@ $effect(() => {
 </div>
 <style>
 :global(*){box-sizing:border-box}:global(:root){font-family:var(--font-body);background:var(--bg-canvas);color:var(--text-primary)}:global(body){margin:0;min-width:320px;min-height:100vh;background:var(--bg-canvas)}:global(button),:global(input),:global(select){font:inherit}:global(button){color:inherit}:global(button:focus-visible),:global(select:focus-visible),:global(input:focus-visible),:global(canvas:focus-visible){outline:2px solid #86b4f4;outline-offset:2px}
-.practice-app{--surface:#20212a;--border:#363742;--muted:#9b9ca7;min-height:100vh;padding:8px 12px;background:linear-gradient(140deg,#1c1d26,#15161d);color:#eee}.practice-app.light{background:#f2f3f7;color:#222}.app-header{display:grid;grid-template-columns:auto minmax(100px,1fr) auto auto;align-items:center;gap:12px;min-height:50px;padding-bottom:7px}.app-mark{display:grid;place-items:center;width:42px;height:42px;border:1px solid #41424d;border-radius:12px;background:#292a34;text-decoration:none;font-size:24px}.header-stats{display:flex;gap:6px}.header-stats span{display:flex;align-items:center;gap:6px;padding:0 9px;height:36px;border:1px solid #33343f;border-radius:11px;background:#24252e;font-size:11px;white-space:nowrap}.header-actions{display:flex}.routine-toggle,.settings-toggle{height:37px;border:1px solid #474853;border-radius:10px;background:#292a34}.settings-toggle{width:36px;border:0;background:none;font-size:19px}.practice-layout{display:grid;gap:8px;max-width:1800px;margin:auto}.settings-panel,.routine-panel{padding:9px;border:1px solid var(--border);border-radius:10px;background:var(--surface)}.settings-panel button,.settings-panel .styleguide-link,.routine-panel button{margin:2px;padding:6px 9px;border:1px solid var(--border);border-radius:7px;background:#292a34;cursor:pointer}.settings-panel .styleguide-link{display:inline-block;color:inherit;text-decoration:none}.session-bar{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(220px,1fr);align-items:center;gap:8px;padding:6px 8px;border:1px solid #2d2e37;border-radius:10px;background:#20212a}.picker-tools{display:flex;align-items:center;gap:6px;min-width:0}.picker-tools select,.lane-options select{max-width:130px;height:31px;padding:0 7px;border:0;border-radius:8px;background:#2b2c36;color:inherit;font-size:10px}.segmented{display:flex;gap:2px;padding:3px;background:#181920;border-radius:12px}.segmented button{border:0;border-radius:10px;background:none;padding:6px 10px;color:var(--muted);transition:background-color 140ms ease,color 140ms ease}.segmented .segment-active{border-radius:10px;background:#383944;color:white}.picker-tools>button{padding:7px 9px;border:1px solid #383944;border-radius:8px;background:#292a34;white-space:nowrap}.routine-panel>div:first-child{display:flex;align-items:center;justify-content:space-between}.routine-item{display:flex;align-items:center;gap:5px;padding:5px;border-bottom:1px solid var(--border)}.routine-item button:first-child{margin-right:auto}.elective-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px}.elective-grid button{display:grid;text-align:left}.elective-grid small{color:var(--muted)}.filter-row{display:flex;overflow:auto}.lane-panel{padding:8px 10px 6px;border:1px solid #2d2e37;border-radius:12px;background:#20212a;min-width:0}.lane-heading{display:flex;align-items:center;gap:10px;min-height:26px}.lane-heading h1{margin:0;font-size:14px;font-weight:550}.ready-indicator{font-size:9px;color:#77bc92}.lane-options{display:flex;align-items:center;gap:12px;min-height:33px;overflow:auto}.lane-options label{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:10px;white-space:nowrap}.lane-legend{margin-left:auto;color:var(--muted);font-size:9px;white-space:nowrap}.highway-wrap{position:relative;overflow:hidden;border:1px solid #383944;border-radius:10px;background:#1c1d25}.highway-canvas{display:block;width:100%;height:clamp(165px,35vh,380px);cursor:pointer;touch-action:manipulation}.lane-position{display:flex;justify-content:space-between;padding-top:4px;color:var(--muted);font-size:9px}.roll-canvas{width:100%;height:12px;display:block;margin-top:3px;border:0;border-radius:8px;background:#292a34;touch-action:none}.bottom-controls{display:contents}.session-bar,.lane-panel{grid-column:1/-1}.player-panel{grid-column:span 9}.mic-panel{grid-column:span 3}.player-panel,.mic-panel{position:relative;min-height:65px;display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid #3a3b46;border-radius:14px;background:#20212a}.play-button{width:47px;height:47px;border:1px solid #45414f;border-radius:13px;background:#342e3d;font-size:18px}.speed-slider{position:relative;flex:1}.speed-slider input{width:100%;accent-color:#62ae89}.speed-slider output{position:absolute;right:0;top:-25px;padding:4px 8px;border:1px solid #3a3b46;border-radius:15px;background:#2a2b35;font-size:10px}.audio-bars{height:43px;flex:1;display:flex;align-items:end;gap:3px;border-left:1px solid #ddd;padding-left:5px}.audio-bars i{height:calc(20% + (var(--i,1)*1%));width:5%;background:#518dac}.audio-bars i:nth-child(3n){height:55%;background:#c99559}.audio-bars i:nth-child(4n){height:82%;background:#885fc0}.audio-bars i:nth-child(5n){height:95%;background:#c85562}.player-panel>button:not(.play-button){height:42px;padding:0 10px;border:1px solid #393a45;border-radius:9px;background:#282933}.option-active{color:#98dbb2!important}.mic-panel{flex-direction:column;justify-content:center;gap:4px}.mic-panel>button{min-height:43px;display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid #48434f;border-radius:11px;background:#302a39}.mic-panel>button span{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:#40384b}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.toast{position:fixed;z-index:20;bottom:12px;left:50%;transform:translateX(-50%);padding:8px 12px;border:1px solid #555;border-radius:8px;background:#292a34}
+.practice-app{--surface:#20212a;--border:#363742;--muted:#9b9ca7;min-height:100vh;padding:8px 12px;background:linear-gradient(140deg,#1c1d26,#15161d);color:#eee}.practice-app.light{background:#f2f3f7;color:#222}.app-header{display:grid;grid-template-columns:auto minmax(100px,1fr) auto auto;align-items:center;gap:12px;min-height:50px;padding-bottom:7px}.app-mark{display:grid;place-items:center;width:42px;height:42px;border:1px solid #41424d;border-radius:12px;background:#292a34;text-decoration:none;font-size:24px}.header-stats{display:flex;gap:6px}.header-stats span{display:flex;align-items:center;gap:6px;padding:0 9px;height:36px;border:1px solid #33343f;border-radius:11px;background:#24252e;font-size:11px;white-space:nowrap}.header-actions{display:flex}.routine-toggle,.settings-toggle{height:37px;border:1px solid #474853;border-radius:10px;background:#292a34}.settings-toggle{width:36px;border:0;background:none;font-size:19px}.practice-layout{display:grid;gap:8px;max-width:1800px;margin:auto}.routine-panel{padding:9px;border:1px solid var(--border);border-radius:10px;background:var(--surface)}.routine-panel button{margin:2px;padding:6px 9px;border:1px solid var(--border);border-radius:7px;background:#292a34;cursor:pointer}.session-bar{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(220px,1fr);align-items:center;gap:8px;padding:6px 8px;border:1px solid #2d2e37;border-radius:10px;background:#20212a}.picker-tools{display:flex;align-items:center;gap:6px;min-width:0}.picker-tools select,.lane-options select{max-width:130px;height:31px;padding:0 7px;border:0;border-radius:8px;background:#2b2c36;color:inherit;font-size:10px}.segmented{display:flex;gap:2px;padding:3px;background:#181920;border-radius:12px}.segmented button{border:0;border-radius:10px;background:none;padding:6px 10px;color:var(--muted);transition:background-color 140ms ease,color 140ms ease}.segmented .segment-active{border-radius:10px;background:#383944;color:white}.picker-tools>button{padding:7px 9px;border:1px solid #383944;border-radius:8px;background:#292a34;white-space:nowrap}.routine-panel>div:first-child{display:flex;align-items:center;justify-content:space-between}.routine-item{display:flex;align-items:center;gap:5px;padding:5px;border-bottom:1px solid var(--border)}.routine-item button:first-child{margin-right:auto}.elective-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px}.elective-grid button{display:grid;text-align:left}.elective-grid small{color:var(--muted)}.filter-row{display:flex;overflow:auto}.lane-panel{padding:8px 10px 6px;border:1px solid #2d2e37;border-radius:12px;background:#20212a;min-width:0}.lane-heading{display:flex;align-items:center;gap:10px;min-height:26px}.lane-heading h1{margin:0;font-size:14px;font-weight:550}.ready-indicator{font-size:9px;color:#77bc92}.lane-options{display:flex;align-items:center;gap:12px;min-height:33px;overflow:auto}.lane-options label{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:10px;white-space:nowrap}.lane-legend{margin-left:auto;color:var(--muted);font-size:9px;white-space:nowrap}.highway-wrap{position:relative;overflow:hidden;border:1px solid #383944;border-radius:10px;background:#1c1d25}.highway-canvas{display:block;width:100%;height:clamp(165px,35vh,380px);cursor:pointer;touch-action:manipulation}.lane-position{display:flex;justify-content:space-between;padding-top:4px;color:var(--muted);font-size:9px}.roll-canvas{width:100%;height:12px;display:block;margin-top:3px;border:0;border-radius:8px;background:#292a34;touch-action:none}.bottom-controls{display:contents}.session-bar,.lane-panel{grid-column:1/-1}.player-panel{grid-column:span 9}.mic-panel{grid-column:span 3}.player-panel,.mic-panel{position:relative;min-height:65px;display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid #3a3b46;border-radius:14px;background:#20212a}.play-button{width:47px;height:47px;border:1px solid #45414f;border-radius:13px;background:#342e3d;font-size:18px}.speed-slider{position:relative;flex:1}.speed-slider input{width:100%;accent-color:#62ae89}.speed-slider output{position:absolute;right:0;top:-25px;padding:4px 8px;border:1px solid #3a3b46;border-radius:15px;background:#2a2b35;font-size:10px}.audio-bars{height:43px;flex:1;display:flex;align-items:end;gap:3px;border-left:1px solid #ddd;padding-left:5px}.audio-bars i{height:calc(20% + (var(--i,1)*1%));width:5%;background:#518dac}.audio-bars i:nth-child(3n){height:55%;background:#c99559}.audio-bars i:nth-child(4n){height:82%;background:#885fc0}.audio-bars i:nth-child(5n){height:95%;background:#c85562}.player-panel>button:not(.play-button){height:42px;padding:0 10px;border:1px solid #393a45;border-radius:9px;background:#282933}.option-active{color:#98dbb2!important}.mic-panel{flex-direction:column;justify-content:center;gap:4px}.mic-panel>button{min-height:43px;display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid #48434f;border-radius:11px;background:#302a39}.mic-panel>button span{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:#40384b}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.toast{position:fixed;z-index:20;bottom:12px;left:50%;transform:translateX(-50%);padding:8px 12px;border:1px solid #555;border-radius:8px;background:#292a34}
 @media(orientation:landscape) and (max-height:600px){.practice-app{padding:4px 8px}.app-header{min-height:37px;padding-bottom:3px}.app-mark{width:34px;height:34px}.header-stats span{height:29px}.routine-toggle,.settings-toggle{height:33px}.practice-layout{gap:6px}.lane-panel{padding:5px 7px}.lane-options{min-height:27px}.highway-canvas{height:clamp(120px,38vh,220px)}.player-panel{grid-column:span 8}.mic-panel{grid-column:span 4}.player-panel,.mic-panel{min-height:49px;padding:4px 7px}.play-button{width:37px;height:37px}.audio-bars{height:34px}.player-panel>button:not(.play-button){height:35px}.mic-panel>button{min-height:32px}}
 @media(max-width:820px){.practice-app{padding:5px 7px}.app-header{grid-template-columns:auto minmax(60px,1fr) auto;gap:6px}.header-stats{grid-column:1/-1;grid-row:2;overflow:auto}.header-actions{grid-column:3;grid-row:1}.header-stats span{height:27px;font-size:9px}.session-bar{grid-template-columns:1fr}.picker-tools{overflow:auto}.player-panel{grid-column:span 8}.mic-panel{grid-column:span 4}.audio-bars{display:none}}
 @media(max-width:820px) and (orientation:landscape){.app-header{grid-template-columns:minmax(70px,1fr) auto auto;grid-template-rows:1fr;min-height:35px}.app-mark{display:none}.header-stats{grid-column:2;grid-row:1;overflow:visible}.header-actions{grid-column:3;grid-row:1}.session-bar{grid-template-columns:minmax(0,1.1fr) minmax(140px,.9fr)}.picker-tools{overflow:visible}.highway-canvas{height:clamp(115px,36vh,205px)}.player-panel{grid-column:span 8}.mic-panel{grid-column:span 4}}
 @media(max-width:520px) and (orientation:portrait){.app-header{grid-template-columns:auto minmax(0,1fr) auto}.app-mark{width:31px;height:31px}.routine-toggle{font-size:10px;padding:0 6px}.picker-tools>button[aria-label="Import"],.picker-tools>button[aria-label="Export"]{display:none}.picker-tools select{max-width:86px}.lane-legend{display:none}.highway-canvas{height:clamp(170px,30vh,270px)}.player-panel,.mic-panel{grid-column:1/-1}.player-panel{flex-wrap:wrap}.loop-markers{display:flex;width:100%;justify-content:flex-end}.audio-bars{display:flex}}
-.settings-modal{width:min(420px,calc(100vw - 28px));max-height:min(82vh,560px);padding:0;border:1px solid #484954;border-radius:14px;background:#20212a;color:#eee;box-shadow:0 24px 80px #0009}.settings-modal::backdrop{background:#090a10b8;backdrop-filter:blur(3px)}.settings-panel{display:grid;gap:8px;padding:16px}.settings-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}.settings-heading strong{font-size:16px}.settings-panel button{margin:0;padding:10px 12px;text-align:left}.settings-heading .settings-close{width:34px;height:34px;padding:0;border:0;text-align:center;font-size:22px}.transport-icon{width:36px;height:42px;flex:none;border:1px solid #393a45;border-radius:9px;background:#282933}.speed-presets{display:grid;grid-template-columns:repeat(2,auto);gap:3px}.speed-presets button,.loop-markers button{padding:4px 6px;border:1px solid #393a45;border-radius:7px;background:#292a34;color:#c7c7d0;font-size:9px;white-space:nowrap}.speed-presets button.speed-active{border-color:#589276;color:#a4dfbd}.loop-markers{display:flex;gap:3px}.loop-markers button{font-size:8px}.player-panel{gap:6px}.speed-slider{min-width:65px}@media(max-width:820px) and (orientation:landscape){.speed-presets{display:none}.loop-markers{display:none}.transport-icon{width:30px;height:34px}}@media(max-width:520px) and (orientation:portrait){.transport-icon{width:32px;height:36px}.speed-presets{grid-template-columns:repeat(4,auto)}.loop-markers{display:none}}.practice-app{max-width:3600px;margin:0 auto;padding:clamp(8px,.8vw,24px) clamp(10px,1.2vw,40px)}.practice-layout{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));width:100%;max-width:3200px}.session-bar{grid-column:span 8;min-width:0}.routine-panel{grid-column:span 4;align-self:start;min-width:0}.lane-panel{grid-column:1/-1}.player-panel{grid-column:span 9;min-width:0}.mic-panel{grid-column:span 3;min-width:0}@media(min-width:1920px){.header-stats span{height:clamp(36px,2.2vw,52px);padding-inline:clamp(10px,.7vw,22px);font-size:clamp(12px,.42vw,16px)}.session-bar,.routine-panel,.lane-panel,.player-panel,.mic-panel{border-radius:clamp(10px,.45vw,18px)}.lane-heading h1{font-size:clamp(15px,.6vw,22px)}.lane-options label{font-size:clamp(10px,.4vw,15px)}.lane-options select{font-size:clamp(10px,.4vw,15px);height:clamp(28px,1.5vw,42px)}.highway-canvas{height:clamp(320px,34vh,760px)}.player-panel,.mic-panel{min-height:clamp(72px,4vw,120px)}.play-button{width:clamp(48px,3vw,86px);height:clamp(48px,3vw,86px)}.routine-toggle,.settings-toggle{font-size:clamp(13px,.48vw,18px)}}@media(max-width:1100px){.session-bar,.routine-panel{grid-column:1/-1}.routine-panel{position:fixed;z-index:30;top:76px;right:10px;bottom:10px;width:min(430px,calc(100vw - 20px));overflow:auto;box-shadow:0 16px 60px #000a}.player-panel{grid-column:span 8}.mic-panel{grid-column:span 4}}@media(max-width:820px) and (orientation:landscape){.practice-layout{gap:6px}.session-bar{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr)}.player-panel{grid-column:span 8}.mic-panel{grid-column:span 4}.highway-canvas{height:clamp(200px,38vh,340px)}}@media(max-width:520px) and (orientation:portrait){.session-bar,.routine-panel,.lane-panel,.player-panel,.mic-panel{grid-column:1/-1}.routine-panel{top:62px}.highway-canvas{height:clamp(190px,34vh,360px)}.picker-tools{flex-wrap:wrap}}.ui-icon{display:inline-block;width:18px;height:18px;flex:none;vertical-align:middle}.header-stats .ui-icon{width:15px;height:15px}.settings-toggle .ui-icon{width:19px;height:19px}.picker-tools>button .ui-icon{width:17px;height:17px}.picker-tools>button[title^="Add four random"]{display:inline-flex;align-items:center;gap:6px}.transport-icon{display:grid;place-items:center;padding:0}.transport-icon .ui-icon{width:20px;height:20px}.play-button{display:grid;place-items:center}.play-button .ui-icon{width:25px;height:25px}.player-panel>button .ui-icon{width:17px;height:17px}.player-panel>button:not(.play-button){display:inline-flex;align-items:center;justify-content:center;gap:6px}.mic-panel>button .mic-symbol{display:grid;place-items:center;flex:none}.mic-symbol .ui-icon{width:20px;height:20px}.ready-indicator{display:inline-flex;align-items:center;gap:6px}.ready-indicator i,.legend-root,.legend-tone{display:inline-block;width:7px;height:7px;border-radius:50%;background:#70bf8b}.lane-legend{display:flex;align-items:center;gap:5px}.legend-tone{margin-left:5px;background:#6096cf}
+.settings-modal{width:min(420px,calc(100vw - 28px));max-height:min(82vh,560px);padding:0;border:1px solid #484954;border-radius:14px;background:#20212a;color:#eee;box-shadow:0 24px 80px #0009}.settings-modal::backdrop{background:#090a10b8;backdrop-filter:blur(3px)}.settings-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}.settings-heading strong{font-size:16px}.settings-heading .settings-close{width:34px;height:34px;padding:0;border:0;text-align:center;font-size:22px}.transport-icon{width:36px;height:42px;flex:none;border:1px solid #393a45;border-radius:9px;background:#282933}.speed-presets{display:grid;grid-template-columns:repeat(2,auto);gap:3px}.speed-presets button,.loop-markers button{padding:4px 6px;border:1px solid #393a45;border-radius:7px;background:#292a34;color:#c7c7d0;font-size:9px;white-space:nowrap}.speed-presets button.speed-active{border-color:#589276;color:#a4dfbd}.loop-markers{display:flex;gap:3px}.loop-markers button{font-size:8px}.player-panel{gap:6px}.speed-slider{min-width:65px}@media(max-width:820px) and (orientation:landscape){.speed-presets{display:none}.loop-markers{display:none}.transport-icon{width:30px;height:34px}}@media(max-width:520px) and (orientation:portrait){.transport-icon{width:32px;height:36px}.speed-presets{grid-template-columns:repeat(4,auto)}.loop-markers{display:none}}.practice-app{max-width:3600px;margin:0 auto;padding:clamp(8px,.8vw,24px) clamp(10px,1.2vw,40px)}.practice-layout{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));width:100%;max-width:3200px}.session-bar{grid-column:span 8;min-width:0}.routine-panel{grid-column:span 4;align-self:start;min-width:0}.lane-panel{grid-column:1/-1}.player-panel{grid-column:span 9;min-width:0}.mic-panel{grid-column:span 3;min-width:0}@media(min-width:1920px){.header-stats span{height:clamp(36px,2.2vw,52px);padding-inline:clamp(10px,.7vw,22px);font-size:clamp(12px,.42vw,16px)}.session-bar,.routine-panel,.lane-panel,.player-panel,.mic-panel{border-radius:clamp(10px,.45vw,18px)}.lane-heading h1{font-size:clamp(15px,.6vw,22px)}.lane-options label{font-size:clamp(10px,.4vw,15px)}.lane-options select{font-size:clamp(10px,.4vw,15px);height:clamp(28px,1.5vw,42px)}.highway-canvas{height:clamp(320px,34vh,760px)}.player-panel,.mic-panel{min-height:clamp(72px,4vw,120px)}.play-button{width:clamp(48px,3vw,86px);height:clamp(48px,3vw,86px)}.routine-toggle,.settings-toggle{font-size:clamp(13px,.48vw,18px)}}@media(max-width:1100px){.session-bar,.routine-panel{grid-column:1/-1}.routine-panel{position:fixed;z-index:30;top:76px;right:10px;bottom:10px;width:min(430px,calc(100vw - 20px));overflow:auto;box-shadow:0 16px 60px #000a}.player-panel{grid-column:span 8}.mic-panel{grid-column:span 4}}@media(max-width:820px) and (orientation:landscape){.practice-layout{gap:6px}.session-bar{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr)}.player-panel{grid-column:span 8}.mic-panel{grid-column:span 4}.highway-canvas{height:clamp(200px,38vh,340px)}}@media(max-width:520px) and (orientation:portrait){.session-bar,.routine-panel,.lane-panel,.player-panel,.mic-panel{grid-column:1/-1}.routine-panel{top:62px}.highway-canvas{height:clamp(190px,34vh,360px)}.picker-tools{flex-wrap:wrap}}.ui-icon{display:inline-block;width:18px;height:18px;flex:none;vertical-align:middle}.header-stats .ui-icon{width:15px;height:15px}.settings-toggle .ui-icon{width:19px;height:19px}.picker-tools>button .ui-icon{width:17px;height:17px}.picker-tools>button[title^="Add four random"]{display:inline-flex;align-items:center;gap:6px}.transport-icon{display:grid;place-items:center;padding:0}.transport-icon .ui-icon{width:20px;height:20px}.play-button{display:grid;place-items:center}.play-button .ui-icon{width:25px;height:25px}.player-panel>button .ui-icon{width:17px;height:17px}.player-panel>button:not(.play-button){display:inline-flex;align-items:center;justify-content:center;gap:6px}.mic-panel>button .mic-symbol{display:grid;place-items:center;flex:none}.mic-symbol .ui-icon{width:20px;height:20px}.ready-indicator{display:inline-flex;align-items:center;gap:6px}.ready-indicator i,.legend-root,.legend-tone{display:inline-block;width:7px;height:7px;border-radius:50%;background:#70bf8b}.lane-legend{display:flex;align-items:center;gap:5px}.legend-tone{margin-left:5px;background:#6096cf}
 .session-bar{grid-template-columns:minmax(0,1fr);align-items:stretch;gap:7px}.picker-tools{grid-column:1/-1;width:100%;min-width:0;flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}.picker-tools>*{flex:0 0 auto}.picker-tools select{flex:0 1 155px;width:clamp(76px,12vw,155px);min-width:72px;max-width:155px}.queue-overview{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);align-items:center;gap:8px;min-width:0}.current-exercise,.upcoming-queue{display:flex;align-items:center;gap:6px;min-width:0;min-height:36px;padding:4px 7px;border:1px solid #343640;border-radius:9px;background:#1b1c24}.queue-section-label{flex:none;color:#9294a2;font-size:9px;font-weight:700;letter-spacing:.07em}.current-queue-number{flex:none;color:#b7a2d0;font-size:10px;font-variant-numeric:tabular-nums}.current-exercise strong{min-width:0;overflow:hidden;color:#f1eff5;font-size:clamp(10px,.38vw,14px);text-overflow:ellipsis;white-space:nowrap}.upcoming-queue{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}.upcoming-queue button{flex:0 0 auto;max-width:min(190px,22vw);min-height:28px;overflow:hidden;padding:5px 8px;border:1px solid #383944;border-radius:8px;background:#292a34;color:#c5c5ce;font-size:clamp(9px,.34vw,12px);text-overflow:ellipsis;white-space:nowrap}.upcoming-queue button:hover,.upcoming-queue button:focus-visible{border-color:#77638d;background:#373541;color:#fff}.queue-empty{overflow:hidden;color:#9b9ca8;font-size:10px;text-overflow:ellipsis;white-space:nowrap}@media(max-width:820px) and (orientation:landscape){.session-bar{grid-template-columns:minmax(0,1fr)}.picker-tools{gap:4px}.queue-overview{grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:5px}.current-exercise,.upcoming-queue{gap:4px;padding:3px 5px}.queue-section-label{font-size:8px}.upcoming-queue button{max-width:clamp(88px,16vw,125px);padding:5px 6px;font-size:9px}}@media(max-width:520px) and (orientation:portrait){.picker-tools{flex-wrap:wrap;overflow-x:visible}.picker-tools select{width:auto;max-width:105px;min-width:66px}.queue-overview{grid-template-columns:minmax(0,1fr)}.current-exercise,.upcoming-queue{width:100%}.upcoming-queue{min-height:38px}}
 .session-bar{grid-column:1/-1;width:100vw;max-width:none;margin-left:calc((100% - 100vw)/2)}
 .routine-modal{overflow:hidden;width:min(760px,calc(100vw - 28px));max-height:min(82vh,700px);padding:0;border:1px solid #484954;border-radius:14px;background:#20212a;color:#eee;box-shadow:0 24px 80px #0009}.routine-modal::backdrop{background:#090a10b8;backdrop-filter:blur(3px)}.routine-panel{display:grid;gap:8px;max-height:min(82vh,700px);overflow:auto;padding:16px;border:0;border-radius:14px;background:#20212a}.routine-heading{position:sticky;top:-16px;z-index:1;display:flex;align-items:center;gap:8px;padding:4px 0 8px;background:#20212a}.routine-heading strong{margin-right:auto;font-size:18px}.routine-heading button{font-size:18px}
@@ -3693,16 +4076,11 @@ $effect(() => {
 .lab .practice-layout.noSession{grid-template-rows:minmax(0,1fr) auto}
 .lab .bottom-controls.noMic{grid-template-columns:minmax(0,1fr)}
 .lab .player-panel{grid-column:1/-1;overflow-x:auto;min-width:0}
-.lab .settings-panel fieldset{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-2);border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:var(--space-3)}
-.lab .settings-panel fieldset label{display:flex;align-items:center;gap:var(--space-2);font-size:var(--text-label)}
 .lab :global(#practice-copy){bottom:var(--space-3);left:50%;transform:translateX(-50%);width:max-content;text-align:center;overflow-wrap:anywhere}
 .lab :global(#practice-copy),.lab :global(#practice-hint){position:fixed;z-index:1000;pointer-events:none;max-width:min(330px,95vw);padding:var(--space-2) var(--space-3);background:var(--bg-elevated);color:var(--text-primary);border:1px solid var(--color-primary);border-radius:var(--radius-md);font:500 var(--text-caption)/1.4 var(--font-body);box-shadow:var(--shadow-elevated)}
 .lab .loop-markers{display:flex;flex:none;align-items:stretch;width:auto}
 .lab .loop-markers button{height:42px;font-size:var(--text-caption)}
 .lab .bottom-controls.noMic .player-panel{grid-column:1/-1}
-.lab .settings-panel details button{margin:var(--space-1);font-size:var(--text-label)}
-.lab .settings-panel>label{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2)}
-.lab .settings-panel select{background:var(--bg-elevated);color:var(--text-primary);border:1px solid var(--border-subtle);padding:var(--space-1)}
 .lab .player-panel .play-button{position:sticky;left:0;z-index:1}
 .lab .play-button,.lab .segment-active{background:var(--color-primary);color:var(--bg-canvas);border-color:var(--color-primary)}
 .lab .picker-tools .app-mark{display:grid;place-items:center;flex:none;width:36px;height:36px;border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--bg-elevated);font-size:20px;text-decoration:none}
@@ -3789,4 +4167,369 @@ $effect(() => {
 .lab .loop-markers button[data-part="Timeline.End"],
 .lab .player-panel>button[data-part="Audio.guitar"],
 .lab .player-panel>button[data-part="Transport.Metronome"]{flex:0 0 39px;width:39px;min-width:39px}
+
+/* Shared settings modal */
+.settings-modal {
+  width: min(920px, calc(100vw - 32px));
+  max-width: 960px;
+  max-height: min(88vh, 900px);
+  max-height: min(88dvh, 900px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-elevated);
+}
+.settings-modal[open] { display: block; }
+.settings-modal::backdrop {
+  background: color-mix(in srgb, var(--bg-canvas) 78%, transparent);
+  backdrop-filter: blur(3px);
+}
+.settings-shell {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  max-height: inherit;
+  min-height: 0;
+  overflow: hidden;
+}
+.settings-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin: 0;
+  min-width: 0;
+  padding: var(--space-5) var(--space-6);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+.settings-heading-text {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.settings-heading strong {
+  font-family: var(--font-display);
+  font-size: var(--text-emphasis);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.settings-subtitle {
+  color: var(--text-muted);
+  font-size: var(--text-caption);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.settings-heading .settings-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  font-family: var(--font-body);
+  font-size: 22px;
+  line-height: 1;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) ease, color var(--duration-fast) ease, background-color var(--duration-fast) ease;
+}
+.settings-heading .settings-close:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--bg-elevated));
+  color: var(--text-primary);
+}
+.settings-heading .settings-close:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.settings-heading .settings-close:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.settings-body {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+}
+.settings-sidebar {
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-4) var(--space-3);
+  border-right: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--bg-canvas) 42%, var(--bg-surface));
+  overflow: hidden;
+}
+.settings-content {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-5) var(--space-6);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.settings-pane {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.settings-pane[hidden] { display: none !important; }
+.settings-pane:focus-visible {
+  outline: none;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--focus-ring);
+}
+.settings-content .ui-settings-help {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-caption);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.settings-action-row,
+.settings-take-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.settings-measure-row {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-top: var(--space-1);
+}
+.settings-status-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.settings-status {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-caption);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.settings-status::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 20%, transparent);
+}
+.settings-status[data-tone="ok"] { color: var(--color-secondary); }
+.settings-status[data-tone="warn"] { color: var(--color-primary); }
+.settings-status[data-tone="error"] { color: var(--color-danger); }
+.settings-status[data-tone="muted"] { color: var(--text-muted); }
+.settings-mode-note {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.settings-details {
+  min-width: 0;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+.settings-details > summary {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-primary);
+  font-size: var(--text-label);
+  font-weight: 500;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.settings-details > summary:focus-visible {
+  outline: none;
+  border-radius: var(--radius-md);
+  box-shadow: var(--focus-ring);
+}
+.settings-details-body {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0 var(--space-3) var(--space-3);
+}
+.settings-learning-readout {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  overflow-wrap: anywhere;
+}
+.settings-technique-list {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-3);
+}
+.settings-checkbox-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1) var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.settings-checkbox-grid > legend {
+  width: 100%;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+}
+.settings-checkbox-grid[disabled] { opacity: 0.6; }
+.settings-checkbox-grid :global(.ui-checkbox) {
+  width: 100%;
+  align-items: flex-start;
+}
+.settings-modal .styleguide-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: var(--text-label);
+  font-weight: 500;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.settings-modal .styleguide-link:hover {
+  border-color: var(--color-primary);
+}
+.settings-modal .styleguide-link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.settings-modal .styleguide-link[inert] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.settings-content .practice-report .report-table {
+  max-height: none;
+  overflow: visible;
+}
+@media (min-width: 721px) and (max-width: 900px) {
+  .settings-modal { width: min(820px, calc(100vw - 24px)); }
+  .settings-body { grid-template-columns: 180px minmax(0, 1fr); }
+  .settings-heading { padding: var(--space-4) var(--space-5); }
+  .settings-content { padding: var(--space-4) var(--space-5); }
+}
+@media (max-width: 720px) {
+  .settings-modal {
+    width: min(calc(100vw - 16px), 640px);
+    max-width: calc(100vw - 16px);
+    max-height: min(92vh, 900px);
+    max-height: min(92dvh, 900px);
+    border-radius: var(--radius-lg);
+  }
+  .settings-heading {
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+  }
+  .settings-heading .settings-close {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+  }
+  .settings-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .settings-sidebar {
+    padding: var(--space-1) var(--space-2);
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+    overflow: hidden;
+  }
+  .settings-content {
+    gap: var(--space-3);
+    padding: var(--space-4);
+  }
+  .settings-checkbox-grid { grid-template-columns: minmax(0, 1fr); }
+  .settings-content :global(.button),
+  .settings-content :global(.ui-select-control),
+  .settings-content :global(.ui-field-input),
+  .settings-modal .styleguide-link,
+  .settings-details > summary {
+    min-height: 44px;
+  }
+  .settings-details > summary { min-height: 44px; }
+}
+@media (max-width: 420px) {
+  .settings-heading { padding: var(--space-3); }
+  .settings-content { padding: var(--space-3); }
+}
+@media (min-width: 721px) and (max-height: 560px) and (orientation: landscape) {
+  .settings-modal {
+    width: min(940px, calc(100vw - 16px));
+    max-height: calc(100vh - 12px);
+    max-height: calc(100dvh - 12px);
+  }
+  .settings-heading { padding: var(--space-2) var(--space-4); }
+  .settings-heading .settings-close {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+  }
+  .settings-heading-text { gap: 0; }
+  .settings-subtitle { display: none; }
+  .settings-body { grid-template-columns: 168px minmax(0, 1fr); }
+  .settings-sidebar {
+    padding: var(--space-2);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .settings-sidebar :global(.ui-settings-tablist) { gap: 2px; }
+  .settings-sidebar :global(.ui-settings-tab) {
+    min-height: 40px;
+    padding: var(--space-1) var(--space-2);
+    font-size: var(--text-caption);
+  }
+  .settings-content { padding: var(--space-3) var(--space-4); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-modal :global(*) {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
 </style>

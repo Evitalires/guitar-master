@@ -85,6 +85,9 @@ import RhythmNotationView from "./components/RhythmNotationView.svelte";
 import SearchInput from "./components/SearchInput.svelte";
 import Select from "./components/Select.svelte";
 import SelfRecordingEvaluator from "./components/SelfRecordingEvaluator.svelte";
+import SettingsGroup from "./components/SettingsGroup.svelte";
+import SettingsNav from "./components/SettingsNav.svelte";
+import SettingsRow from "./components/SettingsRow.svelte";
 import SingleStringIntervalRuler from "./components/SingleStringIntervalRuler.svelte";
 import Slider from "./components/Slider.svelte";
 import SongFretboard from "./components/SongFretboard.svelte";
@@ -109,6 +112,10 @@ import type {
   FilterOption,
   TransportToggle,
 } from "./components/types";
+import {
+  SETTINGS_CATEGORIES,
+  type SettingsCategory,
+} from "./settings-categories";
 import {
   ARPEGGIO_SAMPLES,
   CAGED_SAMPLES,
@@ -176,6 +183,7 @@ const SECTION_LINKS: readonly {
   { id: "cards", num: "08", label: "Curriculum" },
   { id: "practice", num: "09", label: "Drills & Audio" },
   { id: "highway", num: "10", label: "3D Highway" },
+  { id: "settings", num: "11", label: "Settings" },
 ];
 
 const PREVIEW_ROOTS: readonly {
@@ -866,6 +874,41 @@ let primitiveText = $state("A minor pentatonic");
 let primitiveTab = $state("focus");
 let primitiveDropdown = $state("am-pent");
 let primitiveDialogOpen = $state(false);
+let settingsDemoCategory = $state<SettingsCategory>("practice");
+let settingsDemoLight = $state(false);
+let settingsDemoViewport = $state<"desktop" | "tablet" | "mobile">("desktop");
+let settingsDemoGoal = $state("developing");
+let settingsDemoFeedback = $state("detailed");
+let settingsDemoCountIn = $state(true);
+let settingsDemoDrums = $state(false);
+let settingsDemoGap = $state(false);
+let settingsDemoSound = $state(true);
+let settingsDemoInstrument = $state("nylon");
+let settingsDemoVolume = $state(68);
+let settingsDemoPitch = $state("guitar");
+let settingsDemoDegree = $state("chord");
+let settingsDemoFretLabels = $state("name");
+let settingsDemoFollow = $state("beat");
+let settingsDemoColors = $state("degree");
+let settingsDemoLayerChords = $state(true);
+let settingsDemoLayerCounts = $state(true);
+let settingsDemoLayerLyrics = $state(false);
+let settingsDemoLayerDiagrams = $state(true);
+let settingsDemoDelay = $state("");
+let settingsDemoScenario = $state("off");
+const settingsDemoActiveLabel = $derived(
+  SETTINGS_CATEGORIES.find((item) => item.id === settingsDemoCategory)?.label ??
+    "Practice",
+);
+const SETTINGS_DEMO_INSTRUMENTS = [
+  { value: "nylon", label: "Nylon guitar · warm" },
+  { value: "steel", label: "Steel string · bright" },
+  { value: "electric", label: "Electric clean" },
+  {
+    value: "unavailable",
+    label: "Unavailable instrument",
+  },
+] as const;
 let navMode = $state<"guided" | "direct">("guided");
 let compactShell = $state(false);
 let gapTrainingEnabled = $state(true);
@@ -3377,6 +3420,591 @@ function report(action: string, title: string): void {
 
           </div>
         </section>
+
+        <!-- 11 - SETTINGS MODAL SYSTEM -->
+        <section id="sg-settings" class="sg-card" aria-labelledby="sg-settings-title">
+          <div class="sg-section-head">
+            <div>
+              <span class="sg-kicker">11 · settings</span>
+              <h2 id="sg-settings-title">Settings Modal System</h2>
+            </div>
+            <p class="sg-note">
+              Sidebar navigation · groups &amp; rows · switches · selects · sliders · checkbox groups · contextual help · status indicators
+            </p>
+          </div>
+
+          <div class="sg-settings-toolbar">
+            <div class="sg-settings-toolbar-group">
+              <span class="sg-label">Theme preview</span>
+              <div class="sg-seg" role="group" aria-label="Settings preview theme">
+                <button
+                  type="button"
+                  class="sg-seg-btn"
+                  class:active={!settingsDemoLight}
+                  aria-pressed={!settingsDemoLight}
+                  onclick={() => (settingsDemoLight = false)}
+                >Dark</button>
+                <button
+                  type="button"
+                  class="sg-seg-btn"
+                  class:active={settingsDemoLight}
+                  aria-pressed={settingsDemoLight}
+                  onclick={() => (settingsDemoLight = true)}
+                >Light</button>
+              </div>
+            </div>
+            <div class="sg-settings-toolbar-group">
+              <span class="sg-label">Responsive layout</span>
+              <div class="sg-seg" role="group" aria-label="Settings preview width">
+                <button
+                  type="button"
+                  class="sg-seg-btn"
+                  class:active={settingsDemoViewport === "desktop"}
+                  aria-pressed={settingsDemoViewport === "desktop"}
+                  onclick={() => (settingsDemoViewport = "desktop")}
+                >Desktop</button>
+                <button
+                  type="button"
+                  class="sg-seg-btn"
+                  class:active={settingsDemoViewport === "tablet"}
+                  aria-pressed={settingsDemoViewport === "tablet"}
+                  onclick={() => (settingsDemoViewport = "tablet")}
+                >Tablet</button>
+                <button
+                  type="button"
+                  class="sg-seg-btn"
+                  class:active={settingsDemoViewport === "mobile"}
+                  aria-pressed={settingsDemoViewport === "mobile"}
+                  onclick={() => (settingsDemoViewport = "mobile")}
+                >Mobile</button>
+              </div>
+            </div>
+            <span class="sg-readout">Active category: {settingsDemoActiveLabel} · {settingsDemoViewport} · {settingsDemoLight ? "light" : "dark"}</span>
+          </div>
+
+          <div class="sg-settings-stage">
+            <div
+              class="sg-settings-shell sg-viewport-{settingsDemoViewport}"
+              class:sg-theme-light={settingsDemoLight}
+              role="group"
+              aria-label="Practice settings modal preview"
+            >
+              <header class="sg-settings-head">
+                <div class="sg-settings-head-text">
+                  <strong>Practice settings</strong>
+                  <span>Choose how practice looks, sounds, and responds.</span>
+                </div>
+                <button
+                  type="button"
+                  class="sg-settings-close"
+                  title="Close settings preview"
+                  aria-label="Close settings preview"
+                  onclick={() => report("Settings preview", "Close")}
+                >×</button>
+              </header>
+              <div class="sg-settings-body">
+                <div class="sg-settings-sidebar">
+                  <SettingsNav
+                    items={SETTINGS_CATEGORIES}
+                    active={settingsDemoCategory}
+                    idPrefix="sg-settings-demo"
+                    ariaLabel="Settings preview categories"
+                    orientation={settingsDemoViewport === "mobile"
+                      ? "horizontal"
+                      : "vertical"}
+                    onSelect={(id) => (settingsDemoCategory = id as SettingsCategory)}
+                  />
+                  <div class="sg-settings-nav-note">
+                    <span class="sg-label">Disabled item</span>
+                    <SettingsNav
+                      items={[
+                        {
+                          id: "diagnostics",
+                          label: "Diagnostics · locked",
+                          icon: "diagnostics",
+                          disabled: true,
+                        },
+                      ]}
+                      active=""
+                      idPrefix="sg-settings-disabled"
+                      ariaLabel="Disabled navigation example"
+                    />
+                  </div>
+                </div>
+                <div class="sg-settings-content">
+                  <div
+                    class="sg-settings-pane"
+                    id="sg-settings-demo-panel-practice"
+                    role="tabpanel"
+                    aria-labelledby="sg-settings-demo-tab-practice"
+                    hidden={settingsDemoCategory !== "practice"}
+                    tabindex="0"
+                  >
+                    <SettingsGroup
+                      title="Practice focus"
+                      description="Set the goal and tolerance used for live feedback."
+                    >
+                      <SettingsRow
+                        label="Chord goal"
+                        description="Goal applied to strummed chord practice."
+                        forId="sg-settings-goal"
+                      >
+                        <Select
+                          id="sg-settings-goal"
+                          label="Chord goal"
+                          hideLabel
+                          bind:value={settingsDemoGoal}
+                          options={[
+                            { value: "foundation", label: "Foundation · strum" },
+                            { value: "developing", label: "Developing · chord tones" },
+                            { value: "mastery", label: "Mastery · tones and timing" },
+                          ]}
+                        />
+                      </SettingsRow>
+                      <p class="ui-settings-help">
+                        On time within ±120 ms. Mute backing and click before measuring delay for timing.
+                      </p>
+                      <SettingsRow
+                        label="Locked lesson choice"
+                        description="Locks come from the current lesson and cannot be overridden here."
+                        forId="sg-settings-locked"
+                      >
+                        <Select
+                          id="sg-settings-locked"
+                          label="Locked lesson choice"
+                          hideLabel
+                          value="fixed"
+                          disabled
+                          options={[{ value: "fixed", label: "Set by lesson" }]}
+                        />
+                      </SettingsRow>
+                    </SettingsGroup>
+                    <SettingsGroup title="Live feedback">
+                      <SettingsRow label="Live feedback" forId="sg-settings-feedback">
+                        <Select
+                          id="sg-settings-feedback"
+                          label="Live feedback"
+                          hideLabel
+                          bind:value={settingsDemoFeedback}
+                          options={[
+                            { value: "detailed", label: "Detailed · tones and timing" },
+                            { value: "brief", label: "Brief · short cues and marks" },
+                            { value: "marks", label: "Marks only" },
+                            { value: "off", label: "Off" },
+                          ]}
+                        />
+                      </SettingsRow>
+                      <div class="sg-settings-status-row">
+                        <StatusBadge status="active" label="Listening" />
+                        <span>Timing enabled · measured delay 24 ms</span>
+                      </div>
+                    </SettingsGroup>
+                  </div>
+
+                  <div
+                    class="sg-settings-pane"
+                    id="sg-settings-demo-panel-playback"
+                    role="tabpanel"
+                    aria-labelledby="sg-settings-demo-tab-playback"
+                    hidden={settingsDemoCategory !== "playback"}
+                    tabindex="0"
+                  >
+                    <SettingsGroup
+                      title="Tempo and pulse"
+                      description="Control the pulse and the layers that accompany playback."
+                    >
+                      <SettingsRow
+                        label="Count-in"
+                        description="Play a short lead-in before the first beat."
+                      >
+                        <Switch
+                          label="Count-in"
+                          hideLabel
+                          bind:checked={settingsDemoCountIn}
+                        />
+                      </SettingsRow>
+                      <SettingsRow
+                        label="Silent alternate loops"
+                        description="Mute every other loop to test recall."
+                      >
+                        <Switch
+                          label="Silent alternate loops"
+                          hideLabel
+                          bind:checked={settingsDemoGap}
+                        />
+                      </SettingsRow>
+                      <SettingsRow
+                        label="Guitar volume"
+                        description="Level for synthesized guitar playback."
+                        forId="sg-settings-volume"
+                      >
+                        <Slider
+                          id="sg-settings-volume"
+                          label="Guitar volume"
+                          hideLabel
+                          bind:value={settingsDemoVolume}
+                          unit="%"
+                        />
+                      </SettingsRow>
+                    </SettingsGroup>
+                    <SettingsGroup title="Guitar sound">
+                      <Switch
+                        label="Drums accompaniment"
+                        description="Add synthesized percussion to the pulse."
+                        bind:checked={settingsDemoDrums}
+                      />
+                      <SettingsRow
+                        label="Playback instrument"
+                        description="Unavailable option demonstrates the disabled select state."
+                        forId="sg-settings-instrument"
+                      >
+                        <Select
+                          id="sg-settings-instrument"
+                          label="Playback instrument"
+                          hideLabel
+                          value="unavailable"
+                          disabled
+                          options={[SETTINGS_DEMO_INSTRUMENTS[3]]}
+                        />
+                      </SettingsRow>
+                      <p class="ui-settings-help">
+                        Long descriptions wrap inside the row without clipping the control.
+                      </p>
+                    </SettingsGroup>
+                  </div>
+
+                  <div
+                    class="sg-settings-pane"
+                    id="sg-settings-demo-panel-notation"
+                    role="tabpanel"
+                    aria-labelledby="sg-settings-demo-tab-notation"
+                    hidden={settingsDemoCategory !== "notation"}
+                    tabindex="0"
+                  >
+                    <SettingsGroup
+                      title="Staff and note labels"
+                      description="Control how notes are named on the staff and fretboard."
+                    >
+                      <SettingsRow label="Staff pitch" forId="sg-settings-pitch">
+                        <Select
+                          id="sg-settings-pitch"
+                          label="Staff pitch"
+                          hideLabel
+                          bind:value={settingsDemoPitch}
+                          options={[
+                            { value: "guitar", label: "Guitar" },
+                            { value: "concert", label: "Concert" },
+                          ]}
+                        />
+                      </SettingsRow>
+                      <SettingsRow label="Fret labels" forId="sg-settings-fret-labels">
+                        <Select
+                          id="sg-settings-fret-labels"
+                          label="Fret labels"
+                          hideLabel
+                          bind:value={settingsDemoFretLabels}
+                          options={[
+                            { value: "name", label: "Note" },
+                            { value: "degree", label: "Degree" },
+                            { value: "none", label: "None" },
+                          ]}
+                        />
+                      </SettingsRow>
+                    </SettingsGroup>
+                    <SettingsGroup
+                      title="Musical layers"
+                      description="Choose the layers shown in Practice Lab."
+                    >
+                      <fieldset class="sg-settings-checkbox-grid">
+                        <legend>Musical layers</legend>
+                        <Checkbox
+                          label="Chord names"
+                          description="Show chord symbols above the notes."
+                          bind:checked={settingsDemoLayerChords}
+                        />
+                        <Checkbox
+                          label="Counts"
+                          description="Beat counts under each bar."
+                          bind:checked={settingsDemoLayerCounts}
+                        />
+                        <Checkbox
+                          label="Lyrics"
+                          bind:checked={settingsDemoLayerLyrics}
+                        />
+                        <Checkbox
+                          label="Chord diagrams"
+                          bind:checked={settingsDemoLayerDiagrams}
+                        />
+                        <Checkbox
+                          label="Locked layer from lesson"
+                          description="Disabled by the current lesson."
+                          checked
+                          disabled
+                        />
+                      </fieldset>
+                    </SettingsGroup>
+                  </div>
+
+                  <div
+                    class="sg-settings-pane"
+                    id="sg-settings-demo-panel-visualization"
+                    role="tabpanel"
+                    aria-labelledby="sg-settings-demo-tab-visualization"
+                    hidden={settingsDemoCategory !== "visualization"}
+                    tabindex="0"
+                  >
+                    <SettingsGroup
+                      title="Visual motion and color"
+                      description="Tune how the stage follows the beat and colors notes."
+                    >
+                      <SettingsRow label="Tempo ball follows" forId="sg-settings-follow">
+                        <Select
+                          id="sg-settings-follow"
+                          label="Tempo ball follows"
+                          hideLabel
+                          bind:value={settingsDemoFollow}
+                          options={[
+                            { value: "notes", label: "Attacks" },
+                            { value: "beat", label: "Beat" },
+                          ]}
+                        />
+                      </SettingsRow>
+                      <SettingsRow label="Color mode" forId="sg-settings-colors">
+                        <Select
+                          id="sg-settings-colors"
+                          label="Color mode"
+                          hideLabel
+                          bind:value={settingsDemoColors}
+                          options={[
+                            { value: "degree", label: "Scale degrees" },
+                            { value: "layers", label: "SPJ layers" },
+                          ]}
+                        />
+                      </SettingsRow>
+                      <p class="ui-settings-help">
+                        Reduced motion keeps stage transitions static while preserving the selected color mode.
+                      </p>
+                    </SettingsGroup>
+                  </div>
+
+                  <div
+                    class="sg-settings-pane"
+                    id="sg-settings-demo-panel-input"
+                    role="tabpanel"
+                    aria-labelledby="sg-settings-demo-tab-input"
+                    hidden={settingsDemoCategory !== "input"}
+                    tabindex="0"
+                  >
+                    <SettingsGroup
+                      title="Microphone"
+                      description="Input and private takes stay on this device."
+                    >
+                      <div class="sg-settings-status-stack">
+                        <StatusBadge status="active" label="Listening" />
+                        <StatusBadge status="completed" label="Measured" />
+                        <StatusBadge status="error" label="Input unavailable" />
+                        <StatusBadge status="pending" label="Optional" />
+                      </div>
+                      <div class="sg-settings-action-row">
+                        <Button
+                          variant="primary"
+                          onclick={() => report("Settings preview", "Connect input")}
+                        >Connect and calibrate input</Button>
+                        <Button variant="secondary" disabled>Measure delay</Button>
+                      </div>
+                      <SettingsRow
+                        label="Measured round-trip delay"
+                        description="Pause to enter your measured value (0–1000). Mute click, drums and guitar to score. Wait mode can check pitch without delay."
+                        forId="sg-settings-delay"
+                      >
+                        <TextField
+                          id="sg-settings-delay"
+                          label="Measured round-trip delay (ms)"
+                          hideLabel
+                          bind:value={settingsDemoDelay}
+                          placeholder="Unknown"
+                        />
+                      </SettingsRow>
+                      <p class="ui-settings-help">
+                        Use speakers the mic can hear. Stay quiet for three short tones. No audio is saved.
+                      </p>
+                    </SettingsGroup>
+                    <SettingsGroup
+                      title="Private takes"
+                      description="Up to two takes, 2 minutes each. Excluded from export."
+                    >
+                      <div class="sg-settings-action-row">
+                        <Button
+                          variant="outlined"
+                          onclick={() => report("Settings preview", "Listen to take")}
+                        >Listen to take 1</Button>
+                        <Button
+                          variant="danger"
+                          onclick={() => report("Settings preview", "Delete take")}
+                        >Delete take 1</Button>
+                      </div>
+                    </SettingsGroup>
+                  </div>
+
+                  <div
+                    class="sg-settings-pane"
+                    id="sg-settings-demo-panel-appearance"
+                    role="tabpanel"
+                    aria-labelledby="sg-settings-demo-tab-appearance"
+                    hidden={settingsDemoCategory !== "appearance"}
+                    tabindex="0"
+                  >
+                    <SettingsGroup
+                      title="Appearance"
+                      description="Choose the color theme used across the practice space."
+                    >
+                      <SettingsRow
+                        label="Light theme"
+                        description="Use the light color theme across the practice space."
+                      >
+                        <Switch
+                          label="Light theme"
+                          hideLabel
+                          bind:checked={settingsDemoLight}
+                        />
+                      </SettingsRow>
+                      <p class="ui-settings-help">
+                        Theme tokens scope both surfaces and semantic colors for dark and light appearances.
+                      </p>
+                    </SettingsGroup>
+                    <SettingsGroup title="Semantic status colors">
+                      <div class="sg-settings-status-stack">
+                        <StatusBadge status="active" label="Active amber" />
+                        <StatusBadge status="completed" label="Success green" />
+                        <StatusBadge status="error" label="Error red" />
+                        <StatusBadge status="pending" label="Secondary muted" />
+                      </div>
+                    </SettingsGroup>
+                  </div>
+
+                  <div
+                    class="sg-settings-pane"
+                    id="sg-settings-demo-panel-diagnostics"
+                    role="tabpanel"
+                    aria-labelledby="sg-settings-demo-tab-diagnostics"
+                    hidden={settingsDemoCategory !== "diagnostics"}
+                    tabindex="0"
+                  >
+                    <SettingsGroup
+                      title="Simulation"
+                      description="Preview feedback and diagnostics without scoring a real pass."
+                    >
+                      <SettingsRow
+                        label="Simulated feedback"
+                        description="Replay a scenario on the next run."
+                        forId="sg-settings-scenario"
+                      >
+                        <Select
+                          id="sg-settings-scenario"
+                          label="Simulated feedback"
+                          hideLabel
+                          bind:value={settingsDemoScenario}
+                          options={[
+                            { value: "off", label: "Off" },
+                            { value: "on-time", label: "on-time" },
+                            { value: "early", label: "early" },
+                            { value: "late", label: "late" },
+                            { value: "silent", label: "silent" },
+                            { value: "wrong", label: "wrong" },
+                            { value: "recover", label: "recover" },
+                          ]}
+                        />
+                      </SettingsRow>
+                    </SettingsGroup>
+                    <SettingsGroup title="Practice report">
+                      <div class="sg-settings-status-row">
+                        <StatusBadge status="completed" label="Reviewed" />
+                        <span>2 of 3 loops matched · 14 observations captured</span>
+                      </div>
+                      <div class="sg-settings-action-row">
+                        <Button
+                          variant="secondary"
+                          onclick={() => report("Settings preview", "Download JSON")}
+                        >Download JSON</Button>
+                        <Button
+                          variant="danger"
+                          onclick={() => report("Settings preview", "Clear report")}
+                        >Clear</Button>
+                      </div>
+                    </SettingsGroup>
+                  </div>
+
+                  <div
+                    class="sg-settings-pane"
+                    id="sg-settings-demo-panel-developer"
+                    role="tabpanel"
+                    aria-labelledby="sg-settings-demo-tab-developer"
+                    hidden={settingsDemoCategory !== "developer"}
+                    tabindex="0"
+                  >
+                    <SettingsGroup
+                      title="Developer tools"
+                      description="Jump to shared component and practice lab references."
+                    >
+                      <SettingsRow
+                        label="Practice Lab"
+                        description="Open guided lessons, diagnostics, and lab tools."
+                      >
+                        <a class="sg-settings-link" href="/practice-lab">Practice Lab</a>
+                      </SettingsRow>
+                      <SettingsRow
+                        label="UI styleguide"
+                        description="Open the shared UI components and design tokens page."
+                      >
+                        <a class="sg-settings-link" href="/uistyleguide#sg-settings">UI styleguide</a>
+                      </SettingsRow>
+                      <SettingsRow
+                        label="Disabled developer link"
+                        description="Unavailable until developer links are enabled."
+                      >
+                        <a class="sg-settings-link" inert href="/uistyleguide">Unavailable</a>
+                      </SettingsRow>
+                    </SettingsGroup>
+                    <SettingsGroup
+                      title="Long labels and wrapping"
+                      description="Rows grow vertically while keeping controls aligned and readable."
+                    >
+                      <SettingsRow
+                        label="Long setting labels wrap onto multiple lines without pushing their control out of view"
+                        description="At narrow widths the control stacks beneath the label."
+                      >
+                        <Switch
+                          label="Long label example"
+                          hideLabel
+                          checked
+                        />
+                      </SettingsRow>
+                    </SettingsGroup>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="sg-settings-notes">
+            <div class="sg-sample">
+              <div class="sg-sample-head">
+                <h4>Navigation &amp; focus states</h4>
+              </div>
+              <p class="sg-readout">
+                Active sidebar items use a subtle amber-tinted background and marker. Hover, keyboard focus, disabled, and all categories are available through the live preview above.
+              </p>
+            </div>
+            <div class="sg-sample">
+              <div class="sg-sample-head">
+                <h4>Responsive behavior</h4>
+              </div>
+              <p class="sg-readout">
+                Desktop keeps a vertical sidebar; tablet narrows it; mobile turns categories into horizontally scrollable tabs and stacks row controls beneath labels. Content scrolls independently inside the modal.
+              </p>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   </div>
@@ -4415,6 +5043,460 @@ function report(action: string, title: string): void {
 
     .sg-card {
       scroll-margin-top: 16px;
+    }
+  }
+
+  /* Settings modal system preview */
+  .sg-settings-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px 18px;
+    margin-bottom: 14px;
+  }
+
+  .sg-settings-toolbar-group {
+    display: grid;
+    gap: 5px;
+  }
+
+  .sg-settings-toolbar .sg-readout {
+    margin: 0 0 4px;
+  }
+
+  .sg-settings-stage {
+    padding: 14px;
+    border: 1px dashed var(--border-subtle);
+    border-radius: 14px;
+    background: var(--bg-canvas);
+    overflow: hidden;
+  }
+
+  .sg-settings-shell {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    width: 100%;
+    max-width: 920px;
+    margin-inline: auto;
+    overflow: hidden;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-xl);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-elevated);
+  }
+
+  .sg-settings-shell.sg-viewport-tablet {
+    max-width: 680px;
+  }
+
+  .sg-settings-shell.sg-viewport-mobile {
+    max-width: 380px;
+  }
+
+  .sg-settings-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-4);
+    min-width: 0;
+    padding: var(--space-4) var(--space-5);
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+  }
+
+  .sg-settings-head-text {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .sg-settings-head-text strong {
+    font-family: var(--font-display);
+    font-size: var(--text-emphasis);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .sg-settings-head-text span {
+    color: var(--text-muted);
+    font-size: var(--text-caption);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  .sg-settings-close {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    padding: 0;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--bg-elevated);
+    color: var(--text-muted);
+    font-family: var(--font-body);
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .sg-settings-close:hover {
+    border-color: var(--color-primary);
+    color: var(--text-primary);
+  }
+
+  .sg-settings-close:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  .sg-settings-body {
+    display: grid;
+    grid-template-columns: 208px minmax(0, 1fr);
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .sg-settings-sidebar {
+    min-width: 0;
+    padding: var(--space-4) var(--space-3);
+    border-right: 1px solid var(--border-subtle);
+    background: color-mix(in srgb, var(--bg-canvas) 42%, var(--bg-surface));
+    overflow: hidden;
+  }
+
+  .sg-settings-nav-note {
+    display: grid;
+    gap: 6px;
+    margin-top: var(--space-4);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .sg-settings-content {
+    display: grid;
+    align-content: start;
+    gap: var(--space-4);
+    min-width: 0;
+    min-height: 0;
+    padding: var(--space-5) var(--space-6);
+  }
+
+  .sg-settings-pane {
+    display: grid;
+    align-content: start;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .sg-settings-pane[hidden] {
+    display: none !important;
+  }
+
+  .sg-settings-pane:focus-visible {
+    outline: none;
+    border-radius: var(--radius-lg);
+    box-shadow: var(--focus-ring);
+  }
+
+  .sg-settings-status-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: var(--text-caption);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  .sg-settings-status-stack {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .sg-settings-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .sg-settings-checkbox-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-1) var(--space-4);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .sg-settings-checkbox-grid > legend {
+    grid-column: 1 / -1;
+    margin: 0 0 var(--space-2);
+    padding: 0;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-caption);
+  }
+
+  .sg-settings-checkbox-grid :global(.ui-checkbox) {
+    width: 100%;
+    align-items: flex-start;
+  }
+
+  .sg-settings-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    font-size: var(--text-label);
+    font-weight: 500;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+
+  .sg-settings-link:hover {
+    border-color: var(--color-primary);
+  }
+
+  .sg-settings-link:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  .sg-settings-link[inert] {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+
+  .sg-settings-notes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+    margin-top: 14px;
+  }
+
+  .sg-settings-notes .sg-readout {
+    margin: 0;
+    line-height: 1.55;
+  }
+
+  /* Tablet preview */
+  .sg-settings-shell.sg-viewport-tablet .sg-settings-body {
+    grid-template-columns: 176px minmax(0, 1fr);
+  }
+
+  .sg-settings-shell.sg-viewport-tablet .sg-settings-head {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .sg-settings-shell.sg-viewport-tablet .sg-settings-content {
+    padding: var(--space-4);
+  }
+
+  /* Mobile preview: horizontal tabs + stacked rows */
+  .sg-settings-shell.sg-viewport-mobile .sg-settings-head {
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .sg-settings-shell.sg-viewport-mobile .sg-settings-close {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+  }
+
+  .sg-settings-shell.sg-viewport-mobile .sg-settings-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .sg-settings-shell.sg-viewport-mobile .sg-settings-sidebar {
+    padding: var(--space-1) var(--space-2);
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+  }
+
+  .sg-settings-shell.sg-viewport-mobile .sg-settings-nav-note {
+    display: none;
+  }
+
+  .sg-settings-shell.sg-viewport-mobile :global(.ui-settings-tablist) {
+    flex-direction: row;
+    gap: var(--space-1);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding: var(--space-1) var(--space-1) var(--space-2);
+    scrollbar-width: thin;
+  }
+
+  .sg-settings-shell.sg-viewport-mobile :global(.ui-settings-tab) {
+    flex: 0 0 auto;
+    width: auto;
+    min-height: 44px;
+    padding-inline: var(--space-3);
+    white-space: nowrap;
+  }
+
+  .sg-settings-shell.sg-viewport-mobile :global(.ui-settings-tab-marker) {
+    top: auto;
+    bottom: 0;
+    left: 50%;
+    width: 26px;
+    height: 3px;
+    transform: translate(-50%, 50%);
+  }
+
+  .sg-settings-shell.sg-viewport-mobile .sg-settings-content {
+    padding: var(--space-4);
+  }
+
+  .sg-settings-shell.sg-viewport-mobile :global(.ui-settings-row) {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: var(--space-2);
+    padding-block: var(--space-3);
+  }
+
+  .sg-settings-shell.sg-viewport-mobile :global(.ui-settings-row-control) {
+    justify-content: flex-start;
+  }
+
+  .sg-settings-shell.sg-viewport-mobile :global(.ui-select),
+  .sg-settings-shell.sg-viewport-mobile :global(.ui-field),
+  .sg-settings-shell.sg-viewport-mobile :global(.ui-slider) {
+    width: 100%;
+  }
+
+  .sg-settings-shell.sg-viewport-mobile :global(.ui-select-control),
+  .sg-settings-shell.sg-viewport-mobile :global(.ui-field-input),
+  .sg-settings-shell.sg-viewport-mobile .sg-settings-link {
+    min-height: 44px;
+  }
+
+  .sg-settings-shell.sg-viewport-mobile .sg-settings-checkbox-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  @media (max-width: 720px) {
+    .sg-settings-stage {
+      padding: 8px;
+    }
+
+    .sg-settings-toolbar .sg-readout {
+      width: 100%;
+    }
+
+    .sg-settings-shell,
+    .sg-settings-shell.sg-viewport-tablet,
+    .sg-settings-shell.sg-viewport-mobile {
+      max-width: 100%;
+    }
+
+    .sg-settings-shell .sg-settings-head {
+      gap: var(--space-3);
+      padding: var(--space-3) var(--space-4);
+    }
+
+    .sg-settings-shell .sg-settings-close {
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
+    }
+
+    .sg-settings-shell .sg-settings-body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    .sg-settings-shell .sg-settings-sidebar {
+      padding: var(--space-1) var(--space-2);
+      border-right: 0;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+    }
+
+    .sg-settings-shell .sg-settings-nav-note {
+      display: none;
+    }
+
+    .sg-settings-shell :global(.ui-settings-tablist) {
+      flex-direction: row;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      padding: var(--space-1) var(--space-1) var(--space-2);
+      scrollbar-width: thin;
+    }
+
+    .sg-settings-shell :global(.ui-settings-tab) {
+      flex: 0 0 auto;
+      width: auto;
+      min-height: 44px;
+      padding-inline: var(--space-3);
+      white-space: nowrap;
+    }
+
+    .sg-settings-shell :global(.ui-settings-tab-marker) {
+      top: auto;
+      bottom: 0;
+      left: 50%;
+      width: 26px;
+      height: 3px;
+      transform: translate(-50%, 50%);
+    }
+
+    .sg-settings-shell .sg-settings-content {
+      padding: var(--space-4);
+    }
+
+    .sg-settings-shell :global(.ui-settings-row) {
+      grid-template-columns: minmax(0, 1fr);
+      align-items: stretch;
+      gap: var(--space-2);
+      padding-block: var(--space-3);
+    }
+
+    .sg-settings-shell :global(.ui-settings-row-control) {
+      justify-content: flex-start;
+    }
+
+    .sg-settings-shell :global(.ui-select),
+    .sg-settings-shell :global(.ui-field),
+    .sg-settings-shell :global(.ui-slider) {
+      width: 100%;
+    }
+
+    .sg-settings-shell :global(.ui-select-control),
+    .sg-settings-shell :global(.ui-field-input),
+    .sg-settings-shell .sg-settings-link {
+      min-height: 44px;
+    }
+
+    .sg-settings-shell .sg-settings-checkbox-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sg-settings-shell {
+      transition: none;
     }
   }
 </style>

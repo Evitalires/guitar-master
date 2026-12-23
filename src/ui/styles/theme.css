@@ -162,6 +162,34 @@
   --feedback-muted: var(--color-neutral);
 }
 
+/* Light appearance: scoped to the app root and styleguide preview wrappers. */
+:root[data-theme="light"],
+.practice-app.light,
+.sg-theme-light {
+  color-scheme: light;
+  --bg-canvas: #f2f3f7;
+  --bg-surface: #ffffff;
+  --bg-elevated: #e9edf4;
+  --border-subtle: #cbd3e0;
+  --color-primary: #b45309;
+  --color-secondary: #047857;
+  --color-tertiary: #7e22ce;
+  --color-danger: #b91c1c;
+  --color-neutral: #6b7280;
+  --text-primary: #111827;
+  --text-muted: #4b5563;
+  --ball-ring: #111827;
+  --shadow-surface: 0 2px 8px rgb(15 23 42 / 0.12);
+  --shadow-elevated: 0 8px 24px rgb(15 23 42 / 0.18);
+  --focus-ring: 0 0 0 2px var(--color-primary);
+  --ui-accent: var(--color-primary);
+  --ui-surface: var(--bg-surface);
+  --feedback-hit: var(--color-secondary);
+  --feedback-miss: var(--color-danger);
+  --feedback-active: var(--color-primary);
+  --feedback-muted: var(--color-neutral);
+}
+
 html {
   background: var(--bg-canvas);
   font-family: var(--font-body);

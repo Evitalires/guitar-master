@@ -9,39 +9,21 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 ## Hitos y bloqueos recientes
 
+- **2026-12-23 · PL-PLAYLIST · Fase 2 (Integración de reproducción)**
+  - Cambios · Creado `src/engine/playlist-playback.ts` (`ActivePlaybackRef`, `createPlaylistPlaybackRef`, `createDetachedPlaybackRef`, `detachPlaybackAfterRemoval`, `detachPlaybackAfterClear`, `shouldRebuildAfterPlaylistMutation`, `resolveProgressionAfterPass`, `resolvePlaylistEntryPlayable`, `getScorablePlaylistEntryId`, `completionMessageForReason`). Integrado en `src/App.svelte` reemplazando `practiceSession` por `playlistState` + `activePlayback` desacoplado: añadir, reordenar, mover o eliminar entradas no activas nunca llama a `rebuildPass()`; eliminar la entrada activa o vaciar durante la reproducción (`clearPlaylistEntries`) desacopla el snapshot y termina limpiamente al acabar la pasada; `completePass()` puntúa usando `getScorablePlaylistEntryId`; `advanceQueue()` progresa sobre artefactos heterogéneos incluidas canciones; hidratación con `migratePersistedPlaylist` y export/import con `parseImportedPlaylistJson`. Pruebas de regresión nuevas en `tests/playlist-playback.test.ts` (8 pruebas). Sin cambios visuales de Playlist (`PL-P3`+).
+  - Verificación · `bun run check` (0 errores, 0 avisos en 227 archivos), pruebas focalizadas (75 pass, 0 fail, 18 978 aserciones en 7 archivos), `bun test` (516 pass, 0 fail, 125 885 aserciones en 56 archivos) y `bun run build` (2,61 s).
+  - Visual · sin cambios de UI; se conserva la interfaz heredada de `Routine` hasta `PL-P3`–`PL-P6`.
+  - Incidente · ninguno
+- **2026-12-23 · PL-PLAYLIST · Fase 1 (Base de dominio)**
+  - Cambios · Creado `src/engine/playlist.ts` con estado unificado `PlaylistState`, identidad única estable por entrada (duplicados permitidos), unión discriminada para las 8 categorías (`song`, `scale`, `chord`, `technique`, `rhythm`, `genre`, `ear`, `warmup`), mutaciones puras (`createPlaylistEntry`, `appendPlaylistEntries`, `insertPlaylistEntry`, `duplicatePlaylistEntry`, `selectPlaylistEntry`, `removePlaylistEntry`, `reorderPlaylistEntries`, `movePlaylistEntry`, `updatePlaylistEntryConfig`, `clearPlaylist`, `replacePlaylistEntries`, `resolvePlaylistAfterHydration`), selectores, validación runtime y conversión bidireccional con `QueueItem`. Actualizado `src/storage/db.ts` con `CURRENT_PLAYLIST_VERSION = 2`, `migratePersistedPlaylist`, `parseImportedPlaylistJson` y soporte compatible en `exportSessionJson`/`loadAppState`, distinguiendo vacío por defecto de vacío intencional sin re-semblar ejercicios. Sin cambios en `App.svelte` ni reproducción (`PL-P2`).
+- **2026-12-23 · PL-PLAYLIST · Fase 0 (Investigación y planificación)**
+  - Cambios · Registrada la iniciativa **Practice Lab — Unified Playlist System** (`PL-PLAYLIST`, sub-hitos `PL-P0`–`PL-P8`) en [roadmap.md](phase-0/roadmap.md#iniciativa--practice-lab--unified-playlist-system-pl-playlist) y referenciada en [current.md](current.md), sin renumerar fases 0–8 ni tocar código de producción. Documentados el mapeo de **Chromatic Ink — Refined** sobre tokens existentes de `theme.css`, la auditoría de `Routine`/`Queue`/`Electives`, riesgos de continuidad (`removeQueueItem`/`moveQueueItem`/`completePass`/`advanceQueue`), cobertura actual y cambios locales previos de Settings preservados.
 - **2026-12-22 · Marcadores A/B alineados con el metrónomo**
   - Cambios · `Timeline.Start` y `Timeline.End` comparten ancho fijo de 39 px con `Transport.Metronome` en el panel de reproducción, conservando sus `data-part` y el ajuste de Practice Lab. Añadida prueba de regresión en `tests/ui-components.test.ts`.
-  - Verificación · `bun run verify` — `bun run check` sin errores ni avisos y 484 pruebas correctas en 53 archivos.
-  - Visual · Pendiente la aprobación visual en navegador.
-  - Incidente · ninguno
-
-- **2026-12-20 · ChordSlab Liquid Chevron en styleguide, Mock Loop y Practice Lab**
-  - Cambios · Motor compartido [ChordSlab](practice-lab.md#chordslab-liquid-chevron) en `src/renderer/chord-slab.ts` y `highway-primitives.ts`, con slab adaptativa, cápsula de trastes, marcadores, tipografía medida y cinco estados. `StyleguideView` demuestra direcciones, estados, voicings 6/5/4/3, exclusiones, al aire, trastes dobles, nombres largos, slab estrecha, palm mute y rake muerto; `HighwayCanvas` usa la fase del reloj y respeta movimiento reducido; Practice Lab y Mock Loop consumen el mismo motor.
-  - Verificación · `bun run check` (tsc, svelte-check y biome, 0 errores), `bun test` — 426 pruebas en 49 archivos, 56384 aserciones, y `bun run build` correcto.
-  - Visual · Chrome sin interfaz a 1440×1000 y 390×844: capturas de styleguide, Mock Loop reproducible y Practice Lab con datos reales. El hash de píxeles confirmó animación de chevrones y estado Active, Ghosted estática y `prefers-reduced-motion` sin movimiento. Sin errores de consola. Aprobación visual humana y dispositivo físico pendientes.
-  - Incidente · ninguno
-
-- **2026-12-19 - Practice Lab en validación**
-  - Cambios · [Practice Lab](practice-lab.md) comparte reloj, vistas y transporte. Configuración de lecciones, ayudas y gestos. Resuelto el bloqueo de declaración y contratos de reloj.
-  - Verificación · `bun test` sobre nueve archivos de UI, proyección, gestos y reproductor, 81 pruebas aprobadas y 4968 aserciones.
-  - Visual · Chrome aislado, sin aprobación visual ni prueba en dispositivo.
-  - Incidente · L-053
-
-- **2026-12-19 · Harness, ejecución, calidad y catálogo**
+- **2026-12-20 · Harness, ejecución, calidad y catálogo**
   - Cambios · [Contrato por intento](model-routing.md#contrato-de-ejecución-por-intento), calidad declarada por tarea y pruebas Python integradas en Bun. [GM02](archive/gm-bench-02.md) incorpora herramientas de planificación, evaluación y comparación. Piloto detenido. [Catálogo y política](model-routing.md#identidad-y-política) separados sin cambiar preferencias. [Simulación Astra](model-routing.md#simulación-de-esfuerzo-astra) sin despacho. [Lanzador Node](model-routing.md#portabilidad-del-harness) opcional para estado, contexto y verificación.
   - Verificación · `bun test tests/harness.test.ts` — 23 pruebas, 212 aserciones. `bun run verify` pasó 364 pruebas sin editar progreso, estado ni lecciones.
-  - [GM02](gm02-split-protocol.md) · A1 y B1 pasaron bajo MXC y las seis entregas superaron la evaluación automática. No se alcanzaron los objetivos. [Plan del harness](harness-roadmap.md) en pausa. Selección manual y contexto a demanda.
-  - Visual · Coincidencia de píxeles del marcador en ambos tamaños. Sin aprobación visual ni revisión ciega independiente. H-016 sigue abierto.
-  - Incidente · L-048, L-049, L-050, L-051, L-052
-
-- **2026-12-18 · H-010 y H-016, validación de Codex y GM02**
-  - Cambios · [H-010](model-routing.md#compatibilidad-de-codex-en-sesiones-de-proyecto) con identidad v2 en 9 de 15 turnos y contraste acumulado en 7. [GM02](archive/gm-bench-02.md) sin ahorro en tres pares. H-009 reconstruyó cinco consultas sin pérdidas. Segunda ronda detenida por falta de entrega SVG. La comprobación manual de archivos distinguió las tres entregas de los tres árboles sin cambios.
-  - Pruebas adicionales · `python -B benchmarks/gm02/test_submission.py` — 7 pruebas correctas.
-  - Verificación · `bun test tests/harness.test.ts tests/codex-gm01.test.ts` — 27 pruebas, 218 aserciones.
-  - Visual · Capturas SVG del control medidas, aprobación humana pendiente. H-010 y H-016 abiertos. Sin importaciones ni activación de recogida o routing.
-  - Incidente · L-046, L-047, L-048
-
-Archivo documental del 14 de diciembre de 2026 · [Conversación de diseño y Fase 0](archive/design-conversation/README.md). Se preservaron 33 mensajes, ocho citas y la imagen de referencia sin cambiar la fase activa.
+- **Archivo documental del 14 de diciembre de 2026 · [Conversación de diseño y Fase 0](archive/design-conversation/README.md). Se preservaron 33 mensajes, ocho citas y la imagen de referencia sin cambiar la fase activa.
 
 El 16 de diciembre, Astra 6.3 contrastó la evaluación del proyecto con la implementación. El [roadmap](phase-0/roadmap.md) enlaza 15 [tickets por fase](phase-0/tickets.md) con criterios de aceptación y dependencias.
 

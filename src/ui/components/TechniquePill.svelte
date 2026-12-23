@@ -20,9 +20,9 @@ let {
   spans?: readonly number[];
 } = $props();
 const total = $derived(spans?.reduce((sum, span) => sum + span, 0) ?? 0);
-// The icon sits where the next note starts; a lone note keeps it by its number.
+// The icon sits where the next note starts; a lone note keeps it beside its number.
 function markLeft(index: number) {
-  if (spans && positions.length === 1) return "80px";
+  if (spans && positions.length === 1) return "calc(50% + 40px)";
   if (spans && total > 0) {
     const before = spans.slice(0, index + 1).reduce((sum, v) => sum + v, 0);
     return `${(100 * before) / total}%`;
@@ -93,7 +93,7 @@ const description = $derived(
   class:stretched={Boolean(spans)}
   style:width={`var(--pill-width, ${size.width}px)`}
   style:--pill-height={`${size.face}px`}
-  style:--pill-lift={`${size.lift}px`}
+  style:--pill-lift={`var(--cue-lift, ${size.lift}px)`}
   role="img"
   aria-label={description}
 >
@@ -396,17 +396,17 @@ const description = $derived(
   }
 
   .pill.stretched :is(.half, .depth-half) {
-    min-width: 56px;
+    min-width: 72px;
   }
 
-  /* Each note's number marks where that note starts. */
+  /* Centred numbers, and no padding: face and depth must split at the same x. */
   .pill.stretched .half {
-    justify-items: start;
-    padding: 0 0 0 10px;
+    padding: 0;
   }
 
-  .pill.stretched .half + .half {
-    padding-left: 28px;
+  .pill.stretched .depth-half + .depth-half {
+    box-shadow: inset 1px 0 0
+      color-mix(in srgb, var(--bg-canvas) 28%, transparent);
   }
 
   .pill.stretched .badge {
@@ -417,7 +417,7 @@ const description = $derived(
   }
 
   .pill.stretched.single .name {
-    left: 30px;
+    left: 50%;
   }
 
   .half.long {

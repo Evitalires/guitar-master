@@ -228,8 +228,12 @@ export function practiceHints(root: HTMLElement, enabled: boolean) {
     "keydown",
     (e) => {
       if (e.key === "Escape" && !tip.hidden) {
-        e.preventDefault();
+        const inDialog =
+          e.target instanceof Element &&
+          e.target.closest("dialog[open]") !== null;
         hide();
+        // Inside a modal dialog Escape should close the dialog, not only the hint.
+        if (!inDialog) e.preventDefault();
       }
     },
     { signal },

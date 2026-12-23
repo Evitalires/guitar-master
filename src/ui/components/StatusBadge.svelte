@@ -66,6 +66,10 @@ let { status, label }: Props = $props();
   }
 
   .active {
-    --status-tone: var(--color-tertiary);
+    --status-tone: var(--color-primary);
+  }
+
+  .error {
+    --status-tone: var(--color-danger);
   }
 </style>

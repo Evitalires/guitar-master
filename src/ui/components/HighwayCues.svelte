@@ -164,10 +164,12 @@ export function paint(
     const height = face + depth;
     element.style.transform = `translate3d(${x}px,${row.y - height / 2}px,0)`;
     element.style.setProperty("--scale", String(scale));
+    // Same 3D depth as a normal pill, so both have one total height.
+    element.style.setProperty("--cue-lift", `${depth / scale}px`);
     // The body runs for the whole sustain, never narrower than its labels.
     element.style.setProperty(
       "--pill-width",
-      `${Math.max(56 * cue.positions.length, (cue.sustain - 2) / scale)}px`,
+      `${Math.max(72 * cue.positions.length, (cue.sustain - 2) / scale)}px`,
     );
     element.style.height = `${height}px`;
     const elapsed = (projection.songStartX ?? SONG_START_X) - SONG_GUTTER - x;
