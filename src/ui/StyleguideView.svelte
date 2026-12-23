@@ -62,6 +62,7 @@ import Dropdown from "./components/Dropdown.svelte";
 import DrumGrooveSelector from "./components/DrumGrooveSelector.svelte";
 import EarTrainingPromptCard from "./components/EarTrainingPromptCard.svelte";
 import EmptyState from "./components/EmptyState.svelte";
+import EngravedStage from "./components/EngravedStage.svelte";
 import FilterPillGroup from "./components/FilterPillGroup.svelte";
 import FloatingDock from "./components/FloatingDock.svelte";
 import FourDimensionBadge from "./components/FourDimensionBadge.svelte";
@@ -3065,8 +3066,8 @@ function report(action: string, title: string): void {
                 <div class="sg-design" class:is-stacked={stageStacked} style:transform={stageStacked ? undefined : `scale(${stageWidth/814})`}>
                   <div class="sg-score">
                     {#if hasStaff}
-                      <RhythmNotationView {staffPitch} compact stageOnly showFingeringControl
-                        bind:visible={notationLayers} chartMaxHeight={stageStacked ? undefined : highwayViewMode === "standard" ? 240 : 120}
+                      <EngravedStage {staffPitch} compact stageOnly showFingeringControl
+                        bind:visible={notationLayers} chartMaxHeight={stageStacked ? undefined : highwayViewMode === "standard" ? 240 : 200}
                         chart={highwayRhythmChart} clock={mockClock}
                         targets={!combinedTab || mirror ? targets : undefined}
                         tempo={highwayTempo} {tempoUnit} playing={highwayPlaying}
@@ -4100,8 +4101,8 @@ function report(action: string, title: string): void {
 
   .sg-highway-sandbox .sg-highway-stage {
     background: var(--bg-canvas);
-    width: min(100%, 814px, max(320px, calc((100dvh - 112px) * 814 / 360)));
-    aspect-ratio:814/360;
+    width: min(100%, 814px, max(320px, calc((100dvh - 112px) * 814 / 440)));
+    aspect-ratio:814/440;
     position:relative;
     overflow:hidden;
     margin-inline:auto;
@@ -4147,9 +4148,9 @@ function report(action: string, title: string): void {
     inset:0 auto auto 0;
     transform-origin:top left;
     display:grid;
-    grid-template-rows:120px 240px;
+    grid-template-rows:200px 240px;
     width:814px;
-    height:360px;
+    height:440px;
     --neck-limit:240px;
   }
   .sg-score,.sg-instrument { min-width:0; overflow:hidden; }

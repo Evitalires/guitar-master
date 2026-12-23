@@ -1,0 +1,131 @@
+<script lang="ts">
+import {
+  composeEngraving,
+  createTemporalProjection,
+  previewLaps,
+} from "../../engraving/engraver";
+import { bindEngravingPlayback } from "../../engraving/playback";
+import { renderEngravingHeader, renderEngravingSvg } from "../../engraving/svg";
+import { MOCK_LOOP_PROJECTION, playheadX } from "../../engraving/temporal";
+import { createBrowserTextMeasurer } from "../../engraving/text-metrics";
+import type { PlaybackClock } from "../../renderer/playback-clock";
+import type { RhythmChart } from "../../renderer/rhythm-chart";
+import RhythmNotationView from "./RhythmNotationView.svelte";
+import type { StaffPitch } from "./staff";
+
+type Props = Parameters<typeof RhythmNotationView>[1] & {
+  chart: RhythmChart;
+  clock: Pick<PlaybackClock, "loopAt">;
+  staffPitch?: StaffPitch;
+};
+
+let { visible = $bindable(), ...rest }: Props = $props();
+const input = $derived({ ...rest, visible });
+let root = $state<HTMLDivElement>();
+let failed = $state(false);
+
+const assistance = ["chords", "counts", "strums", "lyrics"] as const;
+// The tempo ball and fingering marks only exist in the previous renderer.
+const needsLegacy = $derived(
+  Boolean(input.targets?.length) || Boolean(input.visible?.fingering),
+);
+const legacy = $derived(needsLegacy || failed);
+
+$effect(() => {
+  const host = root;
+  const { chart, clock, staffPitch = "guitar" } = input;
+  const height = input.chartMaxHeight ?? 240;
+  const startX = input.tabStartX;
+  const aids = assistance.filter((aid) => input.visible?.[aid] ?? true);
+  if (!host || needsLegacy) return;
+  const projection =
+    startX === undefined
+      ? MOCK_LOOP_PROJECTION
+      : createTemporalProjection({
+          startX,
+          beatWidth: MOCK_LOOP_PROJECTION.beatWidth,
+          endPadding: 30,
+        });
+  try {
+    const { layout } = composeEngraving(chart, {
+      availableHeight: Math.max(1, height),
+      projection,
+      pitch: staffPitch,
+      policy: "full",
+      requiredAssistance: aids,
+      visibleAssistance: aids,
+      optimizeStaffSpace: true,
+      measureAnnotationText: createBrowserTextMeasurer(host),
+    });
+    // Markup is built from escaped chart data by the engraving serializer.
+    const lines = Array.from(
+      { length: 5 },
+      (_, i) =>
+        `<div class="staff-rule" style="top:${i * layout.staffSpace - layout.viewBox.y}px"></div>`,
+    ).join("");
+    host.innerHTML = `${lines}<div class="b2-track">${renderEngravingSvg(
+      layout,
+      {
+        laps: previewLaps(chart.loopBeats),
+        fixedSize: true,
+        scrolling: true,
+      },
+    )}</div><div class="b2-header">${renderEngravingHeader(layout)}</div><div class="b2-playhead" aria-hidden="true" style="top:0;height:${layout.viewBox.height}px;left:${playheadX(projection)}px"></div>`;
+    failed = false;
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    failed = true;
+    return;
+  }
+  const handle = bindEngravingPlayback({
+    root: host,
+    clock,
+    projection,
+    playing: false,
+    reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
+  });
+  // Also repaints paused seeks; paint only touches the DOM when the beat changes.
+  let frame = requestAnimationFrame(function tick(now) {
+    handle.paint(now);
+    frame = requestAnimationFrame(tick);
+  });
+  return () => {
+    cancelAnimationFrame(frame);
+    handle.stop();
+  };
+});
+</script>
+
+{#if legacy}
+ <RhythmNotationView {...rest} bind:visible />
+{/if}
+<div class="engraved" hidden={legacy} bind:this={root} role="img" aria-label={input.ariaLabel}></div>
+
+<style>
+ .engraved{position:relative;width:100%;overflow:hidden;background:var(--bg-canvas)}
+ .engraved[hidden]{display:none}
+ .engraved :global(.b2-svg){display:block;overflow:visible}
+ .engraved :global(.b2-track){position:relative;width: max-content;will-change: transform}
+ .engraved :global(.b2-header){position: absolute;inset: 0 auto auto 0;background: var(--bg-canvas);pointer-events: none}
+ .engraved :global(.b2-fixed-header){display: block}
+ .engraved :global(.b2-playhead){position: absolute;width: 2px;border-radius: 1px;background: var(--color-primary);box-shadow: 0 0 10px var(--color-primary);transform: translateX(-1px);pointer-events: none}
+ .engraved :global(.b2-staff-line){stroke: var(--text-muted);opacity: 0.5}
+ .engraved :global(.b2-barline),.engraved :global(.b2-ledger){stroke: var(--text-primary);opacity: 0.85}
+ .engraved :global(.b2-stem){stroke: var(--text-primary);stroke-linecap: round}
+ .engraved :global(.b2-beam),.engraved :global(.b2-head),.engraved :global(.b2-dot),.engraved :global(.b2-accidental),.engraved :global(.b2-rest),.engraved :global(.b2-flag),.engraved :global(.b2-timesig),.engraved :global(.b2-chord),.engraved :global(.b2-strum),.engraved :global(.b2-measure){fill: var(--text-primary)}
+ .engraved :global(.b2-ghost-head){fill: var(--bg-canvas);stroke: var(--text-muted)}
+ .engraved :global(.b2-ghost-paren){fill: var(--text-muted)}
+ .engraved :global(.b2-clef),.engraved :global(.b2-tuplet-number),.engraved :global(.b2-accent),.engraved :global(.b2-tech),.engraved :global(.b2-strum-accent){fill: var(--color-primary)}
+ .engraved :global(.b2-tie),.engraved :global(.b2-tuplet-bracket){fill: none;stroke: var(--color-primary)}
+ .engraved :global(.b2-technique-link),.engraved :global(.b2-technique-mute),.engraved :global(.b2-technique-internal){fill: none;stroke: var(--color-primary)}
+ .engraved :global(.b2-tuplet-bracket){stroke-width: 1.1}
+ .engraved :global(.b2-ann),.engraved :global(.b2-measure),.engraved :global(.b2-count),.engraved :global(.b2-lyric){font-family: var(--font-mono);font-size: 9px}
+ .engraved :global(.b2-measure){letter-spacing: 0.06em}
+ .engraved :global(.b2-chord){font-family: var(--font-display);font-size: 13px;font-weight: 700}
+ .engraved :global(.b2-strum){font-family: var(--font-mono);font-size: 13px;font-weight: 700}
+ .engraved :global(.b2-tech){font-family: var(--font-mono);font-size: 10px;font-weight: 600}
+ .engraved :global(.b2-lyric){font-family: var(--font-body);font-size: 10px}
+ .engraved :global(.b2-count),.engraved :global(.b2-lyric){fill: var(--text-muted)}
+ .engraved :global(.b2-hit){fill: transparent;pointer-events: all}
+ .engraved :global(.staff-rule){position:absolute;left:0;right:0;height:1px;background:var(--text-muted);opacity:0.5}
+</style>

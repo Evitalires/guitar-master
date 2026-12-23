@@ -59,7 +59,7 @@ export function playbackFrame(
 
 export interface EngravingPlaybackOptions {
   readonly root: HTMLElement;
-  readonly clock: PlaybackClock;
+  readonly clock: Pick<PlaybackClock, "loopAt">;
   readonly projection?: TemporalProjection;
   readonly playing: boolean;
   readonly reducedMotion?: boolean;

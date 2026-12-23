@@ -110,10 +110,10 @@ it("keeps the TAB left edge on the shared attack coordinate across label changes
   const guide = await Bun.file(
     new URL("../src/ui/StyleguideView.svelte", import.meta.url),
   ).text();
-  expect(guide).toMatch(/aspect-ratio:\s*814\s*\/\s*360/);
-  expect(guide).toMatch(/grid-template-rows:\s*120px 240px/);
+  expect(guide).toMatch(/aspect-ratio:\s*814\s*\/\s*440/);
+  expect(guide).toMatch(/grid-template-rows:\s*200px 240px/);
   expect(guide).toContain(
-    'chartMaxHeight={stageStacked ? undefined : highwayViewMode === "standard" ? 240 : 120}',
+    'chartMaxHeight={stageStacked ? undefined : highwayViewMode === "standard" ? 240 : 200}',
   );
   expect(guide).toContain(
     "const stageStacked = $derived(stageWidth < 814 && viewportHeight > 520)",
