@@ -10,6 +10,7 @@ import { MOCK_LOOP_PROJECTION, playheadX } from "../../engraving/temporal";
 import { createBrowserTextMeasurer } from "../../engraving/text-metrics";
 import type { PlaybackClock } from "../../renderer/playback-clock";
 import type { RhythmChart } from "../../renderer/rhythm-chart";
+import { ballAt } from "../../renderer/tempo-ball";
 import RhythmNotationView from "./RhythmNotationView.svelte";
 import type { StaffPitch } from "./staff";
 
@@ -25,10 +26,8 @@ let root = $state<HTMLDivElement>();
 let failed = $state(false);
 
 const assistance = ["chords", "counts", "strums", "lyrics"] as const;
-// The tempo ball and fingering marks only exist in the previous renderer.
-const needsLegacy = $derived(
-  Boolean(input.targets?.length) || Boolean(input.visible?.fingering),
-);
+// Fingering marks only exist in the previous renderer.
+const needsLegacy = $derived(Boolean(input.visible?.fingering));
 const legacy = $derived(needsLegacy || failed);
 
 $effect(() => {
@@ -36,6 +35,8 @@ $effect(() => {
   const { chart, clock, staffPitch = "guitar" } = input;
   const height = input.chartMaxHeight ?? 240;
   const startX = input.tabStartX;
+  const targets = input.targets;
+  let paintBall: ((now: number) => void) | undefined;
   const aids = assistance.filter((aid) => input.visible?.[aid] ?? true);
   if (!host || needsLegacy) return;
   const projection =
@@ -72,6 +73,29 @@ $effect(() => {
       },
     )}</div><div class="b2-header">${renderEngravingHeader(layout)}</div><div class="b2-playhead" aria-hidden="true" style="top:0;height:${layout.viewBox.height}px;left:${playheadX(projection)}px"></div>`;
     failed = false;
+    if (targets?.length) {
+      const ball = host.appendChild(document.createElement("div"));
+      ball.className = "tempo-ball";
+      ball.style.left = `${playheadX(projection)}px`;
+      // The ball lands just above the highest ink of each attack.
+      const tops = new Map<number, number>();
+      for (const e of layout.events)
+        if (e.attack)
+          tops.set(e.beat, Math.min(tops.get(e.beat) ?? e.ink.top, e.ink.top));
+      const rest = layout.staffBand.top;
+      const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      paintBall = (now) => {
+        const point = ballAt(
+          targets,
+          clock.loopAt(now).beat,
+          chart.loopBeats,
+          (t) => (tops.get(t.beat) ?? rest) - layout.viewBox.y - 7,
+          reduced,
+        );
+        ball.hidden = !point;
+        if (point) ball.style.top = `${point.y}px`;
+      };
+    }
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     failed = true;
@@ -87,6 +111,7 @@ $effect(() => {
   // Also repaints paused seeks; paint only touches the DOM when the beat changes.
   let frame = requestAnimationFrame(function tick(now) {
     handle.paint(now);
+    paintBall?.(now);
     frame = requestAnimationFrame(tick);
   });
   return () => {
@@ -128,4 +153,5 @@ $effect(() => {
  .engraved :global(.b2-count),.engraved :global(.b2-lyric){fill: var(--text-muted)}
  .engraved :global(.b2-hit){fill: transparent;pointer-events: all}
  .engraved :global(.staff-rule){position:absolute;left:0;right:0;height:1px;background:var(--text-muted);opacity:0.5}
+ .engraved :global(.tempo-ball){position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--color-primary);pointer-events:none}
 </style>

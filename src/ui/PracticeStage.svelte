@@ -91,8 +91,11 @@ const scene = $derived(
   </div>
  {:else if view!=="staff"}
   <div data-part="Stage.Highway">
-   <HighwayCanvas {badge} {songStartX} {marks} mode="scene" height={instrumentHeight} {scene} {targets} {clock} {playing} diagrams={visible.diagrams&&!staff} showInlays={visible.inlays} showHitLine={visible.hitLine} anchorTabAtStart showJumpArc={false} showTimingBadge={false} ariaLabel={song.title+" scrolling TAB"}/>
+   <HighwayCanvas {badge} {songStartX} {marks} mode="scene" height={instrumentHeight} {scene} {targets} {clock} {playing} diagrams={visible.diagrams&&!staff} showInlays={visible.inlays} showHitLine={visible.hitLine&&view!=="staff-tab"} anchorTabAtStart showJumpArc={false} showTimingBadge={false} ariaLabel={song.title+" scrolling TAB"}/>
   </div>
+ {/if}
+ {#if view==="staff-tab"&&visible.hitLine}
+  <div class="hit-line" style:left={songStartX+"px"} aria-hidden="true"></div>
  {/if}
  {#if !preview}
   <button type="button" class="tap" data-part="Stage.Attack" aria-label="Tap the current attack" onclick={tap}></button>
@@ -104,4 +107,7 @@ const scene = $derived(
  .practice-stage>div{overflow:hidden}
  .practice-stage .tap{position:absolute;inset:0;width:100%;height:100%;padding:0;min-height:0;background:transparent;border:0;cursor:pointer}
  .practice-stage .tap:focus-visible{outline:2px solid var(--color-primary);outline-offset:-3px}
+ .practice-stage>.hit-line{position:absolute;top:0;bottom:0;width:3px;margin-left:-1.5px;background:var(--feedback-hit);box-shadow:0 0 10px var(--feedback-hit);pointer-events:none}
+ /* Staff + TAB shares one continuous hit line. */
+ .practice-stage[data-view="staff-tab"] :global(:is(.b2-playhead,.rv-playhead)){display:none}
 </style>
