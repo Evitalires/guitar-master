@@ -1011,6 +1011,7 @@ function addFromLibrary(id: string): void {
   if (!appStateHydrated) queueTouchedBeforeHydration = true;
   playlistState = appendPlaylistEntries(playlistState, [entry]);
   persist();
+  rejoinPlaylist();
   setFeedbackMessage(`${item.title} added to your queue`);
 }
 
@@ -2348,8 +2349,21 @@ function completePass(lapStart?: number): void {
   persist();
 }
 
+function playingEntryId(): string | null {
+  return activePlayback.source === "playlist" ? activePlayback.entryId : null;
+}
+
+/** Anything added to the playlist brings the stage back to it. */
+function rejoinPlaylist(): void {
+  if (isPlaying || activePlayback.source === "playlist") return;
+  const entry = getActivePlaylistEntry(playlistState);
+  if (entry) loadPlaylistEntry(entry);
+}
+
 function hasNextEntry(): boolean {
-  if (activePlayback.source !== "playlist") return false;
+  // A preview is followed by the whole queue.
+  if (activePlayback.source !== "playlist")
+    return lab && playlistState.entries.length > 0;
   const index = playlistState.entries.findIndex(
     (entry) => entry.id === activePlayback.entryId,
   );
@@ -2357,6 +2371,12 @@ function hasNextEntry(): boolean {
 }
 
 function advanceQueue(resume = false) {
+  const first = playlistState.entries[0];
+  if (lab && !loopEnabled && activePlayback.source !== "playlist" && first) {
+    playlistState = selectPlaylistEntry(playlistState, first.id);
+    if (loadPlaylistEntry(first) && resume) void togglePlayback();
+    return;
+  }
   const decision = resolveProgressionAfterPass(
     playlistState,
     activePlayback,
@@ -2603,7 +2623,7 @@ function syncExerciseBuilder(item: QueueItem | undefined = currentItem): void {
 }
 
 function hasUpcoming(): boolean {
-  return playlistState.entries.some((entry) => entry.id !== currentEntry?.id);
+  return playlistState.entries.some((entry) => entry.id !== playingEntryId());
 }
 
 /** With a queue, the tab's default joins the end of it instead. */
@@ -2672,39 +2692,21 @@ function addSelected(): void {
     `${scaleType ? "scale" : "chord"}_${Date.now()}`,
   );
   const entry = createPlaylistEntry(queueItemToPlaylistEntry(item).artifact);
-  const wasEmpty = isPlaylistEmpty(playlistState);
   if (!appStateHydrated) queueTouchedBeforeHydration = true;
   playlistState = appendPlaylistEntries(playlistState, [entry]);
-  if (wasEmpty && !isPlaying && activePlayback.source === "none") {
-    syncExerciseBuilder(item);
-  }
   persist();
-  if (
-    wasEmpty &&
-    !previewItem &&
-    !isPlaying &&
-    activePlayback.source === "none"
-  ) {
-    loadPlaylistEntry(entry);
-  }
+  rejoinPlaylist();
 }
 
 function addRandomExercises(): void {
   const additions = makeRandomQueue(4).map((item) =>
     createPlaylistEntry(queueItemToPlaylistEntry(item).artifact),
   );
-  const wasEmpty = isPlaylistEmpty(playlistState);
   if (!appStateHydrated) queueTouchedBeforeHydration = true;
   playlistState = appendPlaylistEntries(playlistState, additions);
-  const first = additions[0];
-  if (wasEmpty && first && !isPlaying && activePlayback.source === "none") {
-    syncExerciseBuilder(playlistEntryToQueueItem(first) ?? undefined);
-  }
   sessionTab = "queue";
   persist();
-  if (wasEmpty && first && !isPlaying && activePlayback.source === "none") {
-    loadPlaylistEntry(first);
-  }
+  rejoinPlaylist();
 }
 
 function addElective(id: string): void {
@@ -2713,18 +2715,11 @@ function addElective(id: string): void {
   const additions = instantiateElective(template).map((item) =>
     createPlaylistEntry(queueItemToPlaylistEntry(item).artifact),
   );
-  const wasEmpty = isPlaylistEmpty(playlistState);
   if (!appStateHydrated) queueTouchedBeforeHydration = true;
   playlistState = appendPlaylistEntries(playlistState, additions);
-  const first = additions[0];
-  if (wasEmpty && first && !isPlaying && activePlayback.source === "none") {
-    syncExerciseBuilder(playlistEntryToQueueItem(first) ?? undefined);
-  }
   sessionTab = "queue";
   persist();
-  if (wasEmpty && first && !isPlaying && activePlayback.source === "none") {
-    loadPlaylistEntry(first);
-  }
+  rejoinPlaylist();
   setFeedbackMessage(`${template.title} added to your queue`);
 }
 
@@ -3891,7 +3886,7 @@ $effect(() => {
 {/if}
 <PlaylistBar
   entries={playlistState.entries}
-  activeEntryId={currentEntry?.id ?? null}
+  activeEntryId={activePlayback.source === "playlist" ? activePlayback.entryId : null}
   nowOverride={barNow}
   open={showRoutine}
   showOpenButton={visible("routine")}
@@ -3918,7 +3913,7 @@ $effect(() => {
   bind:tab={sessionTab}
   bind:query={searchText}
   entries={playlistState.entries}
-  activeEntryId={currentEntry?.id ?? null}
+  activeEntryId={activePlayback.source === "playlist" ? activePlayback.entryId : null}
   catalog={libraryCatalog}
   {metaFor}
   onAdd={addFromLibrary}
