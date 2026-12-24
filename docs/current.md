@@ -8,6 +8,6 @@
 - [Grabado](engraving-investigation.md): B2 aprobado (2026-12-22) e integrado compacto (200 px) en Practice Lab y Mock Loop. `RhythmNotationView` para tempo/digitación/no soportados. Pendiente aprobar composición y dispositivo.
 - [F2-01](phase-2.md) abierto. Chrome conserva foco y encaja a 667 y 844. [Pendientes](phase-2-6-validation.md): aprobación visual, teléfono, glifos, técnicas y escucha.
 - Staff pitch guarda guitarra/concierto (ADR-012). [Progreso](progress.md) y [modelos](model-routing.md).
-- [PL-PLAYLIST](phase-0/roadmap.md#iniciativa--practice-lab--unified-playlist-system-pl-playlist): `PL-P3`–`PL-P4` implementados, falta aprobación visual; `PL-P5` sin autorizar.
+- [PL-PLAYLIST](phase-0/roadmap.md#iniciativa--practice-lab--unified-playlist-system-pl-playlist): `PL-P3`–`PL-P5` implementados, falta aprobación visual; `PL-P6` sin autorizar.
 
 Actualiza al cambiar fase o bloqueos. Máx. 1400 car.; historia en progress.md.

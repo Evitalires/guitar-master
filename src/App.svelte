@@ -133,6 +133,7 @@ import SettingsRow from "./ui/components/SettingsRow.svelte";
 import Slider from "./ui/components/Slider.svelte";
 import Switch from "./ui/components/Switch.svelte";
 import TextField from "./ui/components/TextField.svelte";
+import type { CatalogItem } from "./ui/playlist-meta";
 import {
   type PracticeReport,
   PracticeTrace,
@@ -552,7 +553,6 @@ let showSettings = $state(false);
 let settingsDialog = $state<HTMLDialogElement>();
 let playlistModal = $state<PlaylistModal>();
 let searchText = $state("");
-let activeFilter = $state("All");
 let notice = $state("");
 let highwayCanvas = $state<HTMLCanvasElement>();
 let rollCanvas = $state<HTMLCanvasElement>();
@@ -921,15 +921,86 @@ const barNow = $derived(
 );
 
 const entryTitle = (entry: PlaylistEntry): string => playlistEntryTitle(entry);
-const filteredElectives = $derived(
-  ELECTIVE_CATALOG.filter((entry) => {
-    const matchesCategory =
-      activeFilter === "All" || entry.category === activeFilter;
-    const haystack =
-      `${entry.title} ${entry.description} ${entry.category}`.toLowerCase();
-    return matchesCategory && haystack.includes(searchText.toLowerCase());
-  }),
-);
+const SONG_CATALOG = [...HIGHWAY_SONGS, EM_STUDY, GESTURE_STUDY];
+const ELECTIVE_KINDS = {
+  Genres: "genre",
+  Techniques: "technique",
+  "Ear Training": "ear",
+} as const;
+// Rhythms and warm-ups have no material yet, so their filters stay empty.
+const libraryCatalog: readonly CatalogItem[] = [
+  ...SONG_CATALOG.map((entry) => ({
+    id: `song:${entry.id}`,
+    category: "song" as const,
+    title: entry.title,
+    meta: `${entry.bpm} BPM`,
+  })),
+  ...ROOT_NAMES.flatMap((name, root) =>
+    Object.keys(SCALE_FORMULAS).map((scale) => ({
+      id: `scale:${root}:${scale}`,
+      category: "scale" as const,
+      title: `${name} ${scale}`,
+      meta: SCALE_FORMULAS[scale as ScaleName],
+    })),
+  ),
+  ...ROOT_NAMES.flatMap((name, root) =>
+    Object.entries(CHORD_TYPES).map(([quality, chord]) => ({
+      id: `chord:${root}:${quality}`,
+      category: "chord" as const,
+      title: `${name} ${chord.name}`,
+      meta: `${name}${chord.suffix}`,
+    })),
+  ),
+  ...ELECTIVE_CATALOG.map((entry) => ({
+    id: entry.id,
+    category: ELECTIVE_KINDS[entry.category],
+    title: entry.title,
+    meta: entry.description,
+  })),
+];
+
+function metaFor(entry: PlaylistEntry): string {
+  const { artifact } = entry;
+  const id =
+    artifact.category === "song"
+      ? `song:${artifact.songId}`
+      : artifact.category === "scale"
+        ? `scale:${artifact.root}:${artifact.scale}`
+        : artifact.category === "chord"
+          ? `chord:${artifact.root}:${artifact.quality}`
+          : artifact.drillId;
+  return (
+    artifact.subtitle ??
+    libraryCatalog.find((item) => item.id === id)?.meta ??
+    ""
+  );
+}
+
+function addFromLibrary(id: string): void {
+  const [kind, first, second] = id.split(":");
+  const item = libraryCatalog.find((entry) => entry.id === id);
+  if (!item) return;
+  if (kind !== "song" && kind !== "scale" && kind !== "chord") {
+    addElective(id);
+    sessionTab = "library";
+    return;
+  }
+  const entry = createPlaylistEntry(
+    kind === "song"
+      ? { category: "song", songId: first ?? "", title: item.title }
+      : kind === "scale"
+        ? { category: "scale", root: Number(first), scale: second as ScaleName }
+        : {
+            category: "chord",
+            root: Number(first),
+            quality: second as ChordQualityId,
+          },
+  );
+  if (!appStateHydrated) queueTouchedBeforeHydration = true;
+  playlistState = appendPlaylistEntries(playlistState, [entry]);
+  persist();
+  setFeedbackMessage(`${item.title} added to your queue`);
+}
 
 let highwayMarks = $state.raw<HighwayMarks>();
 let badge = $state.raw<HighwayBadge>();
@@ -3773,24 +3844,7 @@ $effect(() => {
 />
 </section>
 {/if}
-{#snippet playlistLibrary()}
-<div class="pm-filters">
-{#each ["All","Genres","Techniques","Ear Training"] as filter}
-<button type="button" data-part={"Routine.Filter."+filter} aria-pressed={activeFilter===filter} onclick={() => activeFilter=filter}>{filter}</button>
-{/each}
-</div>
-<div class="pm-grid">
-{#each filteredElectives as elective}
-<button type="button" data-part={"Routine.Elective."+elective.id} title="Add this elective to your queue" onclick={() => addElective(elective.id)}><strong>{elective.title}</strong><small>{elective.description}</small></button>
-{:else}<p>No matching exercises.</p>
-{/each}
-</div>
-{/snippet}
 {#snippet playlistActions()}
-{#if visible("restart")}<button disabled={!enabled("restart")} data-part="Routine.Restart" type="button" title="Restart the current practice pass" onclick={resetPass}>↺ Restart</button>
-{/if}
-{#if visible("next")}<button disabled={!enabled("next")} data-part="Routine.Skip" type="button" title="Move to the next exercise" onclick={skipItem}>↠ Skip</button>
-{/if}
 {#if visible("reference")}
 <button disabled={!enabled("reference")} data-part="Routine.Reference" type="button" title="Play a synthesized reference for this exercise" onclick={hearExercise}>♫ Hear it</button>
 {/if}
@@ -3804,12 +3858,13 @@ $effect(() => {
   bind:query={searchText}
   entries={playlistState.entries}
   activeEntryId={currentEntry?.id ?? null}
-  library={playlistLibrary}
+  catalog={libraryCatalog}
+  {metaFor}
+  onAdd={addFromLibrary}
   actions={playlistActions}
   onSelect={selectPlaylistEntryById}
   onReorder={reorderPlaylist}
   onRemove={removeQueueItem}
-  onClear={confirmClearPlaylist}
   onClose={() => (showRoutine = false)}
 />
 <section role="group" aria-label="Practice lane" data-part="Stage.Panel" class="lane-panel">

@@ -4050,7 +4050,6 @@ function report(action: string, title: string): void {
             activeEntryId={demoPlaylist.activeEntryId}
             onSelect={(id) => (demoPlaylist = selectPlaylistEntry(demoPlaylist, id))}
             onReorder={(from, to) => (demoPlaylist = reorderPlaylistEntries(demoPlaylist, from, to))}
-            onClear={() => (demoPlaylist = clearPlaylist(demoPlaylist))}
           />
         </section>
       </div>

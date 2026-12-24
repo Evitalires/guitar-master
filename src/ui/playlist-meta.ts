@@ -107,3 +107,11 @@ export const PLAYLIST_CATEGORY_LIST: readonly PlaylistCategoryMeta[] = [
 export function playlistCategoryColor(category: PlaylistCategory): string {
   return `var(${PLAYLIST_CATEGORY_META[category].colorVar})`;
 }
+
+/** One addable row in the Library. */
+export interface CatalogItem {
+  readonly id: string;
+  readonly category: PlaylistCategory;
+  readonly title: string;
+  readonly meta: string;
+}
