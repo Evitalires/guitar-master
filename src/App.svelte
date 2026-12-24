@@ -469,13 +469,20 @@ let queueTouchedBeforeHydration = false;
 let appStateHydrated = $state(false);
 let sessionTab = $state<SessionTab>("queue");
 let scaleType = $state(true);
+type BuilderTab = "scale" | "chord" | "song";
+let builderChoice = $state<BuilderTab>();
+const builderTab = $derived<BuilderTab>(
+  builderChoice ?? (catalogSong ? "song" : scaleType ? "scale" : "chord"),
+);
 let selectedRoot = $state(0);
 let selectedScale = $state<ScaleName>("Major (Ionian)");
 let selectedQuality = $state<ChordQualityId>("M");
 let labelMode = $state<LabelMode>("fret");
 let colorMode = $state<ColorMode>("deg");
 let isPlaying = $state(false);
-let loopEnabled = $state(true);
+// Until the player picks, loop only when nothing is queued after NOW.
+let loopChoice = $state<boolean>();
+const loopEnabled = $derived(loopChoice ?? !hasNextEntry());
 let waitMode = $state(false);
 
 let loopStartBeat = $state<number | null>(null);
@@ -624,7 +631,7 @@ function selectSettingsCategory(id: string): void {
 }
 
 let playheadBeat = 0;
-let lastSong = HIGHWAY_SONGS[0];
+let lastSong = $state.raw(HIGHWAY_SONGS[0]);
 let countIn = $state(true);
 let guitarSound = $state(false);
 let drums = $state(false);
@@ -1206,6 +1213,7 @@ function rebuildPass(changeSource?: () => void): void {
 }
 
 function loadPlaylistEntry(entry: PlaylistEntry): boolean {
+  builderChoice = undefined;
   const playable = resolvePlaylistEntryPlayable(entry);
   if (playable.kind === "missing") {
     setFeedbackMessage(playable.reason);
@@ -1409,9 +1417,10 @@ function syncPosition(now = nowMs()) {
       (position.beat - player.start) * player.clock.millisecondsPerQuarter();
     closeStudyWindows(player.end);
     completePass(lapStart);
-    if (position.finished) {
+    // `!loopEnabled` also covers an exercise queued while this pass played.
+    if (position.finished || (!loopEnabled && hasNextEntry())) {
       pausePlayback();
-      advanceQueue();
+      advanceQueue(true);
       return;
     }
     lap = position.lap;
@@ -1644,8 +1653,9 @@ function scoreEvent(
         nextTrace(nowMs());
         playheadBeat = currentBeatUi = player.start;
       } else {
+        const resume = isPlaying;
         pausePlayback();
-        advanceQueue();
+        advanceQueue(resume);
       }
     }
     if (waitMode) player.clock.seek(playheadBeat - player.start, nowMs());
@@ -2338,7 +2348,15 @@ function completePass(lapStart?: number): void {
   persist();
 }
 
-function advanceQueue() {
+function hasNextEntry(): boolean {
+  if (activePlayback.source !== "playlist") return false;
+  const index = playlistState.entries.findIndex(
+    (entry) => entry.id === activePlayback.entryId,
+  );
+  return index >= 0 && index + 1 < playlistState.entries.length;
+}
+
+function advanceQueue(resume = false) {
   const decision = resolveProgressionAfterPass(
     playlistState,
     activePlayback,
@@ -2346,7 +2364,8 @@ function advanceQueue() {
   );
   if (decision.action === "advance") {
     playlistState = selectPlaylistEntry(playlistState, decision.nextEntry.id);
-    loadPlaylistEntry(decision.nextEntry);
+    // Loading pauses; keep the music going into the next exercise.
+    if (loadPlaylistEntry(decision.nextEntry) && resume) void togglePlayback();
     return;
   }
   if (decision.action === "finish" && decision.reason !== "non-playlist") {
@@ -2454,6 +2473,8 @@ async function togglePlayback(
   if (!events.length) selectSong(HIGHWAY_SONGS[0]);
   learnChord();
   if (passCompleted || playheadBeat >= player.end) resetPass();
+  // The queue may have changed since the player was built.
+  if (player.loop !== loopEnabled) configurePlayer(Math.max(0, playheadBeat));
   stopReview();
   stopReference();
   const request = ++pendingPlay;
@@ -2581,19 +2602,46 @@ function syncExerciseBuilder(item: QueueItem | undefined = currentItem): void {
   else selectedQuality = item.quality;
 }
 
-function selectScaleMode(): void {
-  scaleType = true;
-  previewExercise();
+function hasUpcoming(): boolean {
+  return playlistState.entries.some((entry) => entry.id !== currentEntry?.id);
 }
 
-function selectChordMode(): void {
-  scaleType = false;
-  previewExercise();
+/** With a queue, the tab's default joins the end of it instead. */
+function openTab(tab: BuilderTab): void {
+  if (tab === builderTab) return;
+  const queued = lab && hasUpcoming();
+  if (tab !== "song") scaleType = tab === "scale";
+  if (!queued) {
+    builderChoice = undefined;
+    if (tab === "song") selectSong(lastSong);
+    else previewExercise();
+    return;
+  }
+  builderChoice = tab;
+  const title =
+    tab === "song"
+      ? lastSong?.title
+      : playlistEntryTitle(
+          createPlaylistEntry(
+            queueItemToPlaylistEntry(selectedExercise("preview")).artifact,
+          ),
+        );
+  // Switching back and forth must not stack copies.
+  const already = playlistState.entries.some(
+    (entry) =>
+      entry.artifact.category === tab && playlistEntryTitle(entry) === title,
+  );
+  if (!already) addSelected();
 }
 
 function previewExercise() {
   if (!lab) {
     if (song) selectSong();
+    return;
+  }
+  // With a queue the pickers only prepare what `+` will add.
+  if (hasUpcoming()) {
+    builderChoice = scaleType ? "scale" : "chord";
     return;
   }
   selectMaterial(undefined, selectedExercise("preview"));
@@ -2616,8 +2664,8 @@ function selectedExercise(id: string): QueueItem {
 }
 
 function addSelected(): void {
-  if (catalogSong) {
-    addFromLibrary(`song:${catalogSong.id}`);
+  if (builderTab === "song") {
+    if (lastSong) addFromLibrary(`song:${lastSong.id}`);
     return;
   }
   const item = selectedExercise(
@@ -2788,7 +2836,7 @@ function setLoopStart(): void {
       )
       .at(-1)?.beat ?? 0;
   if (loopEndBeat !== null && loopEndBeat <= loopStartBeat) loopEndBeat = null;
-  loopEnabled = true;
+  loopChoice = true;
   resetPass();
   if (resume) void togglePlayback();
 }
@@ -2804,7 +2852,7 @@ function setLoopEnd(): void {
         (!song || loopBoundary(song, event.beat)) &&
         event.beat > (loopStartBeat ?? 0),
     )?.beat ?? totalBeats;
-  loopEnabled = true;
+  loopChoice = true;
   resetPass();
   if (resume) void togglePlayback();
 }
@@ -2814,7 +2862,7 @@ function toggleLoop() {
   const from = Math.max(0, playheadBeat);
   const resume = isPlaying;
   pausePlayback();
-  loopEnabled = !loopEnabled;
+  loopChoice = !loopEnabled;
   clearResults();
   configurePlayer(from);
   partialPass = playheadBeat !== 0;
@@ -3770,20 +3818,22 @@ $effect(() => {
 <div inert={!enabled("picker")} data-part="Session.Picker" class="picker-tools">
 {#if lab}{@render homeLink()}{/if}
 <div data-part="Session.Type" class="segmented" role="group" aria-label="Practice type">
-  <button type="button" aria-pressed={!catalogSong && scaleType} class:segment-active={!catalogSong && scaleType} onclick={selectScaleMode} data-part="Session.Type.Scale">Scale</button>
-  <button type="button" aria-pressed={!catalogSong && !scaleType} class:segment-active={!catalogSong && !scaleType} onclick={selectChordMode} data-part="Session.Type.Chord">Chord</button>
-  <button type="button" aria-pressed={!!catalogSong} class:segment-active={!!catalogSong} onclick={() => selectSong(lastSong)} data-part="Session.Type.Song">Song</button>
+  <button type="button" aria-pressed={builderTab==="scale"} class:segment-active={builderTab==="scale"} onclick={() => openTab("scale")} data-part="Session.Type.Scale">Scale</button>
+  <button type="button" aria-pressed={builderTab==="chord"} class:segment-active={builderTab==="chord"} onclick={() => openTab("chord")} data-part="Session.Type.Chord">Chord</button>
+  <button type="button" aria-pressed={builderTab==="song"} class:segment-active={builderTab==="song"} onclick={() => openTab("song")} data-part="Session.Type.Song">Song</button>
 </div>
-{#if catalogSong && song}
+{#if builderTab==="song" && lastSong}
   {#if lab && !lesson.songId}
-    <MelodyEditor neckLimit={tuner?.neckLimit()??24} entries={personal} current={song} commit={commitMelody} locked={libraryLocked}/>
+    <MelodyEditor neckLimit={tuner?.neckLimit()??24} entries={personal} current={lastSong} commit={commitMelody} locked={libraryLocked}/>
   {/if}
-  {#if lab && song.notes.some(n=>n.fret>(tuner?.neckLimit()??24))}
+  {#if lab && lastSong.notes.some(n=>n.fret>(tuner?.neckLimit()??24))}
     <small role="status">This arrangement exceeds your guitar’s fret range.</small>
   {/if}
-  <select data-part="Session.Song" aria-label="Song" title="Choose a song to practice" value={song.id} onchange={(event) => {
+  <select data-part="Session.Song" aria-label="Song" title="Choose a song to practice" value={lastSong.id} onchange={(event) => {
     const selected = library.find((item) => item.id === event.currentTarget.value);
-    if (selected) selectSong(selected);
+    if (!selected) return;
+    if (hasUpcoming()) lastSong = selected;
+    else selectSong(selected);
   }}>
     {#each library as example (example.id)}
       <option value={example.id}>{example.title} · ♩ {example.bpm} · {studyLabel(example)}</option>
@@ -3791,7 +3841,7 @@ $effect(() => {
   </select>
   <button type="button" data-part="Session.Add" aria-label="Add this song to the playlist" title="Add this song to the playlist" onclick={addSelected}>{@render uiIcon("add")}
   </button>
-  {#if catalogSong.id===COMMON_GROUND.id}
+  {#if catalogSong?.id===COMMON_GROUND.id}
     <select data-part="Session.Pattern" aria-label="Strum pattern" value={pattern} onchange={e=>{
       const choice=e.currentTarget.value;
       const next=COMMON_PATTERNS.find(p=>p===choice);
@@ -3805,7 +3855,7 @@ $effect(() => {
 {#each ROOT_NAMES as root, index}<option value={index}>{root}</option>
 {/each}
 </select>
-{#if scaleType}
+{#if builderTab==="scale"}
 <select value={selectedScale} onchange={e=>{selectedScale=e.currentTarget.value as ScaleName;previewExercise()}} data-part="Session.Scale" aria-label="Scale" title="Choose the scale type">
 {#each scales as scale}<option value={scale}>{scale}</option>
 {/each}
