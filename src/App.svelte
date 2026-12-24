@@ -913,23 +913,23 @@ const itemTitle = (item: QueueItem): string => {
 const barNow = $derived(
   activePlayback.source === "playlist"
     ? null
-    : song
-      ? { category: "song" as const, title: song.title }
+    : catalogSong
+      ? { category: "song" as const, title: catalogSong.title }
       : previewItem
         ? { category: previewItem.type, title: itemTitle(previewItem) }
         : null,
 );
 
 const entryTitle = (entry: PlaylistEntry): string => playlistEntryTitle(entry);
-const SONG_CATALOG = [...HIGHWAY_SONGS, EM_STUDY, GESTURE_STUDY];
 const ELECTIVE_KINDS = {
   Genres: "genre",
   Techniques: "technique",
   "Ear Training": "ear",
 } as const;
 // Rhythms and warm-ups have no material yet, so their filters stay empty.
-const libraryCatalog: readonly CatalogItem[] = [
-  ...SONG_CATALOG.map((entry) => ({
+// `library` also holds the player's own songs.
+const libraryCatalog: readonly CatalogItem[] = $derived([
+  ...library.map((entry) => ({
     id: `song:${entry.id}`,
     category: "song" as const,
     title: entry.title,
@@ -957,7 +957,7 @@ const libraryCatalog: readonly CatalogItem[] = [
     title: entry.title,
     meta: entry.description,
   })),
-];
+]);
 
 function metaFor(entry: PlaylistEntry): string {
   const { artifact } = entry;
@@ -987,7 +987,12 @@ function addFromLibrary(id: string): void {
   }
   const entry = createPlaylistEntry(
     kind === "song"
-      ? { category: "song", songId: first ?? "", title: item.title }
+      ? {
+          category: "song",
+          songId: first ?? "",
+          title: item.title,
+          ...(first === COMMON_GROUND.id ? { pattern } : {}),
+        }
       : kind === "scale"
         ? { category: "scale", root: Number(first), scale: second as ScaleName }
         : {
@@ -2611,6 +2616,10 @@ function selectedExercise(id: string): QueueItem {
 }
 
 function addSelected(): void {
+  if (catalogSong) {
+    addFromLibrary(`song:${catalogSong.id}`);
+    return;
+  }
   const item = selectedExercise(
     `${scaleType ? "scale" : "chord"}_${Date.now()}`,
   );
@@ -3780,6 +3789,8 @@ $effect(() => {
       <option value={example.id}>{example.title} · ♩ {example.bpm} · {studyLabel(example)}</option>
     {/each}
   </select>
+  <button type="button" data-part="Session.Add" aria-label="Add this song to the playlist" title="Add this song to the playlist" onclick={addSelected}>{@render uiIcon("add")}
+  </button>
   {#if catalogSong.id===COMMON_GROUND.id}
     <select data-part="Session.Pattern" aria-label="Strum pattern" value={pattern} onchange={e=>{
       const choice=e.currentTarget.value;

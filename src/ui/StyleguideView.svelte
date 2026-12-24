@@ -8,6 +8,7 @@ import {
   clearPlaylist,
   createPlaylistEntry,
   createPlaylistState,
+  removePlaylistEntry,
   reorderPlaylistEntries,
   selectPlaylistEntry,
 } from "../engine/playlist";
@@ -602,6 +603,29 @@ const effectiveHorizon = $derived(shown.vanishingY);
 const hasStaff = $derived(highwayViewMode.startsWith("standard"));
 const layers = ["chords", "counts", "strums", "lyrics", "fingering"] as const;
 let demoModal = $state<PlaylistModal>();
+const demoCatalog = [
+  {
+    id: "0:Major (Ionian)",
+    category: "scale",
+    title: "C Major",
+    meta: "Ionian",
+  },
+  { id: "7:M", category: "chord", title: "G Major", meta: "Open chord" },
+] as const;
+function addDemo(id: string) {
+  const [root, kind] = id.split(":");
+  demoPlaylist = appendPlaylistEntries(demoPlaylist, [
+    createPlaylistEntry(
+      kind === "M"
+        ? { category: "chord", root: Number(root), quality: "M" }
+        : { category: "scale", root: Number(root), scale: "Major (Ionian)" },
+    ),
+  ]);
+}
+function removePlaylistEntryAt(index: number) {
+  const entry = demoPlaylist.entries[index];
+  return entry ? removePlaylistEntry(demoPlaylist, entry.id) : demoPlaylist;
+}
 let demoPlaylist = $state(
   appendPlaylistEntries(createPlaylistState(), [
     createPlaylistEntry({
@@ -4048,7 +4072,10 @@ function report(action: string, title: string): void {
             bind:this={demoModal}
             entries={demoPlaylist.entries}
             activeEntryId={demoPlaylist.activeEntryId}
+            catalog={demoCatalog}
+            onAdd={addDemo}
             onSelect={(id) => (demoPlaylist = selectPlaylistEntry(demoPlaylist, id))}
+            onRemove={(index) => (demoPlaylist = removePlaylistEntryAt(index))}
             onReorder={(from, to) => (demoPlaylist = reorderPlaylistEntries(demoPlaylist, from, to))}
           />
         </section>
