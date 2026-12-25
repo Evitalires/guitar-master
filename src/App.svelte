@@ -103,6 +103,7 @@ import {
 } from "./renderer/highway-primitives";
 import { HIGHWAY_SONGS, type HighwaySong } from "./renderer/highway-songs";
 import { PracticePlayer, practiceSong } from "./renderer/practice-player";
+import { SessionTransport } from "./renderer/session-transport";
 import {
   type PassHistoryEntry,
   type TimelineRollState,
@@ -699,6 +700,27 @@ let pendingPlay = 0;
 let pendingMic = 0;
 let disposed = false;
 let stopCues: (() => void) | undefined;
+let sessionTransport: SessionTransport | undefined;
+
+function ensureSessionTransport(): SessionTransport {
+  if (!sessionTransport) {
+    sessionTransport = new SessionTransport({
+      playlist: playlistState,
+      bpm: tempo,
+      speed: speed / 100,
+      loopMode: "session",
+      loopEnabled,
+      compileOptions: { stage },
+      nowMs: nowMs(),
+    });
+  }
+  return sessionTransport;
+}
+
+function syncSessionTransportPlaylist(): void {
+  if (!lab || !sessionTransport) return;
+  sessionTransport.applyPlaylist(playlistState, nowMs());
+}
 const backing = new LabBacking();
 const guitarLibrary = new InstrumentLibrary();
 const guitarInstrumentKey = "guitar-master.playback-instrument";
@@ -1013,6 +1035,7 @@ function addFromLibrary(id: string): void {
   );
   if (!appStateHydrated) queueTouchedBeforeHydration = true;
   playlistState = appendPlaylistEntries(playlistState, [entry]);
+  syncSessionTransportPlaylist();
   persist();
   rejoinPlaylist();
   setFeedbackMessage(`${item.title} added to your queue`);
@@ -2688,6 +2711,7 @@ function addSelected(): void {
   const entry = createPlaylistEntry(queueItemToPlaylistEntry(item).artifact);
   if (!appStateHydrated) queueTouchedBeforeHydration = true;
   playlistState = appendPlaylistEntries(playlistState, [entry]);
+  syncSessionTransportPlaylist();
   persist();
   rejoinPlaylist();
 }
@@ -2698,6 +2722,7 @@ function addRandomExercises(): void {
   );
   if (!appStateHydrated) queueTouchedBeforeHydration = true;
   playlistState = appendPlaylistEntries(playlistState, additions);
+  syncSessionTransportPlaylist();
   sessionTab = "queue";
   persist();
   rejoinPlaylist();
@@ -2711,6 +2736,7 @@ function addElective(id: string): void {
   );
   if (!appStateHydrated) queueTouchedBeforeHydration = true;
   playlistState = appendPlaylistEntries(playlistState, additions);
+  syncSessionTransportPlaylist();
   sessionTab = "queue";
   persist();
   rejoinPlaylist();
@@ -2722,6 +2748,7 @@ function chooseQueueItem(index: number): void {
   if (!entry) return;
   const wasPlaying = isPlaying;
   playlistState = selectPlaylistEntry(playlistState, entry.id);
+  if (lab) ensureSessionTransport().seekToEntry(entry.id, nowMs());
   const loaded = loadPlaylistEntry(entry);
   if (shouldPreservePlaybackOnManualSelection(wasPlaying, loaded)) {
     void togglePlayback();
@@ -2749,6 +2776,7 @@ function removeQueueItem(index: number): void {
   if (!previewItem && !isPlaying) {
     syncExerciseBuilder(currentItem);
   }
+  syncSessionTransportPlaylist();
   persist();
   if (shouldRebuild) selectMaterial();
 }
@@ -2760,6 +2788,7 @@ function moveQueueItem(index: number, direction: -1 | 1): void {
   if (nextIndex < 0 || nextIndex >= playlistState.entries.length) return;
   if (!appStateHydrated) queueTouchedBeforeHydration = true;
   playlistState = movePlaylistEntry(playlistState, target.id, direction);
+  syncSessionTransportPlaylist();
   persist();
   if (
     shouldRebuildAfterPlaylistMutation({
@@ -2783,6 +2812,7 @@ function selectPlaylistEntryById(entryId: string): void {
 function reorderPlaylist(fromIndex: number, toIndex: number): void {
   if (!appStateHydrated) queueTouchedBeforeHydration = true;
   playlistState = reorderPlaylistEntries(playlistState, fromIndex, toIndex);
+  syncSessionTransportPlaylist();
   persist();
 }
 
@@ -2802,6 +2832,7 @@ function clearPlaylistEntries(): void {
   }
   if (!appStateHydrated) queueTouchedBeforeHydration = true;
   playlistState = clearPlaylist(playlistState);
+  syncSessionTransportPlaylist();
   persist();
   if (shouldRebuild) selectMaterial();
 }
@@ -2865,6 +2896,9 @@ function toggleLoop() {
   const resume = isPlaying;
   pausePlayback();
   loopChoice = !loopEnabled;
+  if (lab && sessionTransport) {
+    sessionTransport.setLoopEnabled(loopChoice, nowMs());
+  }
   clearResults();
   configurePlayer(from);
   partialPass = playheadBeat !== 0;

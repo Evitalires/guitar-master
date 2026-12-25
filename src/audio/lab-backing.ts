@@ -17,6 +17,11 @@ import {
 } from "./clean-guitar";
 import type { GuitarInstrument } from "./instrument-library";
 
+/** Initial configurable scheduler parameters (ADR-015 · P3). */
+export const DEFAULT_PUMP_INTERVAL_MS = 25;
+export const DEFAULT_LOOKAHEAD_MS = 120;
+export const DEFAULT_LATE_GRACE_MS = 15;
+
 /** Each run owns and cancels its queued sources. */
 export class LabBacking {
   private context?: AudioContext;
@@ -119,7 +124,7 @@ export class LabBacking {
     };
     context.addEventListener("statechange", pump);
     pump();
-    const timer = window.setInterval(pump, 25);
+    const timer = window.setInterval(pump, DEFAULT_PUMP_INTERVAL_MS);
     return () => {
       window.clearInterval(timer);
       context.removeEventListener("statechange", pump);
@@ -159,14 +164,14 @@ export class LabQueue {
     const beat = this.clock.loopAt(now).absoluteBeat;
     // Drop stale cues if the page was throttled instead of replaying a burst.
     const until = Math.min(
-      beat + 120 / ms,
+      beat + DEFAULT_LOOKAHEAD_MS / ms,
       this.loop ? Number.POSITIVE_INFINITY : this.clock.getLoopBeats(),
     );
     if (until <= this.cursor) return;
     const cues = planPulses(
       this.pulses,
       this.clock.getLoopBeats(),
-      Math.max(this.cursor, beat - 15 / ms),
+      Math.max(this.cursor, beat - DEFAULT_LATE_GRACE_MS / ms),
       until,
       this.mix,
     );
@@ -179,7 +184,7 @@ export class LabQueue {
       source.onended = () => this.queued.delete(source);
     }
     const length = this.clock.getLoopBeats();
-    const from = Math.max(this.cursor, beat - 15 / ms);
+    const from = Math.max(this.cursor, beat - DEFAULT_LATE_GRACE_MS / ms);
     for (
       let lap = Math.max(0, Math.floor(from / length));
       lap * length < until;
