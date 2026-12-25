@@ -51,6 +51,27 @@ function fakeSource(onStop?: () => void): ScheduledSourceHandle & {
   };
 }
 
+it("cancels old sources when pause and resume land between scheduler pumps", () => {
+  const playlist = appendPlaylistEntries(createPlaylistState(), [
+    createPlaylistEntry(scaleArtifact),
+  ]);
+  const transport = new SessionTransport({ playlist, bpm: 120 });
+  const scheduler = new SessionAudioScheduler(transport);
+  const original = fakeSource();
+
+  transport.play(0);
+  expect(scheduler.fill(0, () => original)).not.toHaveLength(0);
+  transport.pause(10);
+  transport.play(20);
+
+  const resumed = scheduler.fill(20, () => fakeSource());
+  expect(original.stopped).toBe(true);
+  expect(resumed.length).toBeGreaterThan(0);
+  expect(
+    resumed.every((item) => item.epoch === transport.getState().scheduleEpoch),
+  ).toBe(true);
+});
+
 describe("PlaybackClock.setLoopRange (P3.1 / P3.4)", () => {
   it("preserves playhead and traversal when adjusting loop range around the current beat", () => {
     const clock = new PlaybackClock(

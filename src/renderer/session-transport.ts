@@ -177,6 +177,17 @@ export class SessionTransport {
 
   private bumpEpoch(invalidation: SchedulerInvalidation): void {
     this.scheduleEpoch += 1;
+    const pending = this.lastInvalidation;
+    if (invalidation.kind === "none" || pending.kind === "all") return;
+    if (pending.kind === "from-beat" && invalidation.kind === "from-beat") {
+      this.lastInvalidation = {
+        kind: "from-beat",
+        beat: Math.min(pending.beat, invalidation.beat),
+        preserveSustains:
+          pending.preserveSustains && invalidation.preserveSustains,
+      };
+      return;
+    }
     this.lastInvalidation = invalidation;
   }
 
