@@ -10,6 +10,7 @@
     "verify": "bun .agents/verify.ts",
     "verify:split": "node .agents/verify.ts --split",
     "verify:node": "node .agents/verify.ts",
+    "status": "bun scripts/initiative-tracking/cli.ts",
     "harness:preflight": "bun .agents/state.ts",
     "route": "bun .agents/router.ts",
     "harness:doctor": "bun .agents/doctor.ts",

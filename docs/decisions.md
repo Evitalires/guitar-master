@@ -11,6 +11,7 @@ Usa `bun .agents/context.ts adr` para listar secciones y agrega un identificador
 - ADR-012 y ADR-014: highway. ADR-011, ADR-013 y ADR-014: staff.
 - ADR-012 a ADR-014: reproducción compartida.
 - ADR-015 (aprobada · P0 cerrado): arquitectura de Unified Session Timeline (`P0`–`P7`).
+- ADR-016 (aprobada): seguimiento de iniciativas concurrentes.
 
 ---
 
@@ -212,3 +213,14 @@ Usa `bun .agents/context.ts adr` para listar secciones y agrega un identificador
       - **Reconocimiento:** `0` desconexiones o reaperturas de `getUserMedia` / `AudioWorklet` en transiciones; cambio de modo mono/poli guiado por evento o capa activa; `100 %` de los aciertos atribuidos al `(entryId, lap, traversal)` correcto en pruebas deterministas; la validación física con guitarra se informa aparte y nunca se da por hecha sin ejecutarse.
 - **Estado:** **Aprobada** (`P0` cerrado el 2026-12-25). `P1` autorizado.
 - **Alternativas descartadas:** (1) segundo reloj de sesión en paralelo a `PlaybackClock`; (2) precargar el siguiente `PracticePlayer` manteniendo transiciones como desmontaje/montaje; (3) reescritura total de motor de audio, renderer y dominio de playlist.
+
+## 11. ADR-016 (aprobada): Seguimiento de iniciativas concurrentes
+
+- Cada iniciativa tiene un registro Markdown versionado en `docs/initiatives/<id>.md`, mantenido en su rama de autoridad declarada. Implementación, verificación, aprobación e integración son estados independientes. Conserva fase, siguiente acción, bloqueos, dependencias, puertas y obligaciones hasta que exista evidencia de resolución, traslado o cancelación.
+- El responsable de integración elige la referencia de integración explícitamente y promueve los hitos a `progress.md`. `current.md` sigue siendo un índice editorial compacto. Antes de rotar uno de los cinco hitos globales, verifica que se conservaron obligaciones y evidencia. Cualquier registro derivado persistente requiere justificación y queda a cargo del responsable de integración.
+- `bun run status -- --integration-ref refs/heads/<rama>` agrega registros en memoria y de solo lectura. Distingue avance pendiente de integrar, desfase, borradores, conflictos e inspección incompleta. Los snapshots detached y las ramas `benchmark/` quedan fuera de la autoridad implícita. Usa `--verbose` para ampliar la procedencia. `bun run status -- --validate` compara el árbol local con HEAD y no requiere un índice compartido.
+- En v1, los estados con evidencia obligatoria usan un alcance `<fase>/<dimensión>` en Evidence. La comprobación mecánica valida estructura, existencia local y procedencia Git. La revisión humana confirma el alcance, la autorización y el resultado.
+- Para una asignación comprobable sin red, la evidencia `git:<oid>:<ruta>` debe estar en la ascendencia de la referencia de integración y contener una línea `initiative-authority: <id> | <owner> | <owner-ref>`. Para un relevo añade ` | handoff | <prior-owner> | <prior-ref> | <integrated-checkpoint-oid> | <incoming-checkpoint-oid>` y conserva el evento con ambos checkpoints y la aprobación en History. Las referencias HTTPS quedan para revisión humana.
+- Antes de eliminar un registro completo, conserva una disposición atribuible en `docs/initiative-evidence/<id>/retirement.md` con una línea `initiative-retirement: <id> | <owner> | <owner-ref> | <cancelled o transferred> | <razón o destino#item> | <evidencia Git>`. La validación local exige que la disposición exista en HEAD. Para reconciliar el retiro se requiere su presencia en la referencia de integración y que la evidencia sea accesible desde su historial. El traslado conserva el ID de destino, recibe confirmación humana y mantiene el enlace de evidencia.
+- Se preservan las rutas de evidencia existentes. Para evidencia nueva sin directorio previo, usa `docs/initiative-evidence/<id>/<fase>/`. Se difieren el registro persistente, la skill dedicada y cualquier nueva exigencia del harness hasta que el piloto los justifique. El enrutamiento y la telemetría automáticos siguen suspendidos.
+- B2 conserva el bloqueo de alcance de aprobación e integración. Chromatic V1 sigue en su puerta visual y V2 requiere autorización específica. Estos límites no impiden el seguimiento documental independiente.
