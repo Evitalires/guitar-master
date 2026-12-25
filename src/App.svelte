@@ -52,10 +52,13 @@ import {
   createPlaylistPlaybackRef,
   detachPlaybackAfterClear,
   detachPlaybackAfterRemoval,
+  getAdjacentPlaylistEntryIndex,
   getScorablePlaylistEntryId,
   resolvePlaylistEntryPlayable,
   resolveProgressionAfterPass,
+  shouldPreservePlaybackOnManualSelection,
   shouldRebuildAfterPlaylistMutation,
+  shouldReplaceStageOnBrowse,
 } from "./engine/playlist-playback";
 import {
   type LiveCue,
@@ -1214,7 +1217,6 @@ function rebuildPass(changeSource?: () => void): void {
 }
 
 function loadPlaylistEntry(entry: PlaylistEntry): boolean {
-  builderChoice = undefined;
   const playable = resolvePlaylistEntryPlayable(entry);
   if (playable.kind === "missing") {
     setFeedbackMessage(playable.reason);
@@ -1250,7 +1252,9 @@ function loadPlaylistEntry(entry: PlaylistEntry): boolean {
     return true;
   }
   const legacy = playlistEntryToQueueItem(entry) ?? undefined;
-  syncExerciseBuilder(legacy);
+  if (!isPlaying && builderChoice === undefined) {
+    syncExerciseBuilder(legacy);
+  }
   rebuildPass(() => {
     learnChord();
     localTempo = undefined;
@@ -2626,32 +2630,16 @@ function hasUpcoming(): boolean {
   return playlistState.entries.some((entry) => entry.id !== playingEntryId());
 }
 
-/** With a queue, the tab's default joins the end of it instead. */
+/** Switching tabs only changes browsing context; adding requires explicit action. */
 function openTab(tab: BuilderTab): void {
   if (tab === builderTab) return;
-  const queued = lab && hasUpcoming();
-  if (tab !== "song") scaleType = tab === "scale";
-  if (!queued) {
-    builderChoice = undefined;
-    if (tab === "song") selectSong(lastSong);
-    else previewExercise();
+  if (lab) {
+    builderChoice = tab;
     return;
   }
-  builderChoice = tab;
-  const title =
-    tab === "song"
-      ? lastSong?.title
-      : playlistEntryTitle(
-          createPlaylistEntry(
-            queueItemToPlaylistEntry(selectedExercise("preview")).artifact,
-          ),
-        );
-  // Switching back and forth must not stack copies.
-  const already = playlistState.entries.some(
-    (entry) =>
-      entry.artifact.category === tab && playlistEntryTitle(entry) === title,
-  );
-  if (!already) addSelected();
+  if (tab !== "song") scaleType = tab === "scale";
+  if (tab === "song") selectSong(lastSong);
+  else previewExercise();
 }
 
 function previewExercise() {
@@ -2659,16 +2647,21 @@ function previewExercise() {
     if (song) selectSong();
     return;
   }
-  // With a queue the pickers only prepare what `+` will add.
-  if (hasUpcoming()) {
-    builderChoice = scaleType ? "scale" : "chord";
+  if (
+    !shouldReplaceStageOnBrowse(
+      lab,
+      isPlaying,
+      playlistState.entries.length > 0,
+    )
+  ) {
     return;
   }
   selectMaterial(undefined, selectedExercise("preview"));
 }
 
 function selectedExercise(id: string): QueueItem {
-  return scaleType
+  const useScale = lab ? builderTab === "scale" : scaleType;
+  return useScale
     ? {
         id,
         type: "scale",
@@ -2688,8 +2681,9 @@ function addSelected(): void {
     if (lastSong) addFromLibrary(`song:${lastSong.id}`);
     return;
   }
+  const useScale = lab ? builderTab === "scale" : scaleType;
   const item = selectedExercise(
-    `${scaleType ? "scale" : "chord"}_${Date.now()}`,
+    `${useScale ? "scale" : "chord"}_${Date.now()}`,
   );
   const entry = createPlaylistEntry(queueItemToPlaylistEntry(item).artifact);
   if (!appStateHydrated) queueTouchedBeforeHydration = true;
@@ -2726,8 +2720,12 @@ function addElective(id: string): void {
 function chooseQueueItem(index: number): void {
   const entry = playlistState.entries[index];
   if (!entry) return;
+  const wasPlaying = isPlaying;
   playlistState = selectPlaylistEntry(playlistState, entry.id);
-  loadPlaylistEntry(entry);
+  const loaded = loadPlaylistEntry(entry);
+  if (shouldPreservePlaybackOnManualSelection(wasPlaying, loaded)) {
+    void togglePlayback();
+  }
 }
 
 function removeQueueItem(index: number): void {
@@ -2809,13 +2807,22 @@ function clearPlaylistEntries(): void {
 }
 
 function skipItem(): void {
-  if (selectedIndex >= 0 && selectedIndex + 1 < queue.length) {
-    chooseQueueItem(selectedIndex + 1);
-  } else resetPass();
+  const nextIndex = getAdjacentPlaylistEntryIndex(
+    playlistState,
+    activePlayback,
+    1,
+  );
+  if (nextIndex !== null) chooseQueueItem(nextIndex);
+  else resetPass();
 }
 
 function previousItem(): void {
-  if (selectedIndex > 0) chooseQueueItem(selectedIndex - 1);
+  const prevIndex = getAdjacentPlaylistEntryIndex(
+    playlistState,
+    activePlayback,
+    -1,
+  );
+  if (prevIndex !== null) chooseQueueItem(prevIndex);
   else resetPass();
 }
 
@@ -3827,8 +3834,11 @@ $effect(() => {
   <select data-part="Session.Song" aria-label="Song" title="Choose a song to practice" value={lastSong.id} onchange={(event) => {
     const selected = library.find((item) => item.id === event.currentTarget.value);
     if (!selected) return;
-    if (hasUpcoming()) lastSong = selected;
-    else selectSong(selected);
+    lastSong = selected;
+    if (!lab && !hasUpcoming()) selectSong(selected);
+    else if (shouldReplaceStageOnBrowse(lab, isPlaying, playlistState.entries.length > 0)) {
+      selectSong(selected);
+    }
   }}>
     {#each library as example (example.id)}
       <option value={example.id}>{example.title} · ♩ {example.bpm} · {studyLabel(example)}</option>

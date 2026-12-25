@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
 import {
   type PlaylistArtifact,
   appendPlaylistEntries,
@@ -16,10 +17,13 @@ import {
   createPlaylistPlaybackRef,
   detachPlaybackAfterClear,
   detachPlaybackAfterRemoval,
+  getAdjacentPlaylistEntryIndex,
   getScorablePlaylistEntryId,
   resolvePlaylistEntryPlayable,
   resolveProgressionAfterPass,
+  shouldPreservePlaybackOnManualSelection,
   shouldRebuildAfterPlaylistMutation,
+  shouldReplaceStageOnBrowse,
 } from "../src/engine/playlist-playback";
 
 const ode: PlaylistArtifact = {
@@ -306,5 +310,136 @@ describe("playlist playback continuity", () => {
       action: "finish",
       reason: "completed-final-entry",
     });
+  });
+});
+
+describe("P1 navigation and playback separation", () => {
+  it("navigates next/previous across heterogeneous playlist entries", () => {
+    const e1 = createPlaylistEntry(cScale, { id: "e1" });
+    const e2 = createPlaylistEntry(ode, { id: "e2" });
+    const e3 = createPlaylistEntry(gChord, { id: "e3" });
+    const e4 = createPlaylistEntry(bluesDrill, { id: "e4" });
+    const playlist = appendPlaylistEntries(createPlaylistState(), [
+      e1,
+      e2,
+      e3,
+      e4,
+    ]);
+
+    expect(
+      getAdjacentPlaylistEntryIndex(
+        playlist,
+        createPlaylistPlaybackRef(e1),
+        -1,
+      ),
+    ).toBeNull();
+    expect(
+      getAdjacentPlaylistEntryIndex(playlist, createPlaylistPlaybackRef(e1), 1),
+    ).toBe(1);
+    expect(
+      getAdjacentPlaylistEntryIndex(playlist, createPlaylistPlaybackRef(e2), 1),
+    ).toBe(2);
+    expect(
+      getAdjacentPlaylistEntryIndex(
+        playlist,
+        createPlaylistPlaybackRef(e2),
+        -1,
+      ),
+    ).toBe(0);
+    expect(
+      getAdjacentPlaylistEntryIndex(playlist, createPlaylistPlaybackRef(e4), 1),
+    ).toBeNull();
+    expect(
+      getAdjacentPlaylistEntryIndex(
+        createPlaylistState(),
+        EMPTY_ACTIVE_PLAYBACK,
+        1,
+      ),
+    ).toBeNull();
+  });
+
+  it("falls back to selected playlist entry when playback ref is detached or preview", () => {
+    const e1 = createPlaylistEntry(cScale, { id: "e1" });
+    const e2 = createPlaylistEntry(ode, { id: "e2" });
+    const playlist = createPlaylistState([e1, e2], { activeEntryId: "e2" });
+
+    expect(
+      getAdjacentPlaylistEntryIndex(
+        playlist,
+        createDetachedPlaybackRef("preview"),
+        -1,
+      ),
+    ).toBe(0);
+    expect(
+      getAdjacentPlaylistEntryIndex(
+        playlist,
+        createDetachedPlaybackRef("preview"),
+        1,
+      ),
+    ).toBeNull();
+  });
+
+  it("preserves play/pause state during manual playlist selection", () => {
+    expect(shouldPreservePlaybackOnManualSelection(true, true)).toBe(true);
+    expect(shouldPreservePlaybackOnManualSelection(false, true)).toBe(false);
+    expect(shouldPreservePlaybackOnManualSelection(true, false)).toBe(false);
+    expect(shouldPreservePlaybackOnManualSelection(false, false)).toBe(false);
+  });
+
+  it("never lets browsing controls replace the stage in Practice Lab while playing or queued", () => {
+    expect(shouldReplaceStageOnBrowse(true, true, false)).toBe(false);
+    expect(shouldReplaceStageOnBrowse(true, true, true)).toBe(false);
+    expect(shouldReplaceStageOnBrowse(true, false, true)).toBe(false);
+    expect(shouldReplaceStageOnBrowse(true, false, false)).toBe(true);
+    expect(shouldReplaceStageOnBrowse(false, false, false)).toBe(false);
+  });
+
+  it("wires openTab, chooseQueueItem, skipItem, previousItem, and loadPlaylistEntry cleanly in App.svelte", () => {
+    const source = readFileSync("src/App.svelte", "utf8");
+    const openTabMatch = source.match(
+      /function openTab\(tab: BuilderTab\): void \{([\s\S]*?)\n\}/,
+    );
+    expect(openTabMatch?.[1]).toBeDefined();
+    expect(openTabMatch?.[1]).not.toContain("addSelected(");
+    expect(openTabMatch?.[1]).toContain(
+      "if (lab) {\n    builderChoice = tab;\n    return;\n  }",
+    );
+
+    const previewMatch = source.match(
+      /function previewExercise\(\) \{([\s\S]*?)\n\}/,
+    );
+    expect(previewMatch?.[1]).toContain("shouldReplaceStageOnBrowse");
+
+    const selectedExMatch = source.match(
+      /function selectedExercise\(id: string\): QueueItem \{([\s\S]*?)\n\}/,
+    );
+    expect(selectedExMatch?.[1]).toContain('lab ? builderTab === "scale"');
+
+    const chooseMatch = source.match(
+      /function chooseQueueItem\(index: number\): void \{([\s\S]*?)\n\}/,
+    );
+    expect(chooseMatch?.[1]).toContain(
+      "shouldPreservePlaybackOnManualSelection(wasPlaying, loaded)",
+    );
+
+    const loadMatch = source.match(
+      /function loadPlaylistEntry\(entry: PlaylistEntry\): boolean \{([\s\S]*?)\n\}/,
+    );
+    expect(loadMatch?.[1]).not.toContain("builderChoice = undefined;");
+    expect(loadMatch?.[1]).toContain(
+      "!isPlaying && builderChoice === undefined",
+    );
+
+    const skipMatch = source.match(
+      /function skipItem\(\): void \{([\s\S]*?)\n\}/,
+    );
+    expect(skipMatch?.[1]).toContain("getAdjacentPlaylistEntryIndex");
+    expect(skipMatch?.[1]).not.toContain("queue.length");
+
+    const prevMatch = source.match(
+      /function previousItem\(\): void \{([\s\S]*?)\n\}/,
+    );
+    expect(prevMatch?.[1]).toContain("getAdjacentPlaylistEntryIndex");
+    expect(prevMatch?.[1]).not.toContain("selectedIndex");
   });
 });

@@ -268,6 +268,52 @@ export function getScorablePlaylistEntryId(
   return active.entryId;
 }
 
+/**
+ * Resolves the next or previous heterogeneous playlist entry index relative
+ * to the currently executing entry, falling back to the selected index.
+ */
+export function getAdjacentPlaylistEntryIndex(
+  playlist: PlaylistState,
+  active: ActivePlaybackRef,
+  direction: -1 | 1,
+): number | null {
+  if (playlist.entries.length === 0) return null;
+  const liveActiveIndex =
+    active.source === "playlist" && active.entryId
+      ? playlist.entries.findIndex((entry) => entry.id === active.entryId)
+      : -1;
+  const currentIndex =
+    liveActiveIndex >= 0 ? liveActiveIndex : getActivePlaylistIndex(playlist);
+  if (currentIndex < 0) return null;
+  const targetIndex = currentIndex + direction;
+  if (targetIndex < 0 || targetIndex >= playlist.entries.length) return null;
+  return targetIndex;
+}
+
+/**
+ * Manual Playlist selection preserves the caller's play/pause state: resume
+ * only when playback was already active and the target entry loaded cleanly.
+ */
+export function shouldPreservePlaybackOnManualSelection(
+  wasPlaying: boolean,
+  loaded: boolean,
+): boolean {
+  return wasPlaying && loaded;
+}
+
+/**
+ * Returns whether editing browsing/builder controls may replace the active
+ * stage material directly (false in Practice Lab while playing or queued).
+ */
+export function shouldReplaceStageOnBrowse(
+  lab: boolean,
+  isPlaying: boolean,
+  hasPlaylistEntries: boolean,
+): boolean {
+  if (!lab) return false;
+  return !isPlaying && !hasPlaylistEntries;
+}
+
 /** Formats the completion notice when playback finishes without looping. */
 export function completionMessageForReason(
   reason: Extract<ProgressionDecision, { action: "finish" }>["reason"],
