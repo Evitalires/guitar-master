@@ -2,81 +2,11 @@ import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
-export const catalog = {
-  astra: ["codex", "gpt-6.3-astra"],
-  astra62: ["codex", "gpt-6.2-astra"],
-  sol: ["codex", "gpt-6.2-sol"],
-  sol61: ["codex", "gpt-6.1-sol"],
-  luna: ["codex", "gpt-6-luna"],
-  hydrogen: ["antigravity", "gemini-4-hydrogen"],
-  deepseek: ["opencode", "opencode/deepseek-v4.1-flash-free"],
-} as const;
-export type Model = keyof typeof catalog;
-export type Work = "mechanical" | "implementation" | "visual" | "architecture";
-type Strategy = "economy" | "balanced" | "quality";
-type Provider = (typeof catalog)[Model][0];
-type Preferences = {
-  strategy: Strategy;
-  disabledProviders: Provider[];
-  preferLocalForSimpleTasks: boolean;
-};
+import { type Model, type Work, catalog, isWork, modelKey } from "./catalog.ts";
+import { localPreferences, policies, preferences } from "./policy.ts";
 
-const balanced: Record<Work, Model[]> = {
-  mechanical: ["deepseek", "luna", "sol"],
-  implementation: ["sol", "sol61", "astra"],
-  visual: ["hydrogen", "sol", "astra"],
-  architecture: ["astra", "astra62"],
-};
-export const policies: Record<Strategy, Record<Work, Model[]>> = {
-  balanced,
-  economy: {
-    ...balanced,
-    implementation: ["deepseek", "sol", "sol61"],
-    visual: ["sol", "hydrogen", "astra"],
-  },
-  quality: {
-    ...balanced,
-    mechanical: ["sol", "luna", "deepseek"],
-    implementation: ["astra", "sol", "astra62"],
-    visual: ["hydrogen", "astra", "sol"],
-  },
-};
-export function preferences(value: unknown): Preferences {
-  if (!value || typeof value !== "object" || Array.isArray(value))
-    throw Error("Expected routing preferences object");
-  const config = {
-    strategy: "balanced",
-    disabledProviders: [],
-    preferLocalForSimpleTasks: true,
-    ...value,
-  };
-  if (
-    Object.keys(config).some(
-      (k) =>
-        ![
-          "strategy",
-          "disabledProviders",
-          "preferLocalForSimpleTasks",
-        ].includes(k),
-    ) ||
-    typeof config.strategy !== "string" ||
-    !Object.hasOwn(policies, config.strategy) ||
-    typeof config.preferLocalForSimpleTasks !== "boolean" ||
-    !Array.isArray(config.disabledProviders) ||
-    config.disabledProviders.some(
-      (p) => !Object.values(catalog).some(([provider]) => provider === p),
-    )
-  )
-    throw Error("Invalid routing preferences");
-  return config as Preferences;
-}
-
-export function localPreferences() {
-  const file = ".agents/routing.local";
-  return preferences(
-    existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {},
-  );
-}
+export { catalog, modelKey, type Model, type Work } from "./catalog.ts";
+export { localPreferences, policies, preferences } from "./policy.ts";
 
 export interface Request {
   work: Work;
@@ -142,13 +72,6 @@ export function select(req: Request, config = preferences({})) {
   return { mode: "blocked", review, skipped };
 }
 
-export function modelKey(s: string): Model {
-  const key = Object.keys(catalog).find(
-    (k) => k === s || catalog[k as Model][1] === s,
-  );
-  if (!key) throw Error("Unknown model. Use bun run route --catalog");
-  return key as Model;
-}
 const journal = ".routes.local";
 export function availableModels(raw: string) {
   return raw === "none"
@@ -228,7 +151,7 @@ if (import.meta.main) {
   const work = positionals[0];
   if (
     !work ||
-    !Object.hasOwn(balanced, work) ||
+    !isWork(work) ||
     positionals.length !== 1 ||
     !v.parent ||
     v.available === undefined ||
@@ -259,7 +182,7 @@ if (import.meta.main) {
   const config = localPreferences();
   const result = select(
     {
-      work: work as Work,
+      work,
       parent,
       available: availableModels(v.available),
       ...active,

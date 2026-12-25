@@ -20,6 +20,7 @@ import {
   CaptureAnalyzer,
   type DspAnalysisMessage,
 } from "../src/workers/capture";
+import { recordedOde } from "./ode-fixture";
 
 const settings = {
   total: 16,
@@ -65,7 +66,7 @@ describe("Queue and Player Lab share the practice transport", () => {
     }
   });
   it("holds Ode for exactly 3 s, preserves pause and rate, wraps [2,6) without dropping elapsed time", () => {
-    const player = new PracticePlayer({ ...settings, song: HIGHWAY_SONGS[0] });
+    const player = new PracticePlayer({ ...settings, song: recordedOde });
     player.clock.setPlaying(true, 10);
     expect(player.at(3010).beat).toBe(0);
     expect(player.at(3260).beat).toBeCloseTo(1 / 3, 12);
@@ -130,7 +131,7 @@ describe("Sample timing and conservative input", () => {
     expect(measuredDelay(" 25.5 ")).toBe(25.5);
   });
   it("withholds every simulated backing-only attack, even a confident target pitch", () => {
-    const event = practiceSong(HIGHWAY_SONGS[0])[0];
+    const event = practiceSong(recordedOde)[0];
     if (!event) throw Error("Missing first note");
     const clean = {
       reading: frequencyToPitchReading(329.63),
@@ -164,7 +165,7 @@ describe("Sample timing and conservative input", () => {
       false,
     );
   });
-  it("calibrates from samples, emits one onset per sustain on both block sizes, resets on loss", () => {
+  it("calibrates from samples and keeps room noise across loss on both block sizes", () => {
     for (const size of [128, 4096]) {
       const analyzer = new CaptureAnalyzer(rate, false);
       const messages: DspAnalysisMessage[] = [];
@@ -185,8 +186,123 @@ describe("Sample timing and conservative input", () => {
       expect(attacks[0]?.attackSample).toBe(200 + onset);
       expect(attacks[0]?.reading?.nearestMidi).toBe(69);
       analyzer.push(new Float32Array(1024), 300 + samples.length, emit);
+      expect(messages.at(-1)?.threshold).toBeCloseTo(0.015, 5);
+      analyzer.push(new Float32Array(1024), 0, emit);
       expect(messages.at(-1)?.threshold).toBeNull();
     }
+  });
+  it("keeps the opening E4 audible after a lost block during a loud passage", () => {
+    const analyzer = new CaptureAnalyzer(48000, false);
+    const hits: DspAnalysisMessage[] = [];
+    const thresholds = new Set<number | null>();
+    let frame = 0;
+    function play(blocks: number, peak: number, hz: number) {
+      const data = Float32Array.from(
+        { length: blocks * 1024 },
+        (_, i) => peak * Math.cos((2 * Math.PI * hz * (frame + i)) / 48000),
+      );
+      analyzer.push(data, frame, (m) => {
+        if (m.attackSample !== null) hits.push(m);
+        if (m.endFrame >= 100 * 1024) thresholds.add(m.threshold);
+      });
+      frame += data.length;
+    }
+    play(100, 0, 0);
+    play(15, 0.086, 392);
+    frame += 1024;
+    play(105, 0.086, 392);
+    play(6, 0, 0);
+    play(14, 0.012, 329.63);
+    expect([...thresholds]).toEqual([0.0025]);
+    expect(hits.map((h) => h.reading?.nearestMidi)).toEqual([67, 64]);
+  });
+  it("restarts incomplete room measurement and discards a pending onset on loss", () => {
+    const analyzer = new CaptureAnalyzer(48000, false);
+    const messages: DspAnalysisMessage[] = [];
+    const emit = (m: DspAnalysisMessage) => messages.push(m);
+    analyzer.push(new Float32Array(80 * 1024).fill(0.08), 0, emit);
+    analyzer.push(new Float32Array(90 * 1024), 81 * 1024, emit);
+    expect(messages.at(-1)?.threshold).toBeNull();
+    analyzer.push(new Float32Array(10 * 1024), 171 * 1024, emit);
+    analyzer.setFloor(0.00144);
+    analyzer.push(new Float32Array(1024).fill(0.05), 181 * 1024, emit);
+    analyzer.push(new Float32Array(12 * 1024).fill(0.05), 183 * 1024, emit);
+    expect(messages.at(-1)?.threshold).toBe(0.00144);
+    expect(messages.every((m) => m.attackSample === null)).toBe(true);
+    analyzer.setMode(true);
+    analyzer.push(new Float32Array(1024), 196 * 1024, emit);
+    expect(messages.at(-1)?.threshold).toBe(0.012);
+  });
+  it("hears soft high E attacks across block boundaries without scoring the sustain twice", () => {
+    const target = practiceSong(recordedOde)[0];
+    if (!target) throw Error("Missing E4");
+    for (const hz of [44100, 48000]) {
+      for (const offset of [0, 384, 768, 896]) {
+        const analyzer = new CaptureAnalyzer(hz, false);
+        const onset = 100 * 1024 + offset;
+        const input = Float32Array.from({ length: 112 * 1024 }, (_, i) => {
+          const t = (i - onset) / hz;
+          if (t < 0) return 0;
+          return 0.009 * Math.sin(2 * Math.PI * 329.63 * t) * Math.exp(-3 * t);
+        });
+        const hits: DspAnalysisMessage[] = [];
+        analyzer.push(input, 0, (m) => {
+          if (m.attackSample !== null) hits.push(m);
+        });
+        expect(hits).toHaveLength(1);
+        expect(hits[0] && confidentMatch(target, hits[0])).toBe(true);
+        expect(Math.abs((hits[0]?.attackSample ?? 0) - onset)).toBeLessThan(
+          1024,
+        );
+      }
+    }
+  });
+  it("ignores a calibration bump but keeps steady noise and chord thresholds", () => {
+    const analyzer = new CaptureAnalyzer(rate, false);
+    const input = new Float32Array(100 * 1024).fill(0.002);
+    input.fill(0.08, 1024, 2048);
+    const messages: DspAnalysisMessage[] = [];
+    analyzer.push(input, 0, (m) => messages.push(m));
+    expect(messages.at(-1)?.threshold).toBeCloseTo(0.005, 5);
+    expect(messages.every((m) => m.attackSample === null)).toBe(true);
+    analyzer.setMode(true);
+    analyzer.push(new Float32Array(1024), input.length, (m) =>
+      messages.push(m),
+    );
+    expect(messages.at(-1)?.threshold).toBeCloseTo(0.2, 5);
+  });
+  it("rejects background noise and a brief click before a soft E4", () => {
+    const analyzer = new CaptureAnalyzer(rate, false);
+    const onset = 110 * 1024;
+    let seed = 123;
+    const input = Float32Array.from({ length: 120 * 1024 }, (_, i) => {
+      seed = (1664525 * seed + 1013904223) >>> 0;
+      const noise = 0.002 * (seed / 2 ** 32 - 0.5);
+      if (i >= 100 * 1024 && i < 100 * 1024 + 16) return 0.1;
+      if (i < onset) return noise;
+      return (
+        noise + 0.008 * Math.cos((2 * Math.PI * 329.63 * (i - onset)) / rate)
+      );
+    });
+    const hits: DspAnalysisMessage[] = [];
+    analyzer.push(input, 0, (m) => {
+      if (m.attackSample !== null) hits.push(m);
+    });
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.attackSample).toBe(onset);
+    expect(hits[0]?.reading?.nearestMidi).toBe(64);
+    expect(hits[0]?.clarity).toBeGreaterThanOrEqual(0.9);
+  });
+  it("stays armed through a gradual rise above the quiet band", () => {
+    const analyzer = new CaptureAnalyzer(rate, false);
+    const input = new Float32Array(110 * 1024).fill(0.006);
+    input.fill(0.011, 99 * 1024, 100 * 1024);
+    input.fill(0.03, 100 * 1024);
+    const hits: number[] = [];
+    analyzer.push(input, 0, (m) => {
+      if (m.attackSample !== null) hits.push(m.attackSample);
+    });
+    expect(hits).toEqual([100 * 1024]);
   });
   it("publishes sample frames through shared memory across wrap and overflow", () => {
     const sab = createAudioRingBuffer(1024);

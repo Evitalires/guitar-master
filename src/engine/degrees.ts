@@ -35,7 +35,7 @@ export function isDegreeLabel(label: string): boolean {
  * Flats keep their natural degree layer (b3 is still a triad color).
  */
 export function layerForDegree(degree: string): DegreeLayer {
-  const natural = degree.replace(/^b/, "");
+  const natural = degree.replace(/^[b#]/, "");
   if (natural === "1" || natural === "3" || natural === "5") {
     return "triad";
   }

@@ -1,13 +1,19 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
 
-type ButtonVariant = "primary" | "secondary" | "inverted" | "outlined";
+type ButtonVariant =
+  | "primary"
+  | "secondary"
+  | "inverted"
+  | "outlined"
+  | "danger";
 
 interface Props {
   variant?: ButtonVariant;
   type?: "button" | "submit" | "reset";
   disabled?: boolean;
   ariaLabel?: string;
+  dataPart?: string;
   onclick?: (event: MouseEvent) => void;
   children: Snippet;
 }
@@ -17,6 +23,7 @@ let {
   type = "button",
   disabled = false,
   ariaLabel,
+  dataPart,
   onclick,
   children,
 }: Props = $props();
@@ -27,6 +34,7 @@ let {
   {disabled}
   class="button {variant}"
   aria-label={ariaLabel}
+  data-part={dataPart}
   {onclick}
 >
   {@render children()}
@@ -114,5 +122,15 @@ let {
 
   .outlined:hover:not(:disabled) {
     background: var(--bg-elevated);
+  }
+
+  .danger {
+    border-color: var(--color-danger);
+    background: transparent;
+    color: var(--color-danger);
+  }
+
+  .danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-danger) 12%, transparent);
   }
 </style>

@@ -1,6 +1,15 @@
 import { frequencyToPitchReading } from "../engine/theory";
+import { NOTE_FLOOR, TUNER_FLOOR } from "../engine/tuner";
 import type { PitchReading } from "../engine/types";
-import { computeChromaFft, computeRms, detectPitchMpm } from "./dsp-core";
+import {
+  type SpectralPeak,
+  computeChromaFft,
+  computeRms,
+  detectPitchMpm,
+  spectralPeaks,
+  stringHarmonics,
+  studyPitches,
+} from "./dsp-core";
 
 export interface DspAnalysisMessage {
   type: "analysis";
@@ -9,35 +18,82 @@ export interface DspAnalysisMessage {
   clarity: number;
   reading: PitchReading | null;
   chroma: number[] | null;
+  pitches?: number[];
+  tuning?: { second: number; third: number; noise: number };
+  sustain?: { onset: number; peaks: SpectralPeak[] };
+  /** A final study spectrum, tied to one onset. Never a new attack. */
+  strum?: { onset: number; pitches: number[] };
+  strumPending?: boolean;
   endFrame: number;
   attackSample: number | null;
   threshold: number | null;
 }
 
+const REARM_SECONDS = 0.15;
 const STEP = 1024;
 const WINDOW = 4096;
 const ONSET_RUN = 8;
+const CHORD_FLOOR = 0.012;
 
-/** One sample timeline for both input paths. Re-arm only after quiet, then
- * wait for fresh pitched audio without moving the attack to detection time. */
+/** Both paths use the original sample clock. Notes can re-arm on a new
+ * attack over a ringing tail. Chords still require a quiet interval. */
 export class CaptureAnalyzer {
   private readonly window = new Float32Array(WINDOW);
   private filled = 0;
   private nextFrame = -1;
   private quiet = 0;
   private onset: number | null = null;
-  private noise = 0;
+  private lastAttack = Number.NEGATIVE_INFINITY;
+  private previousRms = 0;
+  private olderRms = 0;
+  private readonly calibration: number[] = [];
+  private noteFloor = NOTE_FLOOR;
+  private noiseGate = 0;
+  private chordThreshold = CHORD_FLOOR;
   private threshold: number | null = null;
+  private study = false;
+  private tuning = false;
+  private readonly history = new Float32Array(2 * WINDOW);
+  private historyLength = 0;
+  private sustainOnset: number | null = null;
+  setTuning(enabled: boolean) {
+    this.tuning = enabled;
+  }
+
+  private strumOnset: number | null = null;
+  setStudy(enabled: boolean) {
+    this.study = enabled;
+    this.sustainOnset = null;
+    this.strumOnset = null;
+  }
 
   constructor(
     private readonly rate: number,
     private polyphonic: boolean,
   ) {}
 
+  private get noteThreshold() {
+    return Math.max(this.noteFloor, this.noiseGate);
+  }
+
+  setFloor(floor: number) {
+    this.noteFloor = Number.isFinite(floor)
+      ? Math.max(TUNER_FLOOR, Math.min(NOTE_FLOOR, floor))
+      : NOTE_FLOOR;
+    if (!this.polyphonic && this.threshold !== null)
+      this.threshold = this.noteThreshold;
+  }
+
   setMode(polyphonic: boolean) {
+    this.strumOnset = null;
     this.polyphonic = polyphonic;
+    this.sustainOnset = null;
+    if (this.threshold !== null)
+      this.threshold = polyphonic ? this.chordThreshold : this.noteThreshold;
     this.quiet = 0;
     this.onset = null;
+    this.lastAttack = Number.NEGATIVE_INFINITY;
+    this.olderRms = this.previousRms = 0;
   }
 
   push(
@@ -46,11 +102,23 @@ export class CaptureAnalyzer {
     emit: (data: DspAnalysisMessage) => void,
   ) {
     if (firstFrame !== this.nextFrame) {
+      this.strumOnset = null;
+      this.sustainOnset = null;
       this.filled = 0;
       this.window.fill(0);
-      this.noise = 0;
-      this.threshold = null;
-      this.setMode(this.polyphonic);
+      this.calibration.length = 0;
+      if (this.threshold === null || firstFrame < this.nextFrame) {
+        // Initial calibration requires contiguous silence on the same clock.
+        this.threshold = null;
+        this.setMode(this.polyphonic);
+      } else {
+        // Lost samples invalidate pitch history, not the room measurement.
+        // Keep the last envelope and refractory time so a ringing string
+        // cannot become a new attack just because a block went missing.
+        this.onset = null;
+        this.quiet = 0;
+        this.olderRms = this.previousRms;
+      }
     }
     this.nextFrame = firstFrame;
     for (const sample of samples) {
@@ -59,28 +127,139 @@ export class CaptureAnalyzer {
       this.nextFrame++;
       this.filled++;
       if (i + 1 === STEP) {
-        emit(this.analyze());
+        const frame = this.analyze();
+        if (this.study && !this.polyphonic) {
+          this.finishStrum(frame);
+          this.sustain(frame);
+        }
+        if (
+          this.tuning &&
+          frame.frequency &&
+          frame.clarity >= 0.9 &&
+          frame.rms < 0.95 &&
+          frame.reading &&
+          Math.abs(frame.reading.cents) <= 3
+        ) {
+          const h = stringHarmonics(this.window, this.rate, frame.frequency);
+          if (h) frame.tuning = { ...h, noise: this.noiseGate / 2.5 };
+        }
+        emit(frame);
         this.window.copyWithin(0, STEP);
       }
+    }
+  }
+
+  // A single later spectrum may recover quiet fundamentals. A fresh
+  // attack, lost samples or an interrupted signal invalidates the tail.
+  private sustain(frame: DspAnalysisMessage) {
+    if (
+      frame.threshold === null ||
+      frame.rms < frame.threshold ||
+      frame.rms >= 0.95 ||
+      this.onset !== null
+    ) {
+      this.sustainOnset = null;
+      return;
+    }
+    if (frame.attackSample !== null) {
+      this.sustainOnset = frame.attackSample;
+      this.historyLength = 0;
+    }
+    const onset = this.sustainOnset;
+    if (onset === null) return;
+    this.historyLength += STEP;
+    this.history.copyWithin(0, STEP);
+    this.history.set(
+      this.window.subarray(WINDOW - STEP),
+      this.history.length - STEP,
+    );
+    const age = frame.endFrame - onset;
+    if (age < this.rate * 0.33) return;
+    this.sustainOnset = null;
+    if (
+      this.rate < 40000 ||
+      this.rate > 96000 ||
+      this.historyLength < this.history.length
+    )
+      return;
+    frame.sustain = {
+      onset,
+      peaks: spectralPeaks(this.history, this.rate, 40, 0.0016),
+    };
+  }
+
+  // Recheck the last complete block before a second pluck can be armed.
+  // Bound the extra FFT cost to one per onset, even at higher sample rates.
+  private finishStrum(frame: DspAnalysisMessage) {
+    if (
+      frame.threshold === null ||
+      frame.rms < frame.threshold ||
+      frame.rms >= 0.95
+    ) {
+      this.strumOnset = null;
+      return;
+    }
+    const onset = frame.attackSample ?? this.strumOnset;
+    if (onset === null) return;
+    const age = frame.endFrame - onset;
+    const limit = this.rate * REARM_SECONDS;
+    if (frame.attackSample !== null) {
+      if (age + STEP <= limit) {
+        this.strumOnset = onset;
+        frame.strumPending = true;
+      } else this.strumOnset = null;
+    } else if (age + STEP > limit) {
+      this.strumOnset = null;
+      if (age <= limit)
+        frame.strum = {
+          onset,
+          pitches: studyPitches(this.window, this.rate, 20),
+        };
     }
   }
 
   private analyze(): DspAnalysisMessage {
     const block = this.window.subarray(WINDOW - STEP);
     const rms = computeRms(block);
+    const baseline = Math.min(this.olderRms, this.previousRms);
+    this.olderRms = this.previousRms;
+    this.previousRms = rms;
     let attackSample: number | null = null;
     if (this.threshold === null) {
-      this.noise = Math.max(this.noise, rms);
-      if (this.filled >= this.rate * 2)
-        this.threshold = Math.max(0.012, this.noise * 2.5);
+      this.calibration.push(rms);
+      if (this.filled >= this.rate * 2) {
+        // Ignore isolated handling noise for notes. Keep the conservative
+        // maximum for chord windows, which don't require a clear pitch.
+        const levels = this.calibration.sort((a, b) => a - b);
+        const p95 = levels[Math.ceil(levels.length * 0.95) - 1] ?? 0;
+        this.noiseGate = p95 * 2.5;
+        this.chordThreshold = Math.max(CHORD_FLOOR, (levels.at(-1) ?? 0) * 2.5);
+        this.threshold = this.polyphonic
+          ? this.chordThreshold
+          : this.noteThreshold;
+      }
     } else if (rms < this.threshold) {
       this.onset = null;
-      this.quiet = rms < this.threshold * 0.6 ? this.quiet + 1 : 0;
+      // Once armed, a partial first block must not disarm the next attack.
+      if (this.quiet < 2 || this.polyphonic)
+        this.quiet = rms < this.threshold * 0.6 ? this.quiet + 1 : 0;
     } else {
-      if (this.quiet >= 2) {
+      const rising =
+        !this.polyphonic &&
+        this.onset === null &&
+        rms >= 1.9 * Math.max(baseline, this.noiseGate, TUNER_FLOOR);
+      if (
+        (this.quiet >= 2 || rising) &&
+        (this.polyphonic ||
+          this.nextFrame - this.lastAttack >= this.rate * REARM_SECONDS)
+      ) {
         let run = 0;
+        const trigger =
+          this.quiet >= 2
+            ? this.threshold
+            : Math.max(this.threshold, baseline * 1.6);
         for (const [index, sample] of block.entries()) {
-          run = Math.abs(sample) >= this.threshold ? run + 1 : 0;
+          run = Math.abs(sample) >= trigger ? run + 1 : 0;
           if (run !== ONSET_RUN) continue;
           this.onset = this.nextFrame - STEP + index - ONSET_RUN + 1;
           break;
@@ -90,9 +269,28 @@ export class CaptureAnalyzer {
       this.quiet = 0;
       if (
         this.onset !== null &&
-        this.nextFrame - this.onset >= (this.polyphonic ? WINDOW : WINDOW / 2)
+        this.nextFrame - this.onset >=
+          (this.polyphonic || this.study ? WINDOW : WINDOW / 2)
       ) {
-        attackSample = this.onset;
+        const onset = this.onset;
+        if (!this.polyphonic) {
+          const result = this.analysis(rms, null);
+          // Wait for the transient to settle without shifting the onset.
+          if (
+            this.nextFrame - onset < this.rate * 0.115 &&
+            (!result.reading ||
+              result.clarity < 0.9 ||
+              Math.abs(result.reading.cents) > 35)
+          )
+            return result;
+          this.onset = null;
+          if (onset - this.lastAttack < this.rate * REARM_SECONDS)
+            return result;
+          this.lastAttack = onset;
+          if (this.study) result.pitches = studyPitches(this.window, this.rate);
+          return { ...result, attackSample: onset };
+        }
+        attackSample = onset;
         this.onset = null;
       }
     }

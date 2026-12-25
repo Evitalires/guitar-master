@@ -3,12 +3,72 @@ import {
   CHORD_CHEVRON_CYCLE_MS,
   chordChevronDirection,
   chordChevronPhase,
+  highwayBadge,
+  highwayMark,
   hitLinePress,
   hitPressAmount,
+  recordHighwayMark,
 } from "../src/renderer/highway-primitives";
 import { HIGHWAY_HIT_LATERAL } from "../src/renderer/highway-projection";
 
 describe("hit press animation", () => {
+  it("labels timing with actual offsets and keeps on-time hits green without a badge", () => {
+    expect(highwayBadge("perfect", 12)).toBeUndefined();
+    expect(highwayBadge("early", -152.4)).toEqual({
+      tone: "early",
+      label: "EARLY · -152ms",
+    });
+    expect(highwayBadge("late", 218.6)).toEqual({
+      tone: "late",
+      label: "LATE · +219ms",
+    });
+    expect(highwayBadge("miss")).toEqual({ tone: "miss", label: "MISS" });
+    const late = recordHighwayMark(undefined, 0, "A", "hit", 320);
+    expect(recordHighwayMark(late, 0, "A", "ghost", 500)).toBe(late);
+  });
+  it("fades an unanswered note without overwriting a hit or wrong pitch", () => {
+    const ghost = recordHighwayMark(undefined, 0, "A", "ghost", 100);
+    expect(highwayMark(ghost, "A", 0, 100, false)?.ghostOpacity).toBe(1);
+    expect(highwayMark(ghost, "A", 0, 190, false)?.ghostOpacity).toBeCloseTo(
+      0.725,
+    );
+    expect(highwayMark(ghost, "A", 0, 280, false)?.ghostOpacity).toBe(0.45);
+    expect(highwayMark(ghost, "A", 0, 100, true)?.ghostOpacity).toBe(0.45);
+    expect(highwayMark(ghost, "A", 1, 300, false)).toBeUndefined();
+    for (const state of ["hit", "missed"] as const) {
+      const judged = recordHighwayMark(ghost, 0, "A", state, 150);
+      expect(recordHighwayMark(judged, 0, "A", "ghost", 300)).toBe(judged);
+      expect(highwayMark(judged, "A", 0, 300, false)?.state).toBe(state);
+    }
+  });
+  it("uses one styleguide press per performed note, including when paused", () => {
+    const marks = recordHighwayMark(undefined, 2, "e", "hit", 100);
+    for (const ms of [0, 45, 90, 520, 660, 800]) {
+      expect(highwayMark(marks, "e", 2, 100 + ms, false)).toEqual({
+        state: "hit",
+        press: hitPressAmount(ms),
+      });
+    }
+    expect(highwayMark(marks, "e", 2, 1690, false)?.press).toBe(0);
+    expect(highwayMark(marks, "e", 2, 100, true)?.press).toBe(1);
+    expect(highwayMark(marks, "e", 3, 190, false)).toBeUndefined();
+    expect(highwayMark(marks, "other", 2, 190, false)).toBeUndefined();
+    expect(recordHighwayMark(marks, 2, "e", "hit", 360)).toBe(marks);
+    expect(recordHighwayMark(marks, 2, "e", "missed", 450)).toBe(marks);
+  });
+
+  it("keeps misses unpressed, accepts a correction and resets on wrap", () => {
+    const missed = recordHighwayMark(undefined, 0, "a", "missed", 10);
+    expect(highwayMark(missed, "a", 0, 100, false)).toEqual({
+      state: "missed",
+      press: undefined,
+    });
+    const fixed = recordHighwayMark(missed, 0, "a", "hit", 120);
+    expect(highwayMark(fixed, "a", 0, 210, false)?.press).toBe(1);
+    const next = recordHighwayMark(fixed, 1, "b", "missed", 300);
+    expect(highwayMark(next, "a", 1, 310, false)).toBeUndefined();
+    expect(next.events.size).toBe(1);
+  });
   it("pushes quickly, holds, releases and rests", () => {
     expect(hitPressAmount(0)).toBe(0);
     expect(hitPressAmount(45)).toBeCloseTo(0.5, 5);
@@ -46,29 +106,58 @@ describe("hit press animation", () => {
 });
 
 describe("chord slab chevrons", () => {
-  it("points opposite to the strum label", () => {
-    expect(chordChevronDirection("up")).toBe("down");
-    expect(chordChevronDirection("down")).toBe("up");
+  it("follows the strum direction and defaults to down", () => {
+    expect(chordChevronDirection("up")).toBe("up");
+    expect(chordChevronDirection("down")).toBe("down");
     expect(chordChevronDirection()).toBe("down");
   });
 
-  it("reuses the ChordSlab visual language for Mock Loop strum slabs", async () => {
+  it("funnels every chord slab through one shared liquid chevron face", async () => {
     const primitives = await Bun.file(
       new URL("../src/renderer/highway-primitives.ts", import.meta.url),
     ).text();
-    const start = primitives.indexOf("function drawStrumFace");
-    const end = primitives.indexOf("export function drawChordSlab");
-    const face = primitives.slice(start, end);
+    const faceStart = primitives.indexOf("function paintChordSlabFace");
+    const faceEnd = primitives.indexOf("const CHORD_SPECIMEN_WIDTH", faceStart);
+    const face = primitives.slice(faceStart, faceEnd);
+    const slabStart = primitives.indexOf("export function drawChordSlab");
+    const slabEnd = primitives.indexOf(
+      "export function drawHitLine",
+      slabStart,
+    );
+    const slab = primitives.slice(slabStart, slabEnd);
 
-    expect(start).toBeGreaterThan(-1);
-    expect(end).toBeGreaterThan(start);
-    expect(face).toContain("slabDepth(strum)");
-    expect(face).toContain("CHORD_SLAB_TONES");
-    expect(face).toContain("chordLabelBox");
-    expect(face).toContain("pointsUp ? mirrorZ - z : z");
-    expect(face).not.toContain("fillText(String(fret)");
+    expect(faceStart).toBeGreaterThan(-1);
+    expect(faceEnd).toBeGreaterThan(faceStart);
+    expect(face).toContain("paintLiquidChevrons");
+    expect(face).toContain("chordStringSpan");
+    expect(face).toContain("chordSlabScreenLayout");
+    expect(face).toContain("fitChordLabel");
+    expect(face).toContain("GHOST_SLAB_OPACITY");
+    expect(face).toContain('state === "ghosted"');
+    expect(face).toContain("PALETTE.highwayChordExcluded");
+    expect(face).toContain("chordStringSpan");
+    expect(face).toContain("ctx.fillText(String(fret)");
     expect(face).toContain('ctx.fillText("PM"');
-    expect(face).not.toContain('"down" ?');
+
+    // Specimen/fixed-width mode and travelling non-song slabs share the face.
+    expect(slab.match(/paintChordSlabFace\(/g)?.length ?? 0).toBe(2);
+    expect(slab).toContain("chordWidth");
+    expect(slab).toContain("durationWidth");
+    expect(slab).not.toContain("drawPillText");
+
+    // Song-loop slabs (Practice Lab and Mock Loop) map ghost to a static
+    // ghosted slab and never apply a second opacity layer.
+    const sceneStart = primitives.indexOf("if (length && options.scene) {");
+    const sceneEnd = primitives.indexOf(
+      "for (const note of sortFarToNear",
+      sceneStart,
+    );
+    const scene = primitives.slice(sceneStart, sceneEnd);
+    expect(scene).toContain('result?.state === "ghost" ? "ghosted"');
+    expect(scene).toContain("screenX,");
+    expect(scene).toContain("durationWidth,");
+    expect(scene).toContain("slab: { strum: chord.strum, state }");
+    expect(scene).not.toContain("ghostOpacity");
   });
 
   it("loops a soft normalized flow phase", () => {

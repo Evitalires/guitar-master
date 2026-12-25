@@ -1,14 +1,27 @@
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
+import {
+  type PlaylistEntry,
+  type PlaylistState,
+  createPlaylistState,
+  isValidPlaylistEntry,
+  normalizePlaylistState,
+  queueItemToPlaylistEntry,
+} from "../engine/playlist";
+import { CHORD_TYPES, SCALE_FORMULAS } from "../engine/theory";
 import type { Exercise, QueueItem, SrsCardState } from "../engine/types";
 
 export interface PersistedAppState {
   readonly id: "main";
   readonly queueVersion: number;
+  readonly playlistVersion?: number;
   readonly bestScores: Record<string, number>;
   readonly speed: number;
   readonly micThreshold: number;
+  readonly studyGoal?: "foundation" | "developing" | "mastery";
+  readonly studyDetail?: "detailed" | "brief" | "marks" | "off";
   readonly theme: "dark" | "light";
   readonly queue: QueueItem[];
+  readonly playlist?: PlaylistState;
 }
 
 interface GuitarMasterDbSchema extends DBSchema {
@@ -30,6 +43,7 @@ const DB_NAME = "guitar-master-db";
 const DB_VERSION = 1;
 const FALLBACK_STORAGE_KEY = "guitar-master-v1";
 export const CURRENT_QUEUE_VERSION = 1;
+export const CURRENT_PLAYLIST_VERSION = 2;
 
 let dbPromise: Promise<IDBPDatabase<GuitarMasterDbSchema>> | null = null;
 
@@ -59,11 +73,13 @@ export function defaultAppState(): PersistedAppState {
   return {
     id: "main",
     queueVersion: CURRENT_QUEUE_VERSION,
+    playlistVersion: CURRENT_PLAYLIST_VERSION,
     bestScores: {},
     speed: 100,
     micThreshold: 0.015,
     theme: "dark",
     queue: [],
+    playlist: createPlaylistState(),
   };
 }
 
@@ -173,6 +189,44 @@ export function migratePersistedQueue(
   return queueVersion < 1 ? clearLegacyStarterQueue(queue) : [...queue];
 }
 
+/**
+ * Migrates persisted Routine or Playlist state into a normalized PlaylistState.
+ * Preserves user-authored entries, duplicate artifacts, and intentionally empty
+ * playlists; never injects built-in starter exercises.
+ */
+export function migratePersistedPlaylist(
+  saved:
+    | Pick<
+        PersistedAppState,
+        "queue" | "queueVersion" | "playlist" | "playlistVersion"
+      >
+    | null
+    | undefined,
+  options: { readonly hadPersistedState?: boolean } = {},
+): PlaylistState {
+  if (!saved) return createPlaylistState();
+  const playlistVersion = saved.playlistVersion ?? 0;
+  if (playlistVersion >= CURRENT_PLAYLIST_VERSION && saved.playlist) {
+    return normalizePlaylistState(saved.playlist);
+  }
+  const legacyQueue = Array.isArray(saved.queue) ? saved.queue : [];
+  const queueVersion = saved.queueVersion ?? 0;
+  const cleaned = migratePersistedQueue(legacyQueue, queueVersion);
+  const entries = cleaned.map(queueItemToPlaylistEntry);
+  if (entries.length === 0) {
+    const wasExplicitlyEmpty =
+      queueVersion >= 1 &&
+      legacyQueue.length === 0 &&
+      (options.hadPersistedState ?? true);
+    return createPlaylistState([], { intentionallyEmpty: wasExplicitlyEmpty });
+  }
+  return normalizePlaylistState({
+    entries,
+    activeEntryId: entries[0]?.id ?? null,
+    intentionallyEmpty: false,
+  });
+}
+
 /** Loads persisted app state from IndexedDB with localStorage fallback. */
 export async function loadAppState(): Promise<PersistedAppState> {
   try {
@@ -185,6 +239,8 @@ export async function loadAppState(): Promise<PersistedAppState> {
           ...defaultAppState(),
           ...saved,
           queueVersion: saved.queueVersion ?? 0,
+          playlistVersion: saved.playlistVersion ?? 0,
+          ...(saved.playlist ? { playlist: saved.playlist } : {}),
         };
       }
     }
@@ -201,6 +257,8 @@ export async function loadAppState(): Promise<PersistedAppState> {
         ...parsed,
         id: "main",
         queueVersion: parsed.queueVersion ?? 0,
+        playlistVersion: parsed.playlistVersion ?? 0,
+        ...(parsed.playlist ? { playlist: parsed.playlist } : {}),
       };
     }
   } catch {
@@ -253,21 +311,44 @@ export async function saveSrsCard(card: SrsCardState): Promise<void> {
   }
 }
 
-/** Serializes the current session queue and stats to formatted JSON. */
+/** Serializes the current session queue, playlist, and stats to formatted JSON. */
 export function exportSessionJson(
   state: PersistedAppState,
   srsCards: readonly SrsCardState[],
 ): string {
+  const normalizedState: PersistedAppState = {
+    ...state,
+    playlistVersion: state.playlistVersion ?? CURRENT_PLAYLIST_VERSION,
+    playlist: state.playlist ?? migratePersistedPlaylist(state),
+  };
   return JSON.stringify(
     {
       app: "Guitar Master",
       version: 1,
       exportedAt: new Date().toISOString(),
-      state,
+      state: normalizedState,
       srsCards,
     },
     null,
     2,
+  );
+}
+
+function isValidLegacyQueueItem(item: unknown): item is QueueItem {
+  if (typeof item !== "object" || item === null) return false;
+  const obj = item as Record<string, unknown>;
+  return (
+    typeof obj.id === "string" &&
+    typeof obj.root === "number" &&
+    Number.isInteger(obj.root) &&
+    obj.root >= 0 &&
+    obj.root < 12 &&
+    ((obj.type === "scale" &&
+      typeof obj.scale === "string" &&
+      Object.hasOwn(SCALE_FORMULAS, obj.scale)) ||
+      (obj.type === "chord" &&
+        typeof obj.quality === "string" &&
+        Object.hasOwn(CHORD_TYPES, obj.quality)))
   );
 }
 
@@ -283,17 +364,79 @@ export function parseImportedSessionJson(rawJson: string): QueueItem[] | null {
 
     const valid: QueueItem[] = [];
     for (const item of candidate) {
-      if (typeof item !== "object" || item === null) continue;
-      const obj = item as Record<string, unknown>;
-      if (
-        typeof obj.id === "string" &&
-        typeof obj.root === "number" &&
-        (obj.type === "scale" || obj.type === "chord")
-      ) {
-        valid.push(item as QueueItem);
+      if (isValidLegacyQueueItem(item)) {
+        valid.push(item);
       }
     }
     return valid.length > 0 ? valid : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Validates and extracts a unified PlaylistState from imported JSON.
+ * Supports both the unified `playlist` schema (including intentionally empty
+ * playlists) and legacy Routine `queue` exports.
+ */
+export function parseImportedPlaylistJson(
+  rawJson: string,
+): PlaylistState | null {
+  try {
+    const parsed = JSON.parse(rawJson) as {
+      state?: { playlist?: unknown; queue?: unknown };
+      playlist?: unknown;
+      queue?: unknown;
+    };
+    const playlistCandidate = parsed.state?.playlist ?? parsed.playlist;
+    if (typeof playlistCandidate === "object" && playlistCandidate !== null) {
+      const obj = playlistCandidate as {
+        entries?: unknown;
+        activeEntryId?: unknown;
+        intentionallyEmpty?: unknown;
+      };
+      if (!Array.isArray(obj.entries)) return null;
+      if (obj.entries.length === 0) {
+        return createPlaylistState([], {
+          intentionallyEmpty:
+            typeof obj.intentionallyEmpty === "boolean"
+              ? obj.intentionallyEmpty
+              : true,
+        });
+      }
+      const validEntries: PlaylistEntry[] = [];
+      for (const entry of obj.entries) {
+        if (isValidPlaylistEntry(entry)) {
+          validEntries.push(entry);
+        }
+      }
+      if (validEntries.length === 0) return null;
+      return normalizePlaylistState({
+        entries: validEntries,
+        activeEntryId:
+          typeof obj.activeEntryId === "string" ? obj.activeEntryId : null,
+        intentionallyEmpty: false,
+      });
+    }
+
+    const queueCandidate = parsed.state?.queue ?? parsed.queue;
+    if (!Array.isArray(queueCandidate)) return null;
+    if (queueCandidate.length === 0) {
+      return createPlaylistState([], { intentionallyEmpty: true });
+    }
+    const validLegacy: QueueItem[] = [];
+    for (const item of queueCandidate) {
+      if (isValidLegacyQueueItem(item)) {
+        validLegacy.push(item);
+      }
+    }
+    if (validLegacy.length === 0) return null;
+    const entries = validLegacy.map(queueItemToPlaylistEntry);
+    return normalizePlaylistState({
+      entries,
+      activeEntryId: entries[0]?.id ?? null,
+      intentionallyEmpty: false,
+    });
   } catch {
     return null;
   }

@@ -1,4 +1,7 @@
 export const STYLEGUIDE_PATH = "/uistyleguide";
+export function isPracticeLabPath(pathname: string) {
+  return pathname.replace(/\/+$/, "") === "/practice-lab";
+}
 export const STYLEGUIDE_PREVIEW_QUERY = "preview";
 export const STYLEGUIDE_PREVIEW_PARAM = "ui";
 

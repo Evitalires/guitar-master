@@ -26,7 +26,7 @@ import {
 import { songRhythmChart } from "../src/renderer/rhythm-chart";
 import { markProjection } from "../src/ui/components/projection-marker";
 
-const ode = getHighwaySong("ode-to-joy");
+const ode = { ...getHighwaySong("ode-to-joy"), bpm: 80 };
 const mix = { click: true, drums: true, gap: false };
 
 it("preserves the opening cue after audio activation and skips stale cues after interruption", () => {
@@ -131,7 +131,7 @@ describe("Player Lab · written time and projections", () => {
     }
   });
 
-  it("matches 120 attack IDs, laps and traversals across the three projections including reduced motion", () => {
+  it("matches 262 attack IDs, laps and traversals across the three projections including reduced motion", () => {
     let total = 0;
     for (const song of HIGHWAY_SONGS) {
       const chart = songRhythmChart(song);
@@ -165,7 +165,7 @@ describe("Player Lab · written time and projections", () => {
         }
       }
     }
-    expect(total).toBe(120);
+    expect(total).toBe(262);
   });
 
   it("preserves counts, identity and phase in every selectable A/B section", () => {
@@ -180,7 +180,11 @@ describe("Player Lab · written time and projections", () => {
           const ids = song.notes
             .filter((n) => n.beat >= a && n.beat < b)
             .map((n) => n.id);
-          expect(chart.events.map((e) => e.id)).toEqual(ids);
+          expect(chart.events.map((e) => e.id)).toEqual(
+            full.events
+              .filter((e) => e.beat >= a && e.beat < b)
+              .map((e) => e.id),
+          );
           expect(songHighwayScene(section).notes.map((e) => e.id)).toEqual(ids);
           expect(chart.counts.map((c) => ({ ...c, beat: c.beat + a }))).toEqual(
             full.counts.filter((c) => c.beat >= a && c.beat < b),
@@ -193,7 +197,8 @@ describe("Player Lab · written time and projections", () => {
           tested++;
         }
     }
-    expect(tested).toBe(406);
+    // 131 authored notes across the catalog produce 4027 ordered A/B pairs.
+    expect(tested).toBe(4027);
     expect(() => loopSection(ode, 2, 2)).toThrow(RangeError);
     expect(() => loopSection(ode, 1.5, 6)).toThrow(RangeError);
   });
@@ -298,17 +303,17 @@ describe("Player Lab · accompaniment and synthetic observation", () => {
     for (const ms of [1080, 1140]) {
       expect(labSnapshot(ode, clock, ms, "early").attack?.observed).toEqual({
         absoluteBeat: 0.95,
-        midi: 64,
+        midi: 59,
         offsetMs: -50,
       });
       expect(labSnapshot(ode, clock, ms, "late").attack?.observed).toEqual({
         absoluteBeat: 1.05,
-        midi: 64,
+        midi: 59,
         offsetMs: 50,
       });
       expect(labSnapshot(ode, clock, ms, "silent").attack?.observed).toBeNull();
       expect(labSnapshot(ode, clock, ms, "wrong").attack?.observed?.midi).toBe(
-        65,
+        60,
       );
     }
     expect(

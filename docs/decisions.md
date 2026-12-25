@@ -10,6 +10,7 @@ Usa `bun .agents/context.ts adr` para listar secciones y agrega un identificador
 - ADR-009 y ADR-010: tokens y primitivas. ADR-011: glifos.
 - ADR-012 y ADR-014: highway. ADR-011, ADR-013 y ADR-014: staff.
 - ADR-012 a ADR-014: reproducción compartida.
+- ADR-015 (aprobada · P0 cerrado): arquitectura de Unified Session Timeline (`P0`–`P7`).
 
 ---
 
@@ -143,3 +144,71 @@ Usa `bun .agents/context.ts adr` para listar secciones y agrega un identificador
 - **Salvaguarda:** `tests/playback-clock.test.ts` cubre beat/progreso, wrap, pausa/reanudación, cambio de tempo/compás, `seek`/`restart` y arranque pausado; `tests/ui-components.test.ts` exige el reloj compartido, `clock.progressAt`, `data-beat`, `classList.toggle` y la geometría `1000×270` del mástil. Capturas headless confirman playhead fijo, staff en movimiento, pausa congelada y revelado creciente (4→5 notas) sin errores de consola.
 - **Consecuencias:** Las tres vistas comparten tiempo sin estado Svelte por frame y el mástil enseña la canción completa de un vistazo. El coste es que el mástil deduplica posiciones (una nota repetida no vuelve a aparecer) y que el chart se traslada en píxeles con `translate3d`, por lo que el ancho visible depende del contenedor de 840 px.
 - **Alternativas descartadas:** (1) sincronizar por `scrollLeft` y offsets, descartado por el redondeo y el clamp del scroll; (2) un reloj por vista, descartado porque vuelve a permitir deriva; (3) audio real o `AudioContext.currentTime`, descartado porque el styleguide no reproduce audio; (4) revelar notas con estado Svelte por frame, descartado por el invariante de 60 fps.
+
+---
+
+## 10. ADR-015 (aprobada · 2026-12-25): Unified Session Timeline
+
+- **Contexto:** La Playlist (`src/engine/playlist.ts`, `src/engine/playlist-playback.ts`) ya modela entradas heterogéneas (`scale`, `chord`, `song`, `drill`) con IDs estables, pero `src/App.svelte` todavía acopla navegación/builder, carga de ejercicio y ciclo de vida de reproducción (`loadPlaylistEntry`, `rebuildPass`, `advanceQueue`, `openTab`, `skipItem`/`previousItem`) y desmonta/remonta `<PracticeStage>` frente a `<canvas bind:this={highwayCanvas}>` al cruzar tipos heterogéneos. Esta ADR fija los contratos aprobados de la iniciativa **Practice Lab — Unified Session Timeline**.
+- **Decisiones de producto aprobadas (2026-12-25):**
+  1. **Selección manual en Playlist:** busca/salta a la entrada seleccionada **preservando** el estado actual de reproducción (si está reproduciendo continúa reproduciendo; si está en pausa permanece en pausa).
+  2. **Cambio de pestañas (`Scale`/`Chord`/`Song`):** solo cambia el contexto de navegación/browsing. Se elimina el auto-append implícito de `openTab()`; añadir material requiere una acción explícita del usuario.
+  3. **Bucle por defecto:** la sesión completa es el alcance de bucle por defecto de la Playlist. Se conserva el soporte para bucle de entrada individual y bucle A/B mediante controles explícitos (implementado en el hito de transporte `P3`).
+  4. **Tempo global de sesión:** se aprueba un único tempo global de sesión para la implementación inicial (`P1`–`P3`), preservando los metadatos `sourceTempo` y `meter` de cada fuente para extensiones futuras.
+  5. **Etiquetas y separadores de segmento en Highway:** diferidos a la revisión visual de `P4`.
+- **Decisión (contratos arquitectónicos):**
+  1. **Política de tempo y métrica:** La unidad temporal canónica del timeline son **negras (`quarter-note beats`)**. El transporte usa una **política de tempo global de sesión** (`bpm` y `speed` de sesión). Cuando una fuente aporta tempo/métrica propios (`HighwaySong.bpm`, `beatsPerBar`, `pickup`, `config.bpm`), se conservan en los metadatos del segmento (`sourceTempo`, `meter`, `pickup`), pero el reloj no salta de tempo silenciosamente entre segmentos. El multiplicador `speed` (50–200 %) escala el reloj de sesión sin alterar el tempo escrito. Un mapa de tempo por segmento explícito (`TempoMap`) queda fuera de `P1`–`P3` y solo podrá introducirse como extensión dentro de `PlaybackClock`, nunca como segundo reloj.
+  2. **Relación entre tres artefactos separados:**
+     - **Playlist editable (`PlaylistState`):** fuente de verdad del usuario (orden, IDs estables, duplicados, `config`, persistencia). Solo la modifican comandos explícitos (`add`, `insert`, `duplicate`, `reorder`, `move`, `remove`, `clear`, `import`).
+     - **Timeline de sesión compilado (`SessionTimeline`):** proyección pura e inmutable derivada de `PlaylistState` + adaptadores de fuente (`exerciseSong()`, `HIGHWAY_SONGS`, `buildPassFromQueue()`). Contiene `version`, `totalBeats`, segmentos ordenados (`segmentId`, `entryId`, `kind`, `startBeat`, `durationBeats`, `endBeat`, `meter`, `sourceTempo`, `layers[]`, `status`) y nunca muta `PlaylistState`.
+     - **Snapshot activo desacoplado (`ActivePlaybackRef` + `SegmentSnapshot`):** referencia inmutable al segmento actualmente en ejecución. Protege audio, reconocimiento y puntuación frente a ediciones concurrentes de la cola.
+     - **Estado de navegación/builder:** totalmente independiente de los tres anteriores (`builderTab`, `selectedRoot`, `selectedScale`, `selectedQuality`, `lastSong`). Cambiar de pestaña o editar controles no muta `PlaylistState` ni interrumpe la reproducción.
+  3. **Propiedad de eventos en límites exactos:** Los segmentos usan la convención semiabierta **`[startBeat, endBeat)`**. Todo evento cuyo ataque cae exactamente en un límite `t === segB.startBeat === segA.endBeat` pertenece exclusivamente a `segB` (nunca se duplica ni queda huérfano).
+  4. **Semántica de mutaciones sobre segmentos activos y futuros:**
+     - *Agregar / insertar / duplicar:* actualiza `PlaylistState` y recompila los segmentos **futuros** (`startBeat >= activeSegment.endBeat`) sin tocar el segmento activo ni reiniciar el reloj.
+     - *Reordenar / mover segmentos futuros:* recompila solo el sufijo futuro; el orden efectivo en el próximo límite respeta la Playlist viva.
+     - *Eliminar un segmento futuro:* recompila el sufijo futuro y compacta offsets posteriores; el segmento activo mantiene su `startBeat` y su progreso.
+     - *Eliminar el segmento activo o limpiar la cola durante reproducción:* el segmento activo pasa a modo `detached` con su snapshot congelado; si existía sucesor, se captura en `fallbackNextEntryId`. Si estaba en pausa, la transición/estado vacío se aplica de inmediato.
+     - *Modificar `config` del segmento activo:* aplica solo en la siguiente vuelta o mediante comando explícito; nunca provoca reconstrucción destructiva a mitad de compás.
+  5. **Cancelación e invalidación del scheduler (`LabQueue`):**
+     - Cada mutación de transporte o cola aplicable al futuro incrementa una generación (`scheduleEpoch`). Los callbacks o fuentes de una generación obsoleta se ignoran.
+     - **Notas sostenidas entre límites:** la invalidación del scheduler debe **preservar** las notas sostenidas legítimas que cruzan un límite de segmento, salvo que un comando explícito de transporte (`stop`, `pause`, `seek`) exija cancelarlas.
+     - **Stop:** cancela todas las fuentes encoladas (`stop()`), pausa `PlaybackClock`, reinicia posición a `0` y sube `scheduleEpoch`.
+     - **Pause:** cancela todas las fuentes encoladas en vuelo y congela `PlaybackClock` en el beat actual; al reanudar, re-encola desde `currentBeat` con nueva generación (permitiendo sustain de entrada cuando aplique).
+     - **Seek:** cancela fuentes encoladas, ejecuta `clock.seek(targetBeat, nowMs)` (que incrementa `traversal`), limpia ventanas de reconocimiento pendientes y re-encola desde el nuevo beat.
+     - **Cambio de tempo / speed:** re-ancla `PlaybackClock` en el beat actual (`configure` / `setSpeed`), cancela fuentes cuya hora programada ya no coincide con el nuevo ritmo y re-encola con el mismo `traversal` (sin perder identidad de vuelta ni puntuación).
+     - **Cambio de loop (on/off o A/B):** cancela fuentes futuras fuera del nuevo rango, ajusta la frontera de wrap sin saltar el playhead si sigue dentro del rango y re-encola.
+     - **Mutación de cola futura:** cancela únicamente fuentes programadas **a partir de** `firstChangedBeat` (manteniendo intactas las notas ya en vuelo o sostenidas del segmento activo) y re-encola la cola recompilada desde ese beat.
+  6. **Verificación de `PlaybackClock` como única autoridad:**
+     - `src/renderer/playback-clock.ts` **sí soporta** la arquitectura de sesión continua sin un segundo reloj: opera sin DOM, acepta `nowMs` inyectado, mantiene `traversal` (distingue seek/restart/resize de wrap natural), ofrece `occurrencesThrough()` (evita duplicar ataques en límites fraccionales), `setPlaying()`, `setSpeed()` y `configure()` preservando el beat actual.
+     - **Limitaciones verificadas (no requieren segundo reloj):** (a) `bpm` y `tempoUnitQuarters` son escalares únicos por instancia (alineado con la política de tempo de sesión global; un futuro `TempoMap` iría *dentro* de `PlaybackClock`); (b) `loopStart` es `readonly` (para A/B dinámico sobre un reloj persistente de sesión, `P3` añadirá un método explícito `setLoopRange(start, end)` o gestionará A/B en la capa de transporte sobre la misma instancia).
+  7. **Política de segmentos no disponibles, inválidos o de duración cero:**
+     - *No disponible* (`missing`, p. ej. canción eliminada de biblioteca local o drill sin `items`): el segmento conserva su `entryId` en `SessionTimeline` con `status: "unavailable"`, `durationBeats: 0` (no ocupa tiempo en la reproducción continua), se salta automáticamente en transporte con aviso no bloqueante y no se puntúa ni dispara errores.
+     - *Inválido* (NaN, infinito, frets fuera de rango o evento corrupto): rechazado en validación de dominio/adaptador; degradado a `status: "invalid"`, `durationBeats: 0`, excluido del scheduler y de SRS, con diagnóstico visible.
+     - *Duración cero* (`durationBeats <= 0` en una fuente válida): nunca se agrega al reloj ni produce loops infinitos o división por cero; se omite del avance automático y queda marcado en el timeline con motivo explícito.
+     - *Timeline ejecutable vacío:* el transporte queda en pausa en beat `0` y muestra estado vacío sin intentar reproducir ni auto-sembrar ejercicios.
+  8. **Invariantes de geometría del Stage e independencia frente al resize:**
+     - Preservar el montaje del componente no basta: **la geometría proyectada debe permanecer continua** al cruzar `Scale ↔ Chord ↔ Song`:
+       - El `songStartX` / hit line (línea verde), el ancho de gutter de nombres de cuerda, la posición vertical de las 6 cuerdas (`e, B, G, D, A, E`) y la escala horizontal `beatWidth` permanecen idénticos a ambos lados del límite.
+       - Los cambios de vista (`tab`, `notes`, `both`, `staff-tab`, `staff-fret`, `staff`) solo ocurren por acción explícita del usuario o política de lección, **nunca** por cambiar de `Scale` a `Song` o viceversa.
+       - La cámara/scroll avanza de forma monótona (`translate3d` / scroll de canvas) sin saltos, recortes ni colisiones entre pills cromáticos, slabs de acorde y la `X` desnuda de cuerdas muteadas.
+       - **El redimensionado del navegador no debe alterar la identidad de `traversal`, la posición de reproducción ni la atribución de puntuación.** El ciclo de vida de renderizado permanece independiente de la identidad de ocurrencia musical.
+       - `0` lecturas de `getComputedStyle()` y `0` escrituras de estado Svelte por frame en el loop `requestAnimationFrame` (ADR-009).
+  9. **Identidad estable de eventos y atribución de puntuación:**
+     - Cada ocurrencia ejecutable se identifica de forma única por la tupla `(entryId, segmentId, eventId, traversal, lap)`.
+     - Repetir el mismo artefacto en la Playlist genera dos `entryId` distintos (y por tanto dos `segmentId` distintos), evitando colisiones de resultados o SRS.
+     - Las iteraciones de bucle comparten `entryId`/`segmentId`, pero cambian `lap`; un `seek`/`restart` incrementa `traversal`, evitando mezclar aciertos de vueltas o pasadas previas.
+     - **Compatibilidad de puntuación de canciones:** se preserva el comportamiento actual (canciones excluidas del score por compatibilidad hacia atrás en `getScorablePlaylistEntryId()`), pero el timeline normalizado y la arquitectura de reconocimiento **no codifican las canciones como permanentemente no puntuables** (se controla por política/metadato explícito `scorable` en la capa/segmento).
+  10. **Extensibilidad para capas musicales futuras (sin implementarlas aún):**
+      - Cada segmento del timeline normalizado contempla un arreglo `layers: readonly TimelineLayer[]` con `role` (`"lead" | "chords" | "backing" | "click"`), `events[]` y `scorable: boolean`.
+      - En `P1`–`P5`, cada segmento secuencial emite una única capa principal (más click/batería desde el acompañante existente). En `P6`+, acordes de acompañamiento y melodía/escala lead podrán coexistir sobre el mismo `startBeat..endBeat` y el mismo `PlaybackClock` sin reescribir el contrato del timeline.
+  11. **Parámetro de lookahead del scheduler (`120 ms` validado como inicial, no inmutable):**
+      - En `src/audio/lab-backing.ts`, `LabQueue` usa `pump = 25 ms`, `lookahead = 120 ms` y `lateGrace = 15 ms` sobre `AudioContext.currentTime` (`latencyHint: "interactive"`).
+      - `120 ms` equivale a `4.8×` el intervalo de bombeo nominal: margen adecuado para absorber jitter normal de timers sin hacer lenta la cancelación al buscar o cambiar tempo.
+      - Se adopta como **parámetro inicial configurable** (`DEFAULT_LOOKAHEAD_MS = 120`, cota mínima recomendada `>= 3 * pumpInterval`), **no como constante inmutable**. `P3` y `P7` podrán ajustarlo con evidencia medida en dispositivos reales.
+  12. **Criterios medibles de continuidad (audio, render y reconocimiento):**
+      - **Audio:** error de límite en reloj falso `≤ 1 ms`; `0` reinicios de `AudioContext`; `0` eventos duplicados ni omitidos al cruzar límites; los huecos de audio no intencionales se miden **respecto al tiempo esperado del evento** (`≤ 25 ms`, un tick de `pump`) — los silencios escritos y pausas musicales intencionales **no** cuentan como fallos de continuidad; sin count-in implícito entre segmentos.
+      - **Renderizado:** `0` remontajes del contenedor Stage en las 9 transiciones; `0` saltos de `hitLine` / posiciones de cuerda / `beatWidth`; `0` reactividad Svelte por frame; sin frames perdidos sostenidos ni recortes en escritorio y móvil horizontal/vertical.
+      - **Reconocimiento:** `0` desconexiones o reaperturas de `getUserMedia` / `AudioWorklet` en transiciones; cambio de modo mono/poli guiado por evento o capa activa; `100 %` de los aciertos atribuidos al `(entryId, lap, traversal)` correcto en pruebas deterministas; la validación física con guitarra se informa aparte y nunca se da por hecha sin ejecutarse.
+- **Estado:** **Aprobada** (`P0` cerrado el 2026-12-25). `P1` autorizado.
+- **Alternativas descartadas:** (1) segundo reloj de sesión en paralelo a `PlaybackClock`; (2) precargar el siguiente `PracticePlayer` manteniendo transiciones como desmontaje/montaje; (3) reescritura total de motor de audio, renderer y dominio de playlist.

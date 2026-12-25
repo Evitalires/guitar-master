@@ -4,7 +4,61 @@ Historial completo de fases y sesiones anteriores movido desde [docs/progress.md
 
 ---
 
+## Sesión 2026-12-18
+
+- **2026-12-18 · Auditoría y primeras mejoras del harness**
+  - [Informe y protocolo GM02](harness-v3-audit.md) y [registro aprobado](../harness-roadmap.md).
+  - H-010 · [Dictamen independiente APPROVED](../harness-roadmap.md#h-010--telemetría-automática-de-peticiones) de `bf6559d` respecto a `57405a7` solo para el adaptador manual de lectura GM01 P01–P04. Pasaron 7 pruebas con 39 aserciones. H-010 sigue abierto para otras fuentes y recogida automática, sin autorización para ampliar ni activar.
+  - H-009 y H-011 cerrados tras revisión estándar. Corregidos IDs en títulos, recuento por intento y anexado JSONL. Pasaron 15 pruebas de harness (136 aserciones) y 7 de GM01 (39). H-008, H-014 y H-015 siguen en progreso.
+  - H-012 cerrado tras revisión estándar. Doctor correcto y 6 pruebas de harness con 53 aserciones. Registro real pendiente en H-013.
+  - H-007 · [Inventario local](../model-routing.md#inventario-local-h-007) y 19 pruebas de harness y router con 127 aserciones. Pendientes integración y revisión arquitectónica. Router suspendido y B2 pendiente de aprobación visual.
+
+- **2026-12-18 · H-014 y cobertura H-015**
+  - Cambios · Verificación de cierre y lecciones en state.ts, invalidación de recibos en verify.ts y pruebas de integración con repositorios temporales.
+  - Verificación · `bun test tests/harness.test.ts tests/task-router.test.ts` — 31 pruebas, 246 aserciones.
+  - Visual · No aplica al harness. H-015 sigue abierto para los siguientes incrementos. Router y recogida automática suspendidos.
+  - Incidente · L-045
+  - [Archivado el 2026-12-23] Se conserva como quinta entrada al añadir el hito del modal de configuración:
+
+- **2026-12-18 · H-010 y H-016, validación de Codex y GM02**
+  - Cambios · [H-010](model-routing.md#compatibilidad-de-codex-en-sesiones-de-proyecto) con identidad v2 en 9 de 15 turnos y contraste acumulado en 7. [GM02](archive/gm-bench-02.md) sin ahorro en tres pares. H-009 reconstruyó cinco consultas sin pérdidas. Segunda ronda detenida por falta de entrega SVG. La comprobación manual de archivos distinguió las tres entregas de los tres árboles sin cambios.
+  - Pruebas adicionales · `python -B benchmarks/gm02/test_submission.py` — 7 pruebas correctas.
+  - Verificación · `bun test tests/harness.test.ts tests/codex-gm01.test.ts` — 27 pruebas, 218 aserciones.
+  - Visual · Capturas SVG del control medidas, aprobación humana pendiente. H-010 y H-016 abiertos. Sin importaciones ni activación de recogida o routing.
+  - Incidente · L-046, L-047, L-048
+
 ## Sesión anterior
+
+- **2026-12-16 · Investigación de grabado musical**
+  - Medición en Chrome headless (1440×900 y 553×320) de A/B/C/Astage sobre los cuatro fixtures canónicos: deformación no uniforme de 17,08–39,70 %, cabezas de proporción 1,33 frente a 1,18 de Bravura y anclaje fijo pulso→x.
+  - Prototipos aislados en `tests/visual/` con contornos Bravura/SMuFL propios y referencia VexFlow; capturas y `measurements.json` en `docs/engraving-evidence/`. Sin cambios en producción ni en `package.json`; assets de evaluación ignorados en Biome.
+  - Informe [engraving-investigation.md](../engraving-investigation.md) con comparativa y recomendación de la estrategia B (contornos Bravura/SMuFL) más propuesta de enmienda a ADR-011 sin aplicar.
+  - Verificación global con `bun run check`, 294 pruebas y `bun run build`. Pendiente la aprobación visual y de la enmienda antes de integrar.
+
+- **2026-12-14 · Fase 6 · Aplicación y audio real**
+  - Práctica con cinco melodías en **Song**, junto a Scale y Chord, transporte y cola existentes, calibración de ruido, compensación manual de latencia y grabación privada opcional en memoria.
+  - Edge comprobó cuatro ventanas y fallos con entrada virtual. La evaluación omite entradas inciertas. [Mediciones y límites](../phase-6.md).
+  - Revisión aplicada a la evaluación de acordes, los impulsos de ruido, el cambio automático de velocidad y la máscara de cuenta previa. Verificación global con `bun run check`, 258 pruebas y `bun run build`.
+  - Pendientes las pruebas acústicas y de rendimiento en equipo físico y la aprobación visual.
+  - Mock Loop comparte barras y pulsos entre pentagrama y TAB. Las pastillas muestran la duración escrita y el retorno A/B se marca por separado. Cinco pruebas cubren compases, anacrusa, ligaduras, silencios y movimiento reducido. Verificación global con 263 pruebas y build. Pendiente revisión visual.
+  - TechniquePill comparte el cuerpo y los símbolos entre la guía y Mock Loop. Pasaron 31 comparaciones visuales en tres tamaños, con acierto, fallo, duraciones distintas y seis cuerdas simultáneas. [Regresión visual](../../tests/visual/README.md). Pendiente la comparación auditiva con Songsterr.
+  - 2026-12-15 · Guía: restaurado el aspecto aprobado de **Articulation & technique visuals** con extrusión 3D tipo NotePill, estados default/hit/missed/ghost y demostración interactiva en la sección 05.
+  - 2026-12-15 · Guía: la insignia de técnica y el conector quedaron dentro de la píldora con letra mayor (14px) y la marca de palm mute pasó de `P.M.` a `M`.
+  - Notas de 3D Highway sin brillo: `drawNotePill` perdió el glint superior y las píldoras de técnica usan caras planas sin gradiente. Verificación global con `bun run check`, 275 pruebas y `bun run build`.
+  - 2026-12-15 · Guía: los especímenes Full, Power y Dead rake de **ChordSlab & FretboardPlane** comparten la geometría de `Cmaj7` (chevrones anchos, bisel y etiqueta ajustada) y el slab cubre solo las cuerdas del voicing (G5: E-A-D; C: A-e; dead rake: las seis). Down dibuja chevrones hacia arriba y Up hacia abajo; Hit usa escala verde, Missed roja, y Active/Hit anima el flujo direccional de chevrones respetando movimiento reducido.
+  - Pendiente la revisión visual de la nueva demo interactiva y del contraste de las caras 3D.
+
+- **2026-12-14 · Fase 5 · Transiciones**
+  - Las etiquetas y ayudas cambian durante la reproducción. Los cambios de composición esperan al compás o retorno como aproximación a los límites de frase.
+  - Edge comprobó la continuidad de evento, recorrido y vuelta, la pausa y el movimiento reducido. El intervalo mediano de 17,24 ms superó el presupuesto de 16,67 ms. [Evidencia](../phase-5.md).
+  - La revisión corrigió los saltos al cambiar velocidad, las etiquetas bloqueadas por una cámara pendiente y los cortes prematuros cerca del retorno. Verificación global con 249 pruebas y build.
+  - Pendientes la aprobación visual, la evaluación acústica y la medición física de rendimiento.
+
+- **2026-12-14 · Fase 4 · Player Lab**
+  - Guía con cuenta previa, clic, batería sintética, huecos, bucles A/B y respuestas simuladas. El transporte comparte evento, recorrido y vuelta entre pentagrama, TAB y mástil.
+  - Tiempo inyectado para 406 selecciones A/B y 120 ataques. [Mediciones y guion manual](../phase-4.md).
+  - Corregidos el inicio con audio suspendido, la reanudación fuera de fase y la recuperación durante la cuenta previa. Verificación global con `bun run check`, 241 pruebas y `bun run build`.
+  - Pendientes la comprobación acústica, la revisión física, el rendimiento sostenido y la aprobación visual.
 
 - **2026-12-14 · Harness P0–P2**
   - Selector por categoría, preferencias locales y fallos por hilo. Diagnóstico, revisión según riesgo, medición por tarea y [lista de Tiempo](phase-1.md).

@@ -14,7 +14,11 @@ import {
   midiToNotation,
   writtenPitch,
 } from "../engine/notation";
-import { type LeftFinger, guitarPosition } from "../engine/technique";
+import {
+  GESTURE_MIDPOINT,
+  type LeftFinger,
+  guitarPosition,
+} from "../engine/technique";
 import type { PickDirection } from "../engine/types";
 import type { GuitarGesture } from "./highway-mock";
 import type { HighwaySong } from "./highway-songs";
@@ -419,10 +423,20 @@ function countLabel(beatInMeasure: number, pulse: number): string {
  * strums from the metric position, beams from adjacency, counts per pulse and
  * lyrics from the reference tokens.
  */
+const ARRIVAL_MARKS: Partial<Record<GuitarGesture["articulation"], string>> = {
+  slide: "/",
+  hammer: "H",
+  pull: "P",
+  bend: "b",
+  tap: "T",
+};
+
 export function songRhythmChart(
   song: HighwaySong,
   /** Optional grouping in units of the time signature denominator. */
   grouping?: readonly number[],
+  /** `arrivals` also writes the note a slide, bend or tap arrives at. */
+  { arrivals = false }: { readonly arrivals?: boolean } = {},
 ): RhythmChart & { readonly countIn: readonly RhythmChartCount[] } {
   const { beatsPerBar, pickup, timeSignature } = song;
   const [numerator, denominator] = timeSignature;
@@ -459,6 +473,45 @@ export function songRhythmChart(
           pickup +
           (barForBeat(note.beat, pickup, beatsPerBar) + 1) * beatsPerBar;
         const first = { ...note, kind: "note" as const };
+        const target = note.gesture?.targetFret;
+        const half = note.duration * GESTURE_MIDPOINT;
+        // The staff writes the note the TAB arrives at, at the same moment.
+        // A trill alternates, so it stays one note with its mark.
+        if (
+          arrivals &&
+          note.gesture &&
+          target !== undefined &&
+          !note.gesture.fromId &&
+          note.gesture.articulation !== "trill" &&
+          note.beat + note.duration <= nextBar + EPSILON &&
+          DURATION_SPECS.some((spec) => spec.beats === half)
+        ) {
+          const { articulation } = note.gesture;
+          return [
+            {
+              ...first,
+              duration: half,
+              gesture: undefined,
+              technique: undefined,
+            },
+            {
+              ...first,
+              id: `${note.id}-target`,
+              beat: note.beat + half,
+              duration: note.duration - half,
+              fret: target,
+              midi: note.midi + target - note.fret,
+              pitchClass: undefined,
+              noteName: undefined,
+              octave: undefined,
+              pick: undefined,
+              // Labels the slur drawn from the source note.
+              technique: ARRIVAL_MARKS[articulation],
+              syllable: "",
+              gesture: { articulation, fromId: note.id },
+            },
+          ];
+        }
         if (note.beat + note.duration <= nextBar + EPSILON) return [first];
         return [
           { ...first, duration: nextBar - note.beat },

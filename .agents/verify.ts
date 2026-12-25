@@ -1,9 +1,41 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { delimiter, isAbsolute, join } from "node:path";
 
-import { validateState } from "./state";
+import { validateState } from "./state.ts";
+
+// Node cannot spawn npm's Windows .cmd shim without a shell.
+function bunExecutable() {
+  if (process.versions.bun) return process.execPath;
+  if (process.platform !== "win32") return "bun";
+  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+    if (!isAbsolute(dir)) continue;
+    const direct = join(dir, "bun.exe");
+    if (existsSync(direct)) return direct;
+    const npm = join(dir, "node_modules", "bun", "bin", "bun.exe");
+    if (existsSync(join(dir, "bun.cmd")) && existsSync(npm)) return npm;
+  }
+  throw Error("Bun executable not found on PATH");
+}
+
+function runtimeIdentity(root: string) {
+  const executable = bunExecutable();
+  if (process.versions.bun)
+    return JSON.stringify(["bun", process.versions.bun, executable]);
+  const result = spawnSync(executable, ["--version"], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  if (result.status !== 0 || !result.stdout.trim())
+    throw Error("Cannot verify Bun version");
+  return JSON.stringify([
+    process.release.name,
+    process.version,
+    executable,
+    result.stdout.trim(),
+  ]);
+}
 
 export function isVerificationInput(name: string) {
   return name !== "docs/current.md" && name !== "docs/progress.md";
@@ -16,8 +48,37 @@ function git(root: string, args: string[]) {
   return result.stdout;
 }
 
-export function fingerprint(root: string) {
-  const hash = createHash("sha256").update(Bun.version);
+export function splitTests(root: string) {
+  const app: string[] = [];
+  const harness: string[] = [];
+  const seen = new Set<string>();
+  for (const file of git(root, [
+    "ls-files",
+    "--cached",
+    "--others",
+    "--exclude-standard",
+    "-z",
+  ]).split("\0")) {
+    if (!/(?:^|[._/-])(?:test|spec)\.[cm]?[jt]sx?$/.test(file)) continue;
+    const source = readFileSync(join(root, file), "utf8");
+    const bun = /^import\s+[^;"']+from\s+["']bun:test["']/m.test(source);
+    const node =
+      /^import\s+[^;"']+from\s+["'](?:\.\/|\.\.\/)+harness-runtime\.ts["']/m.test(
+        source,
+      );
+    if (bun === node || seen.has(file))
+      throw Error(`Ambiguous or unassigned test: ${file}`);
+    seen.add(file);
+    (node ? harness : app).push(`./${file}`);
+  }
+  if (!app.length || !harness.length)
+    throw Error("Both test groups are required");
+  return { app, harness };
+}
+
+export function fingerprint(root: string, split = false) {
+  const hash = createHash("sha256").update(runtimeIdentity(root));
+  if (split) hash.update(JSON.stringify(["split", process.execPath]));
   const files = git(root, [
     "ls-files",
     "--cached",
@@ -51,6 +112,7 @@ export function reusable(
       receipt.hash === hash &&
       receipt.check === true &&
       receipt.tests === true &&
+      typeof receipt.build === "boolean" &&
       (!build || receipt.build === true) &&
       Number.isSafeInteger(receipt.time) &&
       now >= receipt.time &&
@@ -61,14 +123,27 @@ export function reusable(
   }
 }
 
+function invalidateOnFailure<T>(root: string, inspect: () => T) {
+  try {
+    return inspect();
+  } catch (error) {
+    const path = join(root, ".verification.local");
+    if (existsSync(path)) writeFileSync(path, "");
+    throw error;
+  }
+}
+
 export function verify(
   root: string,
   build: boolean,
   mode: "fresh" | "stop" | "confirm" = "fresh",
+  split = false,
 ) {
   const path = join(root, ".verification.local");
-  validateState(root);
-  const hash = fingerprint(root);
+  const { state, hash } = invalidateOnFailure(root, () => ({
+    state: validateState(root),
+    hash: fingerprint(root, split),
+  }));
   if (
     mode !== "fresh" &&
     existsSync(path) &&
@@ -82,37 +157,68 @@ export function verify(
   let fullBytes = 0;
   let summaryBytes = 0;
   const started = performance.now();
-  const commands = [["run", "check"], ["test"]];
+  if (split && process.versions.bun)
+    throw Error("Use node .agents/verify.ts --split");
+  const groups = split ? splitTests(root) : undefined;
+  const commands = [
+    ["run", "check"],
+    ["test", ...(groups?.app ?? [])],
+  ];
+  if (groups)
+    commands.push([
+      "--test",
+      "--test-reporter=tap",
+      "--test-concurrency=1",
+      ...groups.harness,
+    ]);
   if (build) commands.push(["run", "build"]);
   for (const args of commands) {
-    const result = spawnSync("bun", args, {
+    const node = args[0] === "--test";
+    const label = node
+      ? "node --test"
+      : args[0] === "test"
+        ? "bun test"
+        : `bun ${args.join(" ")}`;
+    // A nested node:test runner otherwise exits zero without executing files.
+    const { NODE_TEST_CONTEXT: _context, ...childEnv } = process.env;
+    const result = spawnSync(node ? process.execPath : bunExecutable(), args, {
       cwd: root,
       encoding: "utf8",
+      env: node ? childEnv : process.env,
       maxBuffer: 16 * 1024 * 1024,
     });
     const log = [result.stdout, result.stderr, result.error?.message]
       .filter(Boolean)
       .join("\n");
-    if (result.status !== 0) {
+    const incomplete =
+      groups &&
+      (node
+        ? !/^# pass [1-9]\d*$/m.test(log) ||
+          !/^# skipped 0$/m.test(log) ||
+          !/^# todo 0$/m.test(log)
+        : args[0] === "test" &&
+          (Number(/Ran \d+ tests? across (\d+) files?/.exec(log)?.[1]) !==
+            groups.app.length ||
+            /^\s*[1-9]\d* (skip|todo)/m.test(log)));
+    if (result.status !== 0 || incomplete) {
       writeFileSync(join(root, ".verification-error.local"), log);
       throw new Error(
-        `bun ${args.join(" ")} failed. See .verification-error.local\n${log.slice(0, 1500)}`,
+        `${label} failed. See .verification-error.local\n${log.slice(0, 1500)}`,
       );
     }
     const summary = log
       .split(/\r?\n/)
       .filter((line) =>
-        /svelte-check found|Checked \d+ files|^\s*\d+ (pass|fail|expect)|^Ran \d+ tests|built in /.test(
+        /svelte-check found|Checked \d+ files|^\s*\d+ (pass|fail|expect)|^Ran \d+ tests|built in |^(?:ℹ|#) (?:tests|pass|fail|skipped) /.test(
           line,
         ),
       );
-    const compact = ["bun", ...args, "OK", summary.join(" · ")].join(" ");
+    const compact = [label, "OK", summary.join(" · ")].join(" ");
     fullBytes += Buffer.byteLength(log);
     summaryBytes += Buffer.byteLength(`${compact}\n`);
     if (mode !== "stop") console.log(compact);
   }
-  validateState(root);
-  if (hash !== fingerprint(root))
+  if (state !== validateState(root) || hash !== fingerprint(root, split))
     throw new Error("Workspace changed during verification. Run again.");
   writeFileSync(
     path,
@@ -134,7 +240,7 @@ export function stopPlan(changes: string[]) {
     return "build";
   if (
     changes.some((line) =>
-      /\.(ts|js|svelte|css|json|lock|html)$|public\//i.test(line),
+      /\.(ts|js|svelte|css|json|lock|html|py)$|public\//i.test(line),
     )
   )
     return "check";
@@ -146,13 +252,22 @@ export function verifyStop(root: string) {
     "\0",
   );
   const plan = stopPlan(changes);
-  if (plan === "state") return validateState(root);
+  if (plan === "state") {
+    invalidateOnFailure(root, () => validateState(root));
+    return;
+  }
   verify(root, plan === "build", "stop");
 }
+
+if (typeof import.meta.main !== "boolean")
+  throw Error(
+    "This entry point requires Bun or Node with import.meta.main support",
+  );
 
 if (import.meta.main)
   verify(
     process.cwd(),
     process.argv.includes("--build"),
     process.argv.includes("--confirm") ? "confirm" : "fresh",
+    process.argv.includes("--split"),
   );

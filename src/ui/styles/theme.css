@@ -18,6 +18,7 @@
   --color-tertiary: #a855f7; /* Purple: SRS review / electives / harmonics */
   --color-danger: #ef4444; /* Coral: missed note / sharp-flat warning */
   --color-neutral: #374151; /* Slate: neutral scale degrees, ghosts and muted marks */
+  --ball-ring: #ffffff; /* Tempo ball outline */
 
   /* Text */
   --text-primary: #f3f4f6;
@@ -51,17 +52,47 @@
   --highway-fret-wire: #39465e;
   --highway-fret-marker: #56637a;
 
-  /* 3D highway: chord slab */
-  --highway-chord-fill: #f59e0b;
-  --highway-chord-chevron: #fbbf24;
-  --highway-chord-bevel: #92400e;
-  --highway-chord-text: #f9fafb;
-  --highway-chord-hit-fill: #10b981;
-  --highway-chord-hit-chevron: #6ee7b7;
-  --highway-chord-hit-bevel: #065f46;
-  --highway-chord-miss-fill: #ef4444;
-  --highway-chord-miss-chevron: #fca5a5;
-  --highway-chord-miss-bevel: #991b1b;
+  /* 3D highway: chord slab (liquid chevron) */
+  --highway-chord-face-light: #ffc638;
+  --highway-chord-fill: #f4ac18;
+  --highway-chord-chevron: #d9850a;
+  --highway-chord-bevel: #a85b12;
+  --highway-chord-marker: #ffca49;
+  --highway-chord-edge: #ffe39a;
+  --highway-chord-text: #fff8e8;
+  --highway-chord-arrow: #17130c;
+  --highway-chord-muted: #493e2f;
+  --highway-chord-muted-edge: #b49960;
+  --highway-chord-muted-ink: #e2d5b8;
+  --highway-chord-capsule: #202733;
+  --highway-chord-open-stroke: #c6cfdb;
+  --highway-chord-open-ink: #e2e9f1;
+  --highway-chord-excluded: #aab6c5;
+  --highway-chord-marker-ink: #202733;
+  --highway-chord-active-face-light: #ffd45b;
+  --highway-chord-active-fill: #f7b829;
+  --highway-chord-active-chevron: #d98b0b;
+  --highway-chord-active-bevel: #b87515;
+  --highway-chord-active-marker: #ffd15c;
+  --highway-chord-active-edge: #fff0b5;
+  --highway-chord-hit-face-light: #69e4b6;
+  --highway-chord-hit-fill: #32c995;
+  --highway-chord-hit-chevron: #079b70;
+  --highway-chord-hit-bevel: #087952;
+  --highway-chord-hit-marker: #63e3af;
+  --highway-chord-hit-edge: #a0f5d6;
+  --highway-chord-miss-face-light: #ffa4a8;
+  --highway-chord-miss-fill: #f46b70;
+  --highway-chord-miss-chevron: #d92e3a;
+  --highway-chord-miss-bevel: #b2212c;
+  --highway-chord-miss-marker: #ff969c;
+  --highway-chord-miss-edge: #ffd1d4;
+  --highway-chord-ghost-face-light: #414b5b;
+  --highway-chord-ghost-fill: #303947;
+  --highway-chord-ghost-chevron: #465263;
+  --highway-chord-ghost-bevel: #202733;
+  --highway-chord-ghost-marker: #596677;
+  --highway-chord-ghost-edge: #778395;
 
   /* 3D highway: note pills synchronized with the 1–7 degree palette */
   --highway-note-second-extrusion: #94510d;
@@ -81,7 +112,7 @@
   --highway-note-seventh-text: #150a1c;
   --highway-note-blue-top: #38bdf8;
   --highway-note-blue-extrusion: #0284c7;
-  --highway-pill-ink: #ffffff;
+  --highway-pill-ink: #0b0f17;
   --highway-pill-outline: #000000;
 
   /* Type families */
@@ -123,6 +154,34 @@
   --focus-ring: 0 0 0 2px var(--color-primary);
 
   /* Semantic layer aliases (preserve Section 01 palette) */
+  --ui-accent: var(--color-primary);
+  --ui-surface: var(--bg-surface);
+  --feedback-hit: var(--color-secondary);
+  --feedback-miss: var(--color-danger);
+  --feedback-active: var(--color-primary);
+  --feedback-muted: var(--color-neutral);
+}
+
+/* Light appearance: scoped to the app root and styleguide preview wrappers. */
+:root[data-theme="light"],
+.practice-app.light,
+.sg-theme-light {
+  color-scheme: light;
+  --bg-canvas: #f2f3f7;
+  --bg-surface: #ffffff;
+  --bg-elevated: #e9edf4;
+  --border-subtle: #cbd3e0;
+  --color-primary: #b45309;
+  --color-secondary: #047857;
+  --color-tertiary: #7e22ce;
+  --color-danger: #b91c1c;
+  --color-neutral: #6b7280;
+  --text-primary: #111827;
+  --text-muted: #4b5563;
+  --ball-ring: #111827;
+  --shadow-surface: 0 2px 8px rgb(15 23 42 / 0.12);
+  --shadow-elevated: 0 8px 24px rgb(15 23 42 / 0.18);
+  --focus-ring: 0 0 0 2px var(--color-primary);
   --ui-accent: var(--color-primary);
   --ui-surface: var(--bg-surface);
   --feedback-hit: var(--color-secondary);

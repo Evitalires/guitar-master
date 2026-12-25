@@ -72,7 +72,9 @@ describe("highway songs", () => {
           const pill = scene.notes[index];
           if (!current || !pill) throw new Error(note.id);
           expect(current.id).toBe(note.id);
-          expect(staff.events[index]?.id).toBe(note.id);
+          expect(staff.events.filter((e) => e.kind === "note")[index]?.id).toBe(
+            note.id,
+          );
           expect(pill.id).toBe(note.id);
           const degree = degrees[(note.pitchClass - note.chordRoot + 12) % 12];
           const family = families[Number(degree?.at(-1)) - 1];
@@ -96,12 +98,16 @@ describe("highway songs", () => {
         }
       }
     }
-    expect(count).toBe(120);
+    expect(count).toBe(262);
   });
 
-  it("separates Ode's two open E attacks, and changes the G degree only with chord reference", () => {
+  it("separates Ode's two open B attacks, and changes the D degree only with chord reference", () => {
     const ode = HIGHWAY_SONGS[0];
-    const fixed = withDegreeRoot(ode, 0);
+    expect(ode.notes).toHaveLength(86);
+    expect(ode.loopBeats).toBe(80);
+    expect(ode.bars).toBe(20);
+    expect(ode.notes.at(-1)).toMatchObject({ midi: 67, duration: 1 });
+    const fixed = withDegreeRoot(ode, 7);
     const first = latestAttack(ode.notes, 0);
     expect(latestAttack(ode.notes, 0.999)).toBe(first);
     expect(latestAttack(ode.notes, 1)?.id).not.toBe(first?.id);
@@ -120,12 +126,13 @@ describe("highway songs", () => {
       expect(
         projectTravelPoint(f, z, -HIGHWAY_HIT_LATERAL, projection).x +
           SONG_GUTTER,
-      ).toBeCloseTo(84 + 160, 8);
+      ).toBeCloseTo(84 + 2 * 80, 8);
       const last =
-        (15 * HIGHWAY_TRAVEL_SPAN) / ode.loopBeats - HIGHWAY_HIT_LATERAL;
+        ((ode.notes.at(-1)?.beat ?? 0) * HIGHWAY_TRAVEL_SPAN) / ode.loopBeats -
+        HIGHWAY_HIT_LATERAL;
       expect(
         projectTravelPoint(0, z, last, projection).x + SONG_GUTTER,
-      ).toBeCloseTo(84 + 80, 8);
+      ).toBeCloseTo(84 + 2 * 80, 8);
     }
   });
 
@@ -137,7 +144,7 @@ describe("highway songs", () => {
         expect(note.string).toBeGreaterThanOrEqual(0);
         expect(note.string).toBeLessThanOrEqual(5);
         expect(note.fret).toBeGreaterThanOrEqual(0);
-        expect(note.fret).toBeLessThanOrEqual(8);
+        expect(note.fret).toBeLessThanOrEqual(24);
         expect((HIGHWAY_OPEN_MIDI[note.string] ?? 0) + note.fret).toBe(
           note.midi,
         );
@@ -170,9 +177,9 @@ describe("highway songs", () => {
       expect(songScrollSpeed(song)).toBeGreaterThan(0);
     }
 
-    // Ode to Joy: 80 BPM over 16 beats is a 12-second loop.
+    // Ode to Joy: 120 BPM over 80 beats is a 40-second loop.
     const ode = getHighwaySong("ode-to-joy");
-    expect(songScrollSpeed(ode)).toBeCloseTo(HIGHWAY_TRAVEL_SPAN / 12, 10);
+    expect(songScrollSpeed(ode)).toBeCloseTo(HIGHWAY_TRAVEL_SPAN / 40, 10);
 
     // One beat of travel takes exactly one beat of real time.
     const oneBeatTravel = (1 / ode.loopBeats) * HIGHWAY_TRAVEL_SPAN;
@@ -250,7 +257,7 @@ describe("highway songs", () => {
       }
     }
 
-    // Ode to Joy opens on the high e string, so bar one has an open string.
+    // Ode to Joy opens on the B string, so bar one has an open string.
     const firstBar = songBarVoicing(getHighwaySong("ode-to-joy"), 0);
     expect(firstBar.openStrings.length).toBeGreaterThan(0);
   });
@@ -290,9 +297,9 @@ describe("highway songs", () => {
       }
     }
 
-    // Open high e and B-string fret one both read as C4/E4 concert pitch.
+    // Open B sounds at B3.
     const ode = songStaffEvents(getHighwaySong("ode-to-joy"));
-    expect(ode[0]).toMatchObject({ pitchClass: 4, octave: 4, fret: 0 });
+    expect(ode[0]).toMatchObject({ pitchClass: 11, octave: 3, fret: 0 });
   });
 
   it("projects every note onto the scrolling rhythm chart", () => {
@@ -305,11 +312,12 @@ describe("highway songs", () => {
       expect(chart.pickup).toBe(song.pickup);
       expect(chart.bars).toBe(song.bars);
       expect(chart.loopBeats).toBe(song.loopBeats);
-      expect(chart.events).toHaveLength(song.notes.length);
+      const pitched = chart.events.filter((e) => e.kind === "note");
+      expect(pitched).toHaveLength(song.notes.length);
       expect(chart.chords).toHaveLength(song.bars);
 
-      for (let index = 0; index < chart.events.length; index += 1) {
-        const event = chart.events[index];
+      for (let index = 0; index < pitched.length; index += 1) {
+        const event = pitched[index];
         const note = song.notes[index];
         if (!event || !note) {
           continue;
@@ -342,8 +350,11 @@ describe("highway songs", () => {
       dotted: false,
       strum: "up",
     });
-    // Ode to Joy is all quarters, so nothing is beamed.
-    expect(ode.events.some((event) => event.beam)).toBe(false);
+    // The final bar opens with eighth notes.
+    expect(ode.events.find((event) => event.beat === 76)).toMatchObject({
+      value: 8,
+      dotted: false,
+    });
 
     const amazing = songRhythmChart(getHighwaySong("amazing-grace"));
     expect(amazing.pickup).toBe(1);
@@ -399,4 +410,50 @@ describe("highway songs", () => {
     ).events.filter((event) => event.value === 2);
     expect(amazingHalves.length).toBeGreaterThan(0);
   });
+});
+
+it("plays the reference TAB in 40 seconds with both silent beats and the written string changes", () => {
+  const song = getHighwaySong("ode-to-joy");
+  expect(song.bpm).toBe(120);
+  expect(song.timeSignature).toEqual([4, 4]);
+  // String/fret digit pairs followed by duration in eighths. R marks a rest.
+  const bars = [
+    "20:2 20:2 21:2 23:2",
+    "23:2 21:2 20:2 32:2",
+    "30:2 30:2 32:2 20:2",
+    "20:3 32:1 32:4",
+    "20:2 20:2 21:2 23:2",
+    "23:2 21:2 20:2 32:2",
+    "30:2 30:2 32:2 20:2",
+    "32:3 30:1 30:2 R:2",
+    "32:2 32:2 20:2 30:2",
+    "32:2 20:1 21:1 20:2 30:2",
+    "32:2 20:1 21:1 20:2 32:2",
+    "30:2 32:2 40:2 20:2",
+    "20:2 20:2 21:2 23:2",
+    "23:2 21:2 20:2 32:2",
+    "30:2 30:2 32:2 20:2",
+    "32:3 30:1 30:2 23:2",
+    "21:3 20:1 20:2 13:2",
+    "11:3 10:1 10:2 18:1 15:1",
+    "28:1 27:1 15:1 27:1 10:1 37:1 10:1 27:1",
+    "28:1 17:1 15:1 27:1 28:2 R:2",
+  ];
+  const score = songRhythmChart(song);
+  expect(
+    bars.map((_, bar) =>
+      score.events
+        .filter((e) => Math.floor(e.beat / 4) === bar)
+        .map((e) => {
+          const tab =
+            e.kind === "rest" ? "R" : `${6 - Number(e.string)}${e.fret}`;
+          return `${tab}:${e.duration * 2}`;
+        })
+        .join(" "),
+    ),
+  ).toEqual(bars);
+  expect(song.rests?.map((r) => r.beat)).toEqual([31, 79]);
+  expect(song.notes.filter((n) => n.beat === 31 || n.beat === 79)).toHaveLength(
+    0,
+  );
 });

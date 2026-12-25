@@ -24,6 +24,7 @@ import { loopSection } from "../src/renderer/player-lab";
 import { noteSpans, songRhythmChart } from "../src/renderer/rhythm-chart";
 import { type Landing, landings } from "../src/renderer/tempo-ball";
 import { PHRASE } from "../src/ui/styleguide-writing";
+import { recordedOde } from "./ode-fixture";
 
 const ode = getHighwaySong("ode-to-joy");
 const row = getHighwaySong("row-row-row");
@@ -34,6 +35,8 @@ function frame(
   length: number,
   q: number,
   targets?: Landing[],
+  chordEntryBeat = 0,
+  chordViewportBeat?: number,
 ) {
   const balls: number[] = [];
   const bars: number[] = [];
@@ -58,7 +61,7 @@ function frame(
     fillRect() {},
     fill() {},
     arc(_x: number, y: number, radius: number) {
-      if (radius === 5) balls.push(y);
+      if (radius === 8) balls.push(y);
     },
     ellipse() {},
     closePath() {},
@@ -112,6 +115,8 @@ function frame(
   };
   drawHighwayScene(ctx as unknown as CanvasRenderingContext2D, {
     mode: "scene",
+    chordEntryBeat,
+    chordViewportBeat,
     width: 840 - SONG_GUTTER,
     height: 220,
     songLoopBeats: length,
@@ -158,12 +163,12 @@ describe("Mock Loop written grid", () => {
       ).toHaveLength(0);
     }
   });
-  it("paints each stroke once with its chord name and exact duration", () => {
+  it("paints each stroke once with its markers, chord name and exact duration", () => {
     for (const [song, q, end, labels] of [
-      [EM_STUDY, 12, 244, ["Em"]],
-      [EM_STUDY, 16.5, 124, ["E5", "PM"]],
-      [GESTURE_STUDY, 0, 244, ["C"]],
-      [GESTURE_STUDY, 7, 164, ["×"]],
+      [EM_STUDY, 12, 244, ["0", "2", "2", "0", "0", "0", "Em"]],
+      [EM_STUDY, 16.5, 124, ["PM"]],
+      [GESTURE_STUDY, 0, 244, ["3", "2", "0", "1", "0", "C"]],
+      [GESTURE_STUDY, 7, 164, []],
     ] as const) {
       const drawn = frame(songHighwayScene(song), song.loopBeats, q);
       const matching = drawn.faces.filter(
@@ -199,11 +204,11 @@ describe("Mock Loop written grid", () => {
   });
 
   it("fits sixteen sixteenths or one whole note into the same 4/4 bar", () => {
-    const e = ode.notes[0];
+    const e = recordedOde.notes[0];
     if (!e) throw new Error("Missing melody");
     for (const count of [1, 16]) {
       const song = {
-        ...ode,
+        ...recordedOde,
         bars: 1,
         loopBeats: 4,
         notes: Array.from({ length: count }, (_, i) => ({
@@ -222,9 +227,12 @@ describe("Mock Loop written grid", () => {
       const first = drawn.faces[0];
       expect(first?.start).toBe(84);
       expect(first?.end).toBe(84 + 320 / count);
-      expect(drawn.labels[0]?.x).toBeLessThanOrEqual(104);
+      const labels = drawn.labels.filter((l) => l.text !== "Loop");
+      expect(drawn.labels.some((l) => l.text === "Loop")).toBe(true);
+      expect(drawn.seams[0]).toBeCloseTo(drawn.bars[1] ?? 0);
+      expect(labels[0]?.x).toBeLessThanOrEqual(104);
       if (count === 16)
-        expect(drawn.labels.slice(0, 2)).toEqual([
+        expect(labels.slice(0, 2)).toEqual([
           { text: "0", x: 94 },
           { text: "E", x: 94 },
         ]);
@@ -273,7 +281,7 @@ describe("Mock Loop written grid", () => {
       expect(latestAttack(events, 3)?.id).toBe("hold");
       expect(displayBeat(events, 4, true)).toBe(4);
     }
-    const e = ode.notes[0];
+    const e = recordedOde.notes[0];
     if (!e) throw new Error("Missing melody");
     const notes = PHRASE.events.flatMap((event) =>
       event.kind === "note"
@@ -292,7 +300,7 @@ describe("Mock Loop written grid", () => {
         : [],
     );
     const scene = songHighwayScene(
-      { ...ode, notes, loopBeats: PHRASE.loopBeats },
+      { ...recordedOde, notes, loopBeats: PHRASE.loopBeats },
       "fret",
       "degree",
       PHRASE,
@@ -338,6 +346,10 @@ describe("Mock Loop written grid", () => {
             const drawn = frame(scene, chart.loopBeats, tab);
             const x = SONG_START_X + (event.beat - staff) * SONG_BEAT_WIDTH;
             const face = drawn.faces.find((f) => Math.abs(f.start - x) < 1e-8);
+            if (event.kind === "rest") {
+              expect(face).toBeUndefined();
+              continue;
+            }
             expect(face?.end).toBeCloseTo(
               x + event.duration * SONG_BEAT_WIDTH,
               8,
@@ -353,4 +365,51 @@ describe("Mock Loop written grid", () => {
       }
     }
   });
+});
+
+it("promotes the first readable stroke after a seek or clipped predecessor and resets on each lap", () => {
+  const scene = songHighwayScene(EM_STUDY);
+  const labels = (beat: number, start = 0) =>
+    frame(scene, 32, beat, undefined, start)
+      .labels.filter((l) => l.x > SONG_START_X && l.x < SONG_START_X + 40)
+      .map((l) => l.text);
+  expect(labels(16.5)).toEqual(["PM"]);
+  expect(labels(16.5, 16.5)).toEqual(["0", "2", "2", "E5", "PM"]);
+  expect(
+    frame(scene, 32, 19).labels.some(
+      (l) => l.text === "E5" && l.x > SONG_START_X && l.x < SONG_START_X + 80,
+    ),
+  ).toBe(true);
+  const section = loopSection(EM_STUDY, 16.5, 17.5);
+  const repeated = frame(songHighwayScene(section), section.loopBeats, 0);
+  const names = repeated.labels.filter((l) => l.text === "E5");
+  expect(names.length).toBeGreaterThan(2);
+  expect((names[1]?.x ?? 0) - (names[0]?.x ?? 0)).toBeCloseTo(80);
+  const clipped = frame(scene, 32, 16.8);
+  expect(
+    clipped.labels.some((l) => l.text === "E5" && l.x < SONG_START_X + 16),
+  ).toBe(true);
+});
+
+it("keeps a moving repeat compressed across clipping and restores instructions at viewport entry", () => {
+  const scene = songHighwayScene(EM_STUDY);
+  // The prior E5 crosses the canvas edge mid-stroke. No second capsule should appear.
+  for (const beat of [16.45, 16.5, 16.65, 16.8, 16.99]) {
+    const left = SONG_START_X + (16.5 - beat) * SONG_BEAT_WIDTH;
+    const inRepeat = (l: { text: string; x: number }) =>
+      l.x > left && l.x < left + 40 && l.text !== "PM";
+    expect(
+      frame(scene, 32, beat, undefined, 0, 0).labels.filter(inRepeat),
+    ).toEqual([]);
+  }
+  const entered = frame(scene, 32, 16.8, undefined, 0, 16.8);
+  expect(
+    entered.labels.some((l) => l.text === "E5" && l.x < SONG_START_X + 16),
+  ).toBe(true);
+  const seek = frame(scene, 32, 16.5, undefined, 16.5, 16.5);
+  expect(
+    seek.labels.some(
+      (l) => l.text === "E5" && l.x > SONG_START_X && l.x < SONG_START_X + 40,
+    ),
+  ).toBe(true);
 });

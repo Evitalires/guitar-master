@@ -8,7 +8,12 @@ interface Props {
   unit?: string;
   disabled?: boolean;
   id?: string;
+  hideLabel?: boolean;
+  dataPart?: string;
+  oninput?: (value: number) => void;
 }
+
+const uid = $props.id();
 
 let {
   label,
@@ -18,24 +23,36 @@ let {
   step = 1,
   unit = "",
   disabled = false,
-  id = "ui-slider",
+  id = uid,
+  hideLabel = false,
+  dataPart,
+  oninput,
 }: Props = $props();
+
+function handleInput(event: Event & { currentTarget: HTMLInputElement }): void {
+  value = event.currentTarget.valueAsNumber;
+  oninput?.(value);
+}
 </script>
 
-<div class="ui-slider" class:disabled>
+<div class="ui-slider" class:disabled class:compact={hideLabel} data-part={dataPart}>
   <div class="ui-slider-head">
-    <label class="ui-slider-label" for={id}>{label}</label>
+    {#if !hideLabel}
+      <label class="ui-slider-label" for={id}>{label}</label>
+    {/if}
     <span class="ui-slider-value">{value}{unit}</span>
   </div>
   <input
     {id}
     class="ui-slider-input"
     type="range"
+    aria-label={hideLabel ? label : undefined}
     {min}
     {max}
     {step}
     {disabled}
-    bind:value
+    value={value}
+    oninput={handleInput}
   />
 </div>
 
@@ -43,6 +60,7 @@ let {
   .ui-slider {
     display: grid;
     gap: var(--space-1);
+    min-width: 0;
   }
 
   .ui-slider.disabled {
@@ -54,6 +72,10 @@ let {
     align-items: baseline;
     justify-content: space-between;
     gap: var(--space-2);
+  }
+
+  .ui-slider.compact .ui-slider-head {
+    justify-content: flex-end;
   }
 
   .ui-slider-label {
@@ -71,6 +93,7 @@ let {
 
   .ui-slider-input {
     width: 100%;
+    min-height: 28px;
     accent-color: var(--color-primary);
     cursor: pointer;
   }

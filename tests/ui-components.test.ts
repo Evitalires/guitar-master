@@ -266,7 +266,7 @@ describe("core UI components", () => {
 
   it("drives the highway and the static neck from the shared clock", async () => {
     const highway = await readComponent("HighwayCanvas.svelte");
-    expect(highway).toContain("clock?: PlaybackClock");
+    expect(highway).toContain("clock?: ProjectionClock");
     expect(highway).toContain("clock.progressAt");
     expect(highway).toContain("HIGHWAY_HIT_LATERAL");
     // A note reaches the hit line exactly on its beat.
@@ -275,6 +275,7 @@ describe("core UI components", () => {
     expect(highway).toContain("chevronPhase");
 
     const neck = await readComponent("SongFretboard.svelte");
+    expect(neck).toContain('clock: Pick<PlaybackClock, "loopAt">');
     expect(neck).toContain("data-beat");
     expect(neck).toContain("activeClock.loopAt(now)");
     expect(neck).toContain("latestAttack(attacks, beat)");
@@ -502,6 +503,99 @@ describe("core UI components", () => {
     expect(data).toContain("Ghost Sway");
   });
 
+  it("matches timeline loop markers to the metronome width", async () => {
+    const app = await Bun.file(
+      new URL("../src/App.svelte", import.meta.url),
+    ).text();
+    expect(app).toContain('data-part="Timeline.Start"');
+    expect(app).toContain('data-part="Timeline.End"');
+    expect(app).toContain('data-part="Transport.Metronome"');
+    expect(app).toContain('title="Set the loop start at the current beat"');
+    expect(app).toContain('title="Set the loop end at the current beat"');
+    expect(app).toMatch(
+      /\.loop-markers button\[data-part="Timeline\.Start"\][\s\S]*?\.player-panel>button\[data-part="Transport\.Metronome"\][\s\S]*?width: 39px;/,
+    );
+    expect(app).toMatch(
+      /\.lab \.player-panel>\.loop-markers\{flex:0 0 auto;width:auto\}/,
+    );
+    expect(app).toMatch(
+      /\.lab \.player-panel>button\[data-part="Transport\.Metronome"\]\{flex:0 0 39px;width:39px;min-width:39px\}/,
+    );
+  });
+
+  it("matches the Practice Lab guitar sound control to the metronome width", async () => {
+    const app = await Bun.file(
+      new URL("../src/App.svelte", import.meta.url),
+    ).text();
+    expect(app).toMatch(
+      /\.player-panel>button\[data-part="Transport\.Metronome"\],\s*\.player-panel>button\[data-part="Audio\.guitar"\][\s\S]*?width: 39px;/,
+    );
+    expect(app).toMatch(
+      /\.lab \.player-panel>button\[data-part="Audio\.guitar"\],\s*\.lab \.player-panel>button\[data-part="Transport\.Metronome"\]\{flex:0 0 39px;width:39px;min-width:39px\}/,
+    );
+  });
+
+  it("places the Practice Lab view, tempo, and layers controls beside the stage status", async () => {
+    const app = await Bun.file(
+      new URL("../src/App.svelte", import.meta.url),
+    ).text();
+    const status = app.indexOf('data-part="Stage.Status"');
+    const headOptions = app.indexOf('class="lane-head-options"', status);
+    const view = app.indexOf('data-part="Stage.View"', headOptions);
+    const tempo = app.indexOf('data-part="Transport.Tempo"', view);
+    const layers = app.indexOf('data-part="Stage.Layers"', tempo);
+    const feedback = app.indexOf("{@render timingFeedback()}", layers);
+    const options = app.indexOf('data-part="Stage.Options"', feedback);
+    expect(status).toBeGreaterThan(-1);
+    expect(headOptions).toBeGreaterThan(status);
+    expect(view).toBeGreaterThan(headOptions);
+    expect(tempo).toBeGreaterThan(view);
+    expect(layers).toBeGreaterThan(tempo);
+    expect(feedback).toBeGreaterThan(layers);
+    expect(options).toBeGreaterThan(feedback);
+  });
+
+  it("places the Practice Lab guitar sound control immediately before metronome", async () => {
+    const app = await Bun.file(
+      new URL("../src/App.svelte", import.meta.url),
+    ).text();
+    const guitar = app.indexOf(
+      'data-part="Audio.guitar"',
+      app.indexOf('data-part="Transport.Loop"'),
+    );
+    const metronome = app.indexOf('data-part="Transport.Metronome"');
+    expect(guitar).toBeGreaterThan(-1);
+    expect(metronome).toBeGreaterThan(guitar);
+    expect(app.slice(guitar, metronome)).toContain('uiIcon("guitar")');
+  });
+
+  it("shows an accumulated passed-loop count beside the Loop label", async () => {
+    const app = await Bun.file(
+      new URL("../src/App.svelte", import.meta.url),
+    ).text();
+    expect(app).toContain('class="loop-count" data-part="Transport.LoopCount"');
+    expect(app).toContain("loopsPassed += 1");
+    expect(app).toContain("loopsPassed = 0");
+    expect(app).toContain("aria-label={`${loopsPassed} loops passed`}");
+  });
+
+  it("routes the R shortcut through the Restart transport action", async () => {
+    const app = await Bun.file(
+      new URL("../src/App.svelte", import.meta.url),
+    ).text();
+    expect(app).toContain(
+      'window.addEventListener("keydown", handleTransportShortcut)',
+    );
+    expect(app).toContain('event.key.toLowerCase() !== "r"');
+    expect(app).toContain(
+      "event.target.closest('input, textarea, select, [role=\"textbox\"]')",
+    );
+    expect(app).toContain("resetPass();");
+    expect(app).toContain(
+      'window.removeEventListener("keydown", handleTransportShortcut)',
+    );
+  });
+
   it("previews standalone rhythm and TAB notation specimens in rhythm", async () => {
     const styleguide = await Bun.file(
       new URL("../src/ui/StyleguideView.svelte", import.meta.url),
@@ -607,7 +701,7 @@ describe("core UI components", () => {
     expect(rhythm).toContain("chartX(event.beat)");
     expect(rhythm).toContain("playing?: boolean");
     // The Mock Loop path translates the chart under a shared fixed playhead.
-    expect(rhythm).toContain("clock?: PlaybackClock");
+    expect(rhythm).toContain('clock?: Pick<PlaybackClock, "loopAt">');
     expect(rhythm).toContain("rv-track");
     expect(rhythm).toContain("rv-playhead");
     expect(rhythm).toContain("translate3d");
@@ -747,12 +841,13 @@ describe("core UI components", () => {
     expect(transition).toContain("◇");
     expect(transition).not.toContain("--fret-degree");
     expect(transition).toContain("--pill-height");
+    expect(transition).toContain("font-size: 18px");
     expect(transition).not.toMatch(/\.live|renderer\/|duration|offset/);
     expect(transition).not.toContain('class="below"');
 
     const cues = await readComponent("HighwayCues.svelte");
     expect(cues).toContain("<TechniquePill");
-    expect(cues).toContain("techniqueFrame");
+    expect(cues).toContain("songPillSize");
     expect(cues).toContain("scale(var(--scale))");
     expect(cues).not.toMatch(/\.badge|\.symbol|\.pill-face|--live-pill/);
 

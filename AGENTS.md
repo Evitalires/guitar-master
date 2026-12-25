@@ -1,22 +1,22 @@
-# Guitar Practice Lab
+# Guitar Master
 
-## Gobierno
-Rige AGENTS.md, luego docs/decisions.md. Ante contradicciones entre documentos o con ideas centrales, detente y pide feedback antes de programar. Lee docs/permissions.md antes de comandos o ediciones sensibles. Respeta niveles y bloqueos. docs/test.md siempre de solo lectura en ejecución.
+Aplica AGENTS.md y luego docs/decisions.md. Si hay contradicciones con otros documentos o principios del proyecto, pide aclaración antes de programar. Consulta docs/permissions.md antes de acciones sensibles. Respeta sus niveles y bloqueos. docs/test.md es de solo lectura.
 
-**Router de modelos: SUSPENDIDO temporalmente para benchmarks.** Hasta autorización explícita del usuario para reactivarlo, el agente principal no aplica .agents/skills/task-router/SKILL.md, no ejecuta el selector y no realiza selección automática, sustitución de modelos ni delegación a otros modelos, incluida la revisión delegada. Ejecuta las tareas con el modelo seleccionado manualmente por el usuario; si una revisión independiente es necesaria y no está disponible, informa la limitación y conserva las aprobaciones obligatorias. Los ejecutores no delegan. Se conservan intactos el router, su skill y las reglas de enrutamiento para su posterior reactivación. Las demás reglas del harness siguen vigentes.
+Usa el modelo elegido por el usuario. El enrutamiento automático sigue suspendido. Sin autorización explícita, no uses task-router ni el selector. Tampoco sustituyas modelos ni delegues tareas o revisiones. Los ejecutores no delegan. Si falta una revisión independiente obligatoria, indícalo y conserva las aprobaciones pendientes. Mantén desactivada la recogida automática de telemetría.
 
-## Invariantes
-- TypeScript strict + noUncheckedIndexedAccess, Svelte 5 runes. Sin any injustificado, export let ni $:.
-- Canvas 2D a 60 fps y AudioWorklet + Worker nunca disparan reactividad Svelte por frame.
-- Activa ui-design-system antes de tocar src/ui o src/renderer y highway-renderer para Canvas. Solo var(--token) de theme.css y PALETTE de palette.ts respectivamente. Sin hex fuera de esos archivos. Primitivas y aprobación visual en styleguide antes de integrar.
+## Desarrollo
+
+Elige el método según la tarea. Busca los símbolos relevantes y consulta solo el contexto necesario. Para retomar trabajo usa docs/current.md. Consulta docs/decisions.md antes de cambiar arquitectura, stack o algoritmos y docs/sdd.md para contratos. Si el cliente no carga skills, lee el SKILL.md correspondiente en `.agents/skills/<nombre>/`.
+
+- TypeScript estricto con noUncheckedIndexedAccess. Svelte 5 con runes. Evita any injustificado, `export let` y `$:`.
+- Mantén Canvas 2D a 60 fps. Evita reactividad Svelte por frame desde Canvas, AudioWorklet o Worker.
+- Antes de tocar src/ui o src/renderer aplica ui-design-system. Para Canvas aplica también highway-renderer. Usa var(--token) de theme.css en UI y PALETTE de palette.ts en Canvas. Sin códigos hex fuera de esos archivos. Valida primitivas y variantes en el styleguide y espera aprobación visual antes de integrar.
 - Consulta Modern Web Guidance (modern-web-guidance-plugin) para APIs web modernas, CSS, rendimiento o accesibilidad.
+- Antes de cambiar reproductor o pedagogía consulta docs/phase-0/README.md. Distingue auditoría de propuestas. Verifica identidad musical y continuidad entre vistas con Mock Loop según docs/phase-0/player-lab.md. Distingue simulación, medición y aprobación visual.
+- Mantén las ayudas opcionales y la práctica sin revisión obligatoria. Separa desempeño asistido de recuerdo independiente. Para fases consulta docs/phase-0/roadmap.md y para lecciones docs/examples/AUG_MUSIC_THEORY/lecciones/INDEX.md.
 
-## Contexto en docs/
-Desde la raíz, `bun .agents/context.ts adr|lesson|ui|progress [texto]` lista encabezados o recupera secciones. Busca primero símbolos. Lee secciones pertinentes y amplía si hay dependencias o incertidumbre.
-- current.md para continuidad y phase-1.md para avances de Tiempo. decisions.md para decisiones técnicas y de producto antes de cambiar arquitectura, stack o algoritmos. sdd.md para contratos y examples.md para ejemplos. harness-roadmap.md para el registro de tareas del harness (recupéralas con bun .agents/context.ts harness H-XXX).
-- Antes de cambiar reproductor o pedagogía consulta phase-0/README.md. Distingue auditoría de propuestas. Antes de implementar fases identifica la salida en phase-0/roadmap.md. Para lecciones usa examples/AUG_MUSIC_THEORY/lecciones/INDEX.md.
-- Reproductor: verifica identidad musical y continuidad temporal entre vistas con Mock Loop (phase-0/player-lab.md). Documenta simulación, medición y aprobación visual pendiente.
-- Conserva ayudas opcionales, práctica sin revisión obligatoria y distinción entre desempeño asistido y recuerdo independiente.
+## Verificación
 
-## Cierre
-Aplica verify-and-close y docs/test.md. Tras la última edición ejecuta bun run check y bun test, también bun run build al cerrar fase o tocar audio, workers o renderer. Tras dos fallos del mismo problema detente y aplica el cortafuegos, incluso si cambió el modelo. Consulta lessons.md ante fallos o aprendizajes (tres puntos). Actualiza progress.md al completar, cambiar de fase o bloquearte y current.md si cambia el estado.
+Tras la última edición ejecuta `bun run verify` (check y tests). Añade `--build` al cerrar una fase o tocar audio, workers o renderer. Cumple las pruebas aplicables de docs/test.md. Tras dos fallos del mismo problema, incluso al cambiar de modelo, detente y aplica el cortafuegos. Consulta verify-and-close para alternativas y bloqueos.
+
+Informa del resultado y de lo pendiente. Actualiza docs/current.md si cambia el estado del proyecto. Reserva docs/progress.md para hitos, cambios de fase y bloqueos, y docs/lessons.md para incidentes con aprendizaje reutilizable.

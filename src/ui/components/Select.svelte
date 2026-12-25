@@ -10,20 +10,44 @@ interface Props {
   value?: string;
   disabled?: boolean;
   id?: string;
+  hideLabel?: boolean;
+  dataPart?: string;
+  onchange?: (value: string) => void;
 }
+
+const uid = $props.id();
 
 let {
   label,
   options,
   value = $bindable(""),
   disabled = false,
-  id = "ui-select",
+  id = uid,
+  hideLabel = false,
+  dataPart,
+  onchange,
 }: Props = $props();
+
+function handleChange(
+  event: Event & { currentTarget: HTMLSelectElement },
+): void {
+  value = event.currentTarget.value;
+  onchange?.(value);
+}
 </script>
 
-<div class="ui-select">
-  <label class="ui-select-label" for={id}>{label}</label>
-  <select {id} class="ui-select-control" bind:value {disabled}>
+<div class="ui-select" data-part={dataPart}>
+  {#if !hideLabel}
+    <label class="ui-select-label" for={id}>{label}</label>
+  {/if}
+  <select
+    {id}
+    class="ui-select-control"
+    aria-label={hideLabel ? label : undefined}
+    value={value}
+    {disabled}
+    onchange={handleChange}
+  >
     {#each options as option (option.value)}
       <option value={option.value}>{option.label}</option>
     {/each}
@@ -34,6 +58,7 @@ let {
   .ui-select {
     display: grid;
     gap: var(--space-1);
+    min-width: 0;
   }
 
   .ui-select-label {
@@ -43,7 +68,8 @@ let {
   }
 
   .ui-select-control {
-    min-height: 36px;
+    width: 100%;
+    min-height: 40px;
     padding: 0 var(--space-3);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);

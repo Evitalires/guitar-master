@@ -13,6 +13,71 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 - **Regla preventiva:** Regla concreta o check automático para que no vuelva a ocurrir.
 ```
 
+### [2026-12-19] L-053 [svelte] Orden de dependencias en Practice Lab
+- **Síntoma:** Biome detectó tres usos de projected antes de su declaración en App.svelte. La vista se montaba en Chrome.
+- **Causa raíz:** Se insertó simulationSection antes del estado de reproducción al incorporar los escenarios.
+- **Regla preventiva:** Declarar el estado antes de los derivados que lo consumen y leer el informe completo del formateador antes de repetir la comprobación.
+
+### [2026-12-19] L-052 [harness] Ejecución anidada de node:test
+- **Síntoma:** El ensayo de fallo inducido en Node devolvió código cero al ejecutarse desde otra prueba Node.
+- **Causa raíz:** Al heredar NODE_TEST_CONTEXT, el ejecutor detectó recursión, omitió los archivos y terminó con éxito.
+- **Regla preventiva:** Excluir esa variable al iniciar un ejecutor independiente y exigir evidencia TAP de pruebas aprobadas sin omisiones antes de publicar el recibo.
+
+### [2026-12-19] L-051 [harness] Paridad de aserciones entre runtimes
+- **Síntoma:** Coincidieron las 468 llamadas a expect del harness, pero tres controles dieron resultados distintos.
+- **Causa raíz:** Los comparadores parciales de arrays, la coerción numérica y las propiedades con valor undefined tenían semánticas distintas en el adaptador y en Bun.
+- **Regla preventiva:** Comparar aceptación y rechazo por operación con Bun como referencia y distinguir los casos parametrizados por valor al comprobar la cobertura.
+
+### [2026-12-19] L-050 [harness] Etiquetas de cierre en Windows
+- **Síntoma:** Cuatro pruebas fallaron al no reconocer los campos de cierre.
+- **Causa raíz:** Una edición leyó UTF-8 con la codificación local y alteró acentos y separadores en state.ts.
+- **Regla preventiva:** Especificar UTF-8 para lectura y escritura y probar etiquetas acentuadas en ambos runtimes.
+
+### [2026-12-19] L-049 [harness] Aislamiento de informes
+- **Síntoma:** Falló la primera prueba de informes con Bun en un directorio temporal.
+- **Causa raíz:** La prueba dependía de un programa intermedio con bun -e y no conservaba el diagnóstico del proceso. No se determinó el error exacto del primer intento.
+- **Regla preventiva:** Invocar directamente usage.ts con el ejecutable de Bun de la prueba, entradas sintéticas y diagnóstico de fallo explícito.
+
+### [2026-12-18] L-048 [harness] Turno completo sin entregable
+- **Síntoma:** En GM02 faltaron el módulo SVG, las pruebas y la documentación en B en la segunda ronda y en A al reanudarla. La comprobación del paso 10 detectó el segundo caso de inmediato. Los pasos 12 y 13 devolvieron BLOCKED_TOOL y UNAVAILABLE respectivamente con salida cero y sin archivo.
+- **Causa raíz:** El estado de finalización acredita el cierre del turno, sin comprobar la entrega. El paso 14 registró cuatro ejecuciones fallidas pese al cierre correcto de la CLI. Los pasos 15 y 16 registraron código −1 en la prueba aritmética tanto en el control como en un repositorio vacío. La causa de la ausencia de archivos sigue sin determinar.
+- **Regla preventiva:** En GM02, ejecutar `benchmarks/gm02/submission.py` con la base y el ejercicio previstos al terminar cada intento, antes de lanzar el siguiente. Conservar el fallo y detener el piloto si falta la entrega.
+
+### [2026-12-18] L-047 [harness] Preparación de GM02
+- **Síntoma:** Dos entregas del candidato registraron EBADF durante la instalación dentro del turno medido.
+- **Causa raíz:** La preparación bajo demanda incluyó el acceso al directorio temporal en el tiempo de solución. No se comprobó la equivalencia de ese acceso antes de medir.
+- **Regla preventiva:** Preparar la instalación congelada y validar permisos en ambos entornos antes del inicio. Repetir los pares afectados con autorización.
+
+### [2026-12-18] L-046 [harness] Consumo por turno en sesiones largas
+- **Síntoma:** El contador acumulado excedió el consumo del turno en 10 de 14 turnos medibles.
+- **Causa raíz:** El acumulado de hilo puede incluir peticiones anteriores al inicio del intervalo observado.
+- **Regla preventiva:** Contrastar incrementos de petición con el total del turno y restar solo una base de hilo conocida. Mantener el contraste pendiente si falta esa base.
+
+### [2026-12-18] L-045 [harness] Recibo anterior tras un fallo inicial
+- **Síntoma:** Una comprobación fallida por un enlace roto al inicio podía dejar disponible el recibo de una ejecución anterior.
+- **Causa raíz:** La invalidación ocurría después de validar el estado y calcular la huella.
+- **Regla preventiva:** Invalidar el recibo si falla la inspección inicial y probar que ni un fallo ni un cambio de estado durante los comandos deja un éxito reutilizable.
+
+### [2026-12-18] L-044 [harness] Resultados de intentos con varias peticiones
+- **Síntoma:** Una petición sin veredicto volvía desconocido el recuento de fallos aunque otra del mismo intento registrara el fallo.
+- **Causa raíz:** Se comprobaba la ausencia de resultados por fila antes de agrupar las peticiones por intento.
+- **Regla preventiva:** Agrupar por intento dentro de la tarea y probar resultados parciales en ambos órdenes, con reintentos y veredicto final separados.
+
+### [2026-12-18] L-043 [harness] Totales de peticiones del adaptador GM01
+- **Síntoma:** La documentación repetía un total de 67 aunque los cuatro recuentos daban 69.
+- **Causa raíz:** Se contrastaron las métricas por turno con el CSV, pero el total de peticiones se transcribió sin calcular la suma de los registros locales.
+- **Regla preventiva:** Sumar programáticamente los recuentos por turno, distinguir peticiones de llamadas y comprobar los totales publicados contra la tabla.
+
+### [2026-12-18] L-042 [harness] Procedencia de campos de telemetría
+- **Síntoma:** La lectura estructurada rechazó los cuatro turnos GM01 al exigir model en la raíz del payload de sesión.
+- **Causa raíz:** La búsqueda por nombre había aceptado un campo anidado. Los datos sintéticos suponían un modelo directo de sesión.
+- **Regla preventiva:** Obtener el modelo de turn_context, contrastar cada petición y probar campos anidados engañosos, reordenación y registros incompletos antes de comparar con los datos autorizados.
+
+### [2026-12-18] L-041 [harness] Comandos de hooks en copias aisladas
+- **Síntoma:** `bun run harness:doctor` se detuvo en doctor.ts:79 con `Pre-hook configuration mismatch` aunque la suite pasó.
+- **Causa raíz:** El diagnóstico espera un comando relativo y hooks.json fija las tres rutas a una máquina y un directorio.
+- **Regla preventiva:** En H-012 comprobar el mismo contrato para pre, post y stop desde dos raíces distintas. Verificar aparte la ejecución real del cliente.
+
 ### [2026-12-14] L-040 [timing] Primer cuadro tras reanudar
 - **Síntoma:** En Edge, al iniciar [2,6) sin cuenta, el primer ID desaparecía un cuadro y regresaba sin cambiar de recorrido.
 - **Causa raíz:** El primer cuadro ya estaba en cola antes de fijar el ancla. Con ancla en 100 ms y lectura en 96 ms, el reloj extrapolaba hacia atrás y simulaba una entrada negativa.

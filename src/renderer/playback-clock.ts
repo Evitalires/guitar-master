@@ -47,7 +47,7 @@ export interface AttackOccurrence {
 }
 
 export class PlaybackClock {
-  private readonly loopStart: number;
+  private loopStart: number;
   private traversal = 0;
   private traversalStart: number;
   private loopBeats: number;
@@ -103,6 +103,54 @@ export class PlaybackClock {
 
   getLoopBeats(): number {
     return this.loopBeats;
+  }
+
+  getLoopStart(): number {
+    return this.loopStart;
+  }
+
+  getLoopEnd(): number {
+    return this.loopStart + this.loopBeats;
+  }
+
+  getTraversal(): number {
+    return this.traversal;
+  }
+
+  getSpeed(): number {
+    return this.speed;
+  }
+
+  /**
+   * Updates the active loop interval on this persistent clock instance.
+   * Preserves the playhead position whenever it remains inside the new range.
+   */
+  setLoopRange(
+    loopStart: number,
+    loopBeats: number,
+    nowMs: number,
+    options: { readonly preserveTraversal?: boolean } = {},
+  ): void {
+    if (!Number.isFinite(loopStart) || loopStart < 0) {
+      throw new RangeError("Loop start must be finite and nonnegative");
+    }
+    const nextLength = loopLength(loopBeats);
+    const current = this.absoluteAt(nowMs);
+    const currentVisible = Math.max(0, this.positionAt(nowMs));
+    const insideNewRange =
+      currentVisible >= loopStart && currentVisible < loopStart + nextLength;
+    const target =
+      current < 0 ? current : insideNewRange ? currentVisible : loopStart;
+    const changedRange =
+      loopStart !== this.loopStart || nextLength !== this.loopBeats;
+    this.loopStart = loopStart;
+    this.loopBeats = nextLength;
+    if (!changedRange) return;
+    if (options.preserveTraversal && insideNewRange) {
+      this.reanchor(target, nowMs);
+    } else {
+      this.beginTraversal(target, nowMs);
+    }
   }
 
   getBpm(): number {
@@ -251,6 +299,11 @@ export class PlaybackClock {
   /** Moves the playhead to an absolute beat without leaving the loop. */
   seek(beat: number, nowMs: number): void {
     this.beginTraversal(this.wrap(beat), nowMs);
+  }
+
+  /** First visible beat after a seek. Subsequent laps start with fresh context. */
+  getTraversalStart(): number {
+    return this.traversalStart;
   }
 
   private beginTraversal(beat: number, nowMs: number): void {

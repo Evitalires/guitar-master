@@ -15,6 +15,12 @@ import {
   deadRake,
   loadBridge,
 } from "./clean-guitar";
+import type { GuitarInstrument } from "./instrument-library";
+
+/** Initial configurable scheduler parameters (ADR-015 · P3). */
+export const DEFAULT_PUMP_INTERVAL_MS = 25;
+export const DEFAULT_LOOKAHEAD_MS = 120;
+export const DEFAULT_LATE_GRACE_MS = 15;
 
 /** Each run owns and cancels its queued sources. */
 export class LabBacking {
@@ -42,6 +48,9 @@ export class LabBacking {
     startBeat: number,
     practice?: {
       context: AudioContext;
+      bridge?: BridgeBank;
+      instrument?: () => GuitarInstrument | undefined;
+      guitarOutput?: AudioNode;
       loop: boolean;
       onCue: (untilMs: number) => void;
       onGuitarCue?: (untilMs: number) => void;
@@ -74,23 +83,38 @@ export class LabBacking {
         interrupted = false;
       }
       queue.fill(now, (voice, delayMs, pluck, rake) => {
-        if (voice === "rake" && rake)
+        if (voice === "rake" && rake) {
+          practice?.onGuitarCue?.(
+            now + delayMs + rake.duration * clock.millisecondsPerQuarter(),
+          );
           return deadRake(
             context,
             audioNow + delayMs / 1000,
             rake.strum.direction,
             (rake.duration * clock.millisecondsPerQuarter()) / 1000,
+            practice?.guitarOutput,
           );
+        }
         if (pluck) {
           practice?.onGuitarCue?.(now + delayMs + pluck.durationMs);
-          if (!practice && this.samples)
+          const instrument = practice?.instrument?.();
+          const bank =
+            instrument?.bank ?? (practice ? practice.bridge : this.samples);
+          if (bank)
             return cleanString(
               context,
-              this.samples,
+              bank,
               pluck,
               audioNow + delayMs / 1000,
+              instrument?.id,
+              practice?.guitarOutput,
             );
-          return playString(context, pluck, audioNow + delayMs / 1000);
+          return playString(
+            context,
+            pluck,
+            audioNow + delayMs / 1000,
+            practice?.guitarOutput,
+          );
         }
         if (voice === "guitar" || voice === "rake")
           throw new Error("Missing pluck");
@@ -100,7 +124,7 @@ export class LabBacking {
     };
     context.addEventListener("statechange", pump);
     pump();
-    const timer = window.setInterval(pump, 25);
+    const timer = window.setInterval(pump, DEFAULT_PUMP_INTERVAL_MS);
     return () => {
       window.clearInterval(timer);
       context.removeEventListener("statechange", pump);
@@ -140,14 +164,14 @@ export class LabQueue {
     const beat = this.clock.loopAt(now).absoluteBeat;
     // Drop stale cues if the page was throttled instead of replaying a burst.
     const until = Math.min(
-      beat + 120 / ms,
+      beat + DEFAULT_LOOKAHEAD_MS / ms,
       this.loop ? Number.POSITIVE_INFINITY : this.clock.getLoopBeats(),
     );
     if (until <= this.cursor) return;
     const cues = planPulses(
       this.pulses,
       this.clock.getLoopBeats(),
-      Math.max(this.cursor, beat - 15 / ms),
+      Math.max(this.cursor, beat - DEFAULT_LATE_GRACE_MS / ms),
       until,
       this.mix,
     );
@@ -160,7 +184,7 @@ export class LabQueue {
       source.onended = () => this.queued.delete(source);
     }
     const length = this.clock.getLoopBeats();
-    const from = Math.max(this.cursor, beat - 15 / ms);
+    const from = Math.max(this.cursor, beat - DEFAULT_LATE_GRACE_MS / ms);
     for (
       let lap = Math.max(0, Math.floor(from / length));
       lap * length < until;
@@ -279,7 +303,12 @@ export function practiceGuitar(
 }
 
 // A bright pluck loses its upper partials faster than its fundamental.
-function playString(context: AudioContext, note: Pluck, start: number) {
+function playString(
+  context: AudioContext,
+  note: Pluck,
+  start: number,
+  output: AudioNode = context.destination,
+) {
   const duration = note.durationMs / 1000;
   const at =
     start +
@@ -306,7 +335,7 @@ function playString(context: AudioContext, note: Pluck, start: number) {
     attack + (end - attack) * 0.72,
   );
   envelope.gain.exponentialRampToValueAtTime(0.0001, end);
-  source.connect(tone).connect(envelope).connect(context.destination);
+  source.connect(tone).connect(envelope).connect(output);
   source.start(at);
   source.stop(end);
   return source;

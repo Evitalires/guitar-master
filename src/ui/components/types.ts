@@ -48,7 +48,25 @@ export type StatusKind =
   | "position"
   | "level"
   | "locked"
-  | "active";
+  | "active"
+  | "error";
+
+export type SettingsIcon =
+  | "practice"
+  | "playback"
+  | "notation"
+  | "visualization"
+  | "input"
+  | "appearance"
+  | "diagnostics"
+  | "developer";
+
+export interface SettingsNavItem {
+  readonly id: string;
+  readonly label: string;
+  readonly icon: SettingsIcon;
+  readonly disabled?: boolean;
+}
 
 export type LibraryBadgeTone = "neutral" | "primary" | "secondary" | "tertiary";
 
