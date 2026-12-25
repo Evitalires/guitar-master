@@ -105,8 +105,33 @@ export interface ProjectedTravelSpan {
 export const SONG_BEAT_WIDTH = 80;
 export const SONG_START_X = 84;
 export const SONG_GUTTER = 26;
+export const LEGACY_HIGHWAY_HIT_X = 230;
 export function practiceStartX(stageWidth: number) {
   return stageWidth > 0 ? Math.max(SONG_GUTTER, stageWidth / 4) : SONG_START_X;
+}
+
+/**
+ * Canonical geometry contract shared across heterogeneous Practice Lab
+ * segments (Scale / Chord / Song). Invariant across all 9 transitions.
+ */
+export interface UnifiedHighwayGeometry {
+  readonly startX: number;
+  readonly gutterWidth: number;
+  readonly beatWidth: number;
+  readonly stringCount: 6;
+  readonly legacyHitX: typeof LEGACY_HIGHWAY_HIT_X;
+}
+
+export function computeUnifiedHighwayGeometry(
+  stageWidth: number,
+): UnifiedHighwayGeometry {
+  return {
+    startX: practiceStartX(stageWidth),
+    gutterWidth: SONG_GUTTER,
+    beatWidth: SONG_BEAT_WIDTH,
+    stringCount: 6,
+    legacyHitX: LEGACY_HIGHWAY_HIT_X,
+  };
 }
 
 /** CSS positions in one untranslated staff lap. Only barlines reserve ink

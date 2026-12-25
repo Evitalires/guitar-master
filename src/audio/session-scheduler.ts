@@ -108,6 +108,22 @@ function collectTimelineAttacks(timeline: SessionTimeline): {
   return out;
 }
 
+export type ActiveAudioSchedulerMode = "session" | "legacy" | "none";
+
+/**
+ * Guarantees mutual exclusion between `SessionAudioScheduler` and legacy
+ * `LabBacking`: only ONE scheduler may ever produce audio at a given instant.
+ */
+export function selectActiveAudioSchedulerMode(params: {
+  readonly lab: boolean;
+  readonly sessionActive: boolean;
+  readonly waitMode: boolean;
+}): ActiveAudioSchedulerMode {
+  if (params.waitMode) return "none";
+  if (params.lab && params.sessionActive) return "session";
+  return "legacy";
+}
+
 export class SessionAudioScheduler {
   readonly lookaheadMs: number;
   readonly lateGraceMs: number;

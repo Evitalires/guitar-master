@@ -465,3 +465,108 @@ export function findSegmentAtBeat(
   }
   return null;
 }
+
+/** Metadata describing a boundary between consecutive playable segments. */
+export interface SessionSegmentBoundary {
+  readonly segmentId: string;
+  readonly entryId: string;
+  readonly kind: SessionSegmentKind;
+  readonly title: string;
+  readonly startBeat: number;
+  readonly endBeat: number;
+}
+
+/** Pure boundary metadata (kept decoupled from visual styling pending P4 review). */
+export function getSessionSegmentBoundaries(
+  timeline: SessionTimeline,
+): readonly SessionSegmentBoundary[] {
+  return timeline.segments
+    .filter((segment) => segment.status === "ready")
+    .map((segment) => ({
+      segmentId: segment.segmentId,
+      entryId: segment.entryId,
+      kind: segment.kind,
+      title: segment.title,
+      startBeat: segment.startBeat,
+      endBeat: segment.endBeat,
+    }));
+}
+
+/**
+ * Composes all `ready` segments of a `SessionTimeline` into ONE continuous
+ * `HighwaySong` so `PracticeStage` and `HighwayCanvas` render single-note
+ * pills, chord slabs, and bare-X muted strings across segment boundaries
+ * with zero remounting and zero duplicated rendering logic.
+ */
+export function composeSessionScore(
+  timeline: SessionTimeline,
+  options: { readonly bpm?: number; readonly title?: string } = {},
+): HighwaySong | null {
+  const ready = timeline.segments.filter(
+    (segment) => segment.status === "ready" && segment.score !== undefined,
+  );
+  const firstScore = ready[0]?.score;
+  if (!firstScore || timeline.totalBeats <= 0) return null;
+
+  const notes: HighwaySong["notes"][number][] = [];
+  const rakes: NonNullable<HighwaySong["rakes"]>[number][] = [];
+  const rests: NonNullable<HighwaySong["rests"]>[number][] = [];
+  const chords: string[] = [];
+
+  for (const segment of ready) {
+    const score = segment.score;
+    if (!score) continue;
+    const offset = segment.startBeat;
+    const prefix = `${segment.segmentId}:`;
+
+    for (const note of score.notes) {
+      notes.push({
+        ...note,
+        id: `${prefix}${note.id}`,
+        beat: note.beat + offset,
+      });
+    }
+    if (score.rakes) {
+      for (const rake of score.rakes) {
+        rakes.push({
+          ...rake,
+          id: `${prefix}${rake.id}`,
+          beat: rake.beat + offset,
+        });
+      }
+    }
+    if (score.rests) {
+      for (const rest of score.rests) {
+        rests.push({
+          ...rest,
+          id: `${prefix}${rest.id}`,
+          beat: rest.beat + offset,
+        });
+      }
+    }
+    for (const chord of score.chords) {
+      chords.push(chord);
+    }
+  }
+
+  notes.sort((a, b) => a.beat - b.beat);
+  rakes.sort((a, b) => a.beat - b.beat);
+  rests.sort((a, b) => a.beat - b.beat);
+
+  const beatsPerBar = firstScore.beatsPerBar || 4;
+  return {
+    id: `session-timeline-${timeline.version}-${ready.length}`,
+    title: options.title ?? "Session Playlist",
+    subtitle: `${ready.length} segment${ready.length === 1 ? "" : "s"}`,
+    timeSignature: firstScore.timeSignature,
+    bpm: options.bpm ?? firstScore.bpm,
+    pickup: 0,
+    beatsPerBar,
+    bars: Math.max(1, Math.ceil(timeline.totalBeats / beatsPerBar)),
+    loopBeats: timeline.totalBeats,
+    chords,
+    notes,
+    ...(rakes.length > 0 ? { rakes } : {}),
+    ...(rests.length > 0 ? { rests } : {}),
+  };
+}

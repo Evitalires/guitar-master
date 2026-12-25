@@ -13,6 +13,7 @@ import {
   type MicSignalSnapshot,
 } from "./audio/mic-controller";
 import { PrivateTakes } from "./audio/private-takes";
+import { selectActiveAudioSchedulerMode } from "./audio/session-scheduler";
 import { ReferenceSynth } from "./audio/synth";
 import { ELECTIVE_CATALOG, instantiateElective } from "./engine/electives";
 import {
@@ -103,6 +104,10 @@ import {
 } from "./renderer/highway-primitives";
 import { HIGHWAY_SONGS, type HighwaySong } from "./renderer/highway-songs";
 import { PracticePlayer, practiceSong } from "./renderer/practice-player";
+import {
+  compileSessionTimeline,
+  composeSessionScore,
+} from "./renderer/session-timeline";
 import { SessionTransport } from "./renderer/session-transport";
 import {
   type PassHistoryEntry,
@@ -263,9 +268,22 @@ let pattern = $state<(typeof COMMON_PATTERNS)[number]>("One downstroke");
 const song = $derived(
   catalogSong ?? (previewItem ? exerciseSong(previewItem, stage) : undefined),
 );
-// Project the active queue item as well, while preserving its original scoring unit.
+const sessionTimeline = $derived(
+  lab &&
+    activePlayback.source === "playlist" &&
+    playlistState.entries.length > 0
+    ? compileSessionTimeline(playlistState, { stage })
+    : undefined,
+);
+const sessionScore = $derived(
+  sessionTimeline ? composeSessionScore(sessionTimeline) : undefined,
+);
+// Keep PracticeStage persistently mounted over the unified SessionTimeline
+// across all heterogeneous playlist transitions (zero remounts).
 const stageScore = $derived(
-  song ?? (lab && currentItem ? exerciseSong(currentItem, stage) : undefined),
+  (lab && activePlayback.source === "playlist" ? sessionScore : undefined) ??
+    song ??
+    (lab && currentItem ? exerciseSong(currentItem, stage) : undefined),
 );
 let preferredView = $state<View>("tab");
 const view = $derived(
@@ -2424,7 +2442,13 @@ function scheduleCues(anchorMs = nowMs()) {
   stopCues?.();
   guitarMaskedUntil = Math.min(guitarMaskedUntil, nowMs() + GUITAR_TAIL_MS);
   stopCues = undefined;
-  if (!isPlaying || waitMode || !audio) return;
+  const schedulerMode = selectActiveAudioSchedulerMode({
+    lab,
+    sessionActive:
+      lab && activePlayback.source === "playlist" && !!sessionScore,
+    waitMode,
+  });
+  if (schedulerMode === "none" || !isPlaying || !audio) return;
   const start = player.clock.loopAt(anchorMs).absoluteBeat;
   const section =
     lab && stageScore && guitarSound
@@ -3096,6 +3120,7 @@ async function importSession(event: Event): Promise<void> {
       activeEntryId: imported.activeEntryId,
       intentionallyEmpty: imported.intentionallyEmpty,
     });
+    syncSessionTransportPlaylist();
     syncExerciseBuilder();
     persist();
     selectMaterial();
@@ -3263,6 +3288,7 @@ onMount(() => {
         playlistState,
         queueEditedDuringLoad,
       );
+      syncSessionTransportPlaylist();
       const restoredQueue = playlistToLegacyQueue(playlistState);
       appStateHydrated = true;
       saved = {
