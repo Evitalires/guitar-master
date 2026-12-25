@@ -15,6 +15,7 @@ El objetivo de producto y los criterios pedagógicos recogen la conversación de
 | Qué comparten práctica, partitura y reproducción | [Música y tiempo](contracts.md) |
 | Cómo componer y aprobar el reproductor | [Diseño y Mock Loop](player-lab.md) |
 | Qué construir a continuación | [Fases y criterios de salida](roadmap.md) |
+| Qué lenguaje visual compartir y cómo evolucionar el sistema de diseño | [Chromatic Ink — Deep Dark (V0)](chromatic-ink-deep-dark.md) |
 
 ## Una sesión que valga la pena repetir
 

@@ -194,3 +194,9 @@ Historial completo de fases y sesiones anteriores movido desde [docs/progress.md
   - Pendientes la aprobación visual de los glifos, la prueba física en paisaje y la medición sostenida de Mock Loop.
   - El usuario autorizó el avance a Player Lab. Punto de partida en el commit `385680b`.
 
+## Archivo 2026-12-25
+
+- **2026-12-20 · Harness, ejecución, calidad y catálogo**
+  - Cambios · [Contrato por intento](../model-routing.md#contrato-de-ejecución-por-intento), calidad declarada por tarea y pruebas Python integradas en Bun. [GM02](gm-bench-02.md) incorpora herramientas de planificación, evaluación y comparación. Piloto detenido. [Catálogo y política](../model-routing.md#identidad-y-política) separados sin cambiar preferencias. [Simulación Astra](../model-routing.md#simulación-de-esfuerzo-astra) sin despacho. [Lanzador Node](../model-routing.md#portabilidad-del-harness) opcional para estado, contexto y verificación.
+  - Verificación · `bun test tests/harness.test.ts` — 23 pruebas, 212 aserciones. `bun run verify` pasó 364 pruebas sin editar progreso, estado ni lecciones.
+
