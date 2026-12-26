@@ -155,6 +155,7 @@ Usa `bun .agents/context.ts adr` para listar secciones y agrega un identificador
   1. **Selección manual en Playlist:** busca/salta a la entrada seleccionada **preservando** el estado actual de reproducción (si está reproduciendo continúa reproduciendo; si está en pausa permanece en pausa).
   2. **Cambio de pestañas (`Scale`/`Chord`/`Song`):** solo cambia el contexto de navegación/browsing. Se elimina el auto-append implícito de `openTab()`; añadir material requiere una acción explícita del usuario.
   3. **Bucle por defecto:** la sesión completa es el alcance de bucle por defecto de la Playlist. Se conserva el soporte para bucle de entrada individual y bucle A/B mediante controles explícitos (implementado en el hito de transporte `P3`).
+     - **Acción del botón Loop (aprobada en revisión P3):** al activar la repetición durante una Playlist, el rango empieza en el artefacto activo y termina al final de la cola. El inicio queda fijado al activar el botón. Los alcances explícitos de Playlist completa, entrada individual y A/B siguen disponibles.
   4. **Tempo global de sesión:** se aprueba un único tempo global de sesión para la implementación inicial (`P1`–`P3`), preservando los metadatos `sourceTempo` y `meter` de cada fuente para extensiones futuras.
   5. **Etiquetas y separadores de segmento en Highway:** diferidos a la revisión visual de `P4`.
 - **Decisión (contratos arquitectónicos):**

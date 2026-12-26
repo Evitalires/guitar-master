@@ -24,7 +24,7 @@ import {
   findSegmentAtBeat,
 } from "./session-timeline";
 
-export type SessionLoopMode = "session" | "entry" | "ab";
+export type SessionLoopMode = "session" | "entry" | "remaining" | "ab";
 
 export interface AbLoopBounds {
   readonly startBeat: number;
@@ -114,6 +114,7 @@ export class SessionTransport {
   private finished = false;
   private detachedLapOrigin: number | null = null;
   private stopAfterLap = 0;
+  private loopAnchorEntryId: string | null = null;
 
   constructor(options: SessionTransportOptions) {
     this.playlist = options.playlist;
@@ -167,6 +168,18 @@ export class SessionTransport {
         start: anchorSegment.startBeat,
         length: safeDuration(anchorSegment.durationBeats),
       };
+    }
+    if (this.loopMode === "remaining") {
+      const anchor = this.timeline.segments.find(
+        (segment) =>
+          segment.entryId === this.loopAnchorEntryId &&
+          segment.status === "ready",
+      );
+      const start = Math.min(
+        anchor?.startBeat ?? anchorSegment?.startBeat ?? 0,
+        anchorSegment?.startBeat ?? Number.POSITIVE_INFINITY,
+      );
+      return { start, length: safeDuration(total - start) };
     }
     if (this.loopMode === "ab" && this.abBounds) {
       const start = Math.max(0, Math.min(total, this.abBounds.startBeat));
@@ -265,13 +278,7 @@ export class SessionTransport {
     this.detachedSegment = null;
     this.fallbackNextEntryId = null;
     this.detachedLapOrigin = null;
-    const targetStart =
-      this.loopMode === "ab" && this.abBounds
-        ? Math.max(
-            0,
-            Math.min(this.timeline.totalBeats, this.abBounds.startBeat),
-          )
-        : 0;
+    const targetStart = this.clock.getLoopStart();
     this.clock.seek(targetStart, nowMs);
     this.activeSegmentId =
       findSegmentAtBeat(this.timeline, targetStart)?.segmentId ??
@@ -302,6 +309,14 @@ export class SessionTransport {
         targetSeg.durationBeats,
         nowMs,
       );
+    } else if (
+      this.loopMode === "remaining" &&
+      targetSeg &&
+      clamped < this.clock.getLoopStart()
+    ) {
+      this.loopAnchorEntryId = targetSeg.entryId;
+      const { start, length } = this.computeLoopRange(targetSeg);
+      this.clock.setLoopRange(start, length, nowMs);
     } else if (
       this.loopMode === "ab" &&
       this.abBounds &&
@@ -394,6 +409,8 @@ export class SessionTransport {
         (s) => s.segmentId === this.activeSegmentId,
       ) ??
       null;
+    this.loopAnchorEntryId =
+      mode === "remaining" ? (anchor?.entryId ?? null) : null;
     const range = this.computeLoopRange(anchor);
     this.finished = false;
     this.clock.setLoopRange(range.start, range.length, nowMs, {

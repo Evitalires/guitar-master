@@ -171,6 +171,7 @@ export type ProjectionClock = Pick<
 export function projectionClock(
   clock: PlaybackClock,
   now: () => number,
+  scoreBeats?: number,
 ): ProjectionClock {
   let frame = Number.NaN;
   let sample = 0;
@@ -183,11 +184,14 @@ export function projectionClock(
   }
   return {
     getTraversalStart: () => clock.getTraversalStart(),
-    getLoopBeats: () => clock.getLoopBeats(),
+    getLoopBeats: () => scoreBeats ?? clock.getLoopBeats(),
     loopAt: (t) => clock.loopAt(time(t)),
     positionAt: (t) => clock.positionAt(time(t)),
     beatAt: (t) => clock.beatAt(time(t)),
-    progressAt: (t) => clock.progressAt(time(t)),
+    progressAt: (t) =>
+      scoreBeats === undefined
+        ? clock.progressAt(time(t))
+        : clock.beatAt(time(t)) / scoreBeats,
   };
 }
 

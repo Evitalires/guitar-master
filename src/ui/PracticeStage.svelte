@@ -71,7 +71,13 @@ const source = $derived(
 const section = $derived(
   degreeRoot === "chord" ? source : withDegreeRoot(source, degreeRoot),
 );
-const clock = $derived(projectionClock(player.clock, now));
+const clock = $derived(
+  projectionClock(
+    player.clock,
+    now,
+    player.usesSessionClock() ? song.loopBeats : undefined,
+  ),
+);
 const chart = $derived(songRhythmChart(section));
 // Only the engraved staff also writes arrival notes; cues keep the attacks.
 const engravedChart = $derived(

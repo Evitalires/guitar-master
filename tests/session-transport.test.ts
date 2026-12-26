@@ -466,6 +466,36 @@ describe("SessionTransport & SessionAudioScheduler (P3.1–P3.5 · ADR-015)", ()
     expect(transport.clock.getLoopEnd()).toBe(seg2.startBeat + 2);
   });
 
+  it("repeats from the entry where Loop was enabled through the last entry", () => {
+    const entries = [
+      createPlaylistEntry(scaleArtifact),
+      createPlaylistEntry(chordArtifact),
+      createPlaylistEntry(scaleArtifact),
+    ];
+    const transport = new SessionTransport({
+      playlist: createPlaylistState(entries),
+      bpm: 120,
+      loopEnabled: false,
+    });
+    const [, middle, last] = transport.getTimeline().segments;
+    if (!middle || !last) throw new Error("Expected three segments");
+    transport.seek(middle.startBeat + 1, 0);
+    transport.setLoopMode("remaining", 0);
+    transport.setLoopEnabled(true, 0);
+    expect(transport.clock.beatAt(0)).toBe(middle.startBeat + 1);
+    expect(transport.clock.getLoopStart()).toBe(middle.startBeat);
+    expect(transport.clock.getLoopEnd()).toBe(last.endBeat);
+    transport.play(0);
+    expect(
+      transport.sample((last.startBeat - middle.startBeat - 1) * 500)
+        .activeEntryId,
+    ).toBe(last.entryId);
+    expect(
+      transport.sample((last.endBeat - middle.startBeat - 1) * 500)
+        .activeEntryId,
+    ).toBe(middle.entryId);
+  });
+
   it("preserves play/pause state on manual seekToEntry", () => {
     const e1 = createPlaylistEntry(scaleArtifact, { id: "e1" });
     const e2 = createPlaylistEntry(songArtifact, { id: "e2" });

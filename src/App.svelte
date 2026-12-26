@@ -112,7 +112,10 @@ import {
   type SessionSegment,
   composeSessionScore,
 } from "./renderer/session-timeline";
-import { SessionTransport } from "./renderer/session-transport";
+import {
+  type SessionLoopMode,
+  SessionTransport,
+} from "./renderer/session-transport";
 import {
   type PassHistoryEntry,
   type TimelineRollState,
@@ -509,6 +512,7 @@ let colorMode = $state<ColorMode>("deg");
 let isPlaying = $state(false);
 // Until the player picks, loop only when nothing is queued after NOW.
 let loopChoice = $state<boolean>();
+let loopScope = $state<Exclude<SessionLoopMode, "ab">>("session");
 const loopEnabled = $derived(loopChoice ?? (sessionActive || !hasNextEntry()));
 let waitMode = $state(false);
 
@@ -3141,9 +3145,10 @@ function toggleLoop() {
     loopChoice = !loopEnabled;
     const now = nowMs();
     if (!loopChoice) sessionTransport.setLoopMode("session", now);
-    else if (loopStartBeat !== null && loopEndBeat !== null) {
-      applySessionLoopBounds();
-      return;
+    else {
+      loopScope = "remaining";
+      loopStartBeat = loopEndBeat = null;
+      sessionTransport.setLoopMode(loopScope, now);
     }
     sessionTransport.setLoopEnabled(loopChoice, now);
     scheduleCues(now);
@@ -3160,6 +3165,21 @@ function toggleLoop() {
   configurePlayer(from);
   partialPass = playheadBeat !== 0;
   if (resume) void togglePlayback();
+}
+
+function chooseSessionLoopScope(scope: string) {
+  if (
+    !sessionTransport ||
+    (scope !== "session" && scope !== "entry" && scope !== "remaining")
+  )
+    return;
+  loopScope = scope;
+  loopStartBeat = loopEndBeat = null;
+  loopChoice = true;
+  const now = nowMs();
+  sessionTransport.setLoopMode(scope, now);
+  sessionTransport.setLoopEnabled(true, now);
+  scheduleCues(now);
 }
 
 function updateMicFloor() {
@@ -3803,6 +3823,13 @@ $effect(() => {
           {#if visible("countIn") || visible("drums") || visible("gap") || (visible("guitar") && (!lab || stageScore)) || (lab && stageScore && view !== "lane" && visible("tempoUnit"))}
             {#if (lab && stageScore && view !== "lane" && visible("tempoUnit")) || visible("countIn") || visible("drums") || visible("gap")}
               <SettingsGroup title="Tempo and pulse" description="Control the pulse and the layers that accompany playback.">
+                {#if sessionActive && visible("loop")}
+                  <Select label="Playlist loop scope" value={loopScope} disabled={!enabled("loop")} onchange={chooseSessionLoopScope} options={[
+                    { value: "session", label: "Full playlist" },
+                    { value: "entry", label: "Current entry" },
+                    { value: "remaining", label: "Current entry to end" },
+                  ]} />
+                {/if}
                 {#if lab && stageScore && view !== "lane" && visible("tempoUnit")}
                   <SettingsRow label="Tempo unit" forId="settings-tempo-unit" dataPart="Transport.Unit">
                     <Select id="settings-tempo-unit" label="Tempo unit" hideLabel value={tempoUnit === 1.5 ? "1.5" : "1"} disabled={!enabled("tempoUnit")||!!lesson.locks?.tempoUnit} onchange={(value)=>preferredUnit=value==="1.5"?1.5:1} options={[
@@ -4363,7 +4390,7 @@ $effect(() => {
 {/if}
 {/if}
 {#if visible("loop")}
-<button disabled={!enabled("loop")} data-part="Transport.Loop" title={loopEnabled ? "Turn looping off" : "Repeat the current exercise"} class:option-active={loopEnabled} onclick={toggleLoop}>{@render uiIcon("loop")}
+<button disabled={!enabled("loop")} data-part="Transport.Loop" title={loopEnabled ? "Turn looping off" : sessionActive ? "Repeat from the current entry to the end of the playlist" : "Repeat the current exercise"} class:option-active={loopEnabled} onclick={toggleLoop}>{@render uiIcon("loop")}
 <span>Loop</span><span class="loop-count" data-part="Transport.LoopCount" aria-label={`${loopsPassed} loops passed`}>{loopsPassed}</span>
 </button>
 {/if}

@@ -3138,11 +3138,12 @@ function report(action: string, title: string): void {
               options={[
                 { value: "session", label: "Full playlist" },
                 { value: "entry", label: "Current entry" },
+                { value: "remaining", label: "Current entry to end" },
               ]}
               value={previewLoopScope}
               disabled={!previewLoop.title}
               onchange={(scope) => {
-                if (scope === "session" || scope === "entry") previewLoopScope = scope;
+                if (scope === "session" || scope === "entry" || scope === "remaining") previewLoopScope = scope;
               }}
             />
             <output aria-live="polite">
