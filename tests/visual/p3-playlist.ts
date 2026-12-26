@@ -3,6 +3,7 @@ import {
   GESTURE_STUDY,
   VOICE_STUDY,
 } from "../../src/renderer/highway-songs";
+import { PALETTE } from "../../src/renderer/palette";
 import { compileSessionTimeline } from "../../src/renderer/session-timeline";
 import { parseImportedPlaylistJson } from "../../src/storage/db";
 import matrix from "./p3-transition-matrix.json";
@@ -55,6 +56,32 @@ function geometry(stage: HTMLElement, canvas: HTMLCanvasElement) {
       return rect.y - box.y + rect.height / 2;
     }),
   ];
+}
+
+function checkHitLine(stage: HTMLElement, canvas: HTMLCanvasElement) {
+  const overlay = one<HTMLCanvasElement>(stage, "canvas.highway-foreground");
+  const context = overlay.getContext("2d");
+  check(context, "Missing Highway foreground context");
+  const plot = canvas.getBoundingClientRect();
+  const contentLeft = plot.x + canvas.clientLeft;
+  const expected =
+    stage.getBoundingClientRect().x +
+    practiceStartX(stage.clientWidth) -
+    contentLeft;
+  const scale = overlay.width / overlay.clientWidth;
+  const x = Math.round(expected * scale);
+  const green = Number.parseInt(PALETTE.colorSecondary.slice(1), 16);
+  for (const y of [2, overlay.height - 3]) {
+    const pixels = context.getImageData(x - 2, y, 5, 1).data;
+    const aligned = [0, 4, 8, 12, 16].some(
+      (i) =>
+        (pixels[i + 3] ?? 0) > 180 &&
+        Math.abs((pixels[i] ?? 0) - (green >> 16)) <= 3 &&
+        Math.abs((pixels[i + 1] ?? 0) - ((green >> 8) & 255)) <= 3 &&
+        Math.abs((pixels[i + 2] ?? 0) - (green & 255)) <= 3,
+    );
+    check(aligned, `Hit-line pixel missing near projected x=${x}, y=${y}`);
+  }
 }
 
 async function run() {
@@ -198,6 +225,7 @@ async function run() {
           if (id && observed.at(-1) !== id) {
             observed.push(id);
             const current = geometry(stage, canvas);
+            checkHitLine(stage, canvas);
             check(
               current.length === initial.length &&
                 current.every(
@@ -264,7 +292,7 @@ async function run() {
       maxError <= 25,
       `Scheduled onset deviation ${maxError.toFixed(2)} ms`,
     );
-    report.textContent = `PASS · 9 transitions · 0 remounts · 6 stable strings · ${actual.length} scheduled attacks · ${maxError.toFixed(2)} ms maximum scheduling deviation`;
+    report.textContent = `PASS · 9 transitions · 0 remounts · 6 stable strings · aligned hit-line · ${actual.length} scheduled attacks · ${maxError.toFixed(2)} ms maximum scheduling deviation`;
     report.dataset.result = "pass";
   } finally {
     prototype.createBufferSource = createBufferSource;
@@ -277,3 +305,4 @@ void run().catch((error) => {
   report.dataset.result = "fail";
   throw error;
 });
+import { practiceStartX } from "../../src/renderer/highway-projection";

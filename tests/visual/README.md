@@ -6,7 +6,7 @@
 
 ## Matriz de transición de Practice Lab
 
-La [prueba instrumentada](p3-playlist.html) abre `/practice-lab` en un iframe del mismo origen. Importar la matriz con el control de la app y pulsar Play cuando el informe indique que está listo. Mantener la pestaña en primer plano. En automatización, esperar `#report[data-result="pass"]` o leer el motivo de `data-result="fail"`. Comprueba identidad y desmontaje de Stage y canvas, geometría de seis cuerdas, orden de los segmentos, una sola travesía y número y tiempos de las llamadas de inicio de Web Audio. No captura la señal PCM.
+La [prueba instrumentada](p3-playlist.html) abre `/practice-lab` en un iframe del mismo origen. Importar la matriz con el control de la app y pulsar Play cuando el informe indique que está listo. Mantener la pestaña en primer plano. En automatización, esperar `#report[data-result="pass"]` o leer el motivo de `data-result="fail"`. Comprueba identidad y desmontaje de Stage y canvas, geometría de seis cuerdas y píxeles de la hit-line en ambos bordes, orden de los segmentos, una sola travesía y número y tiempos de las llamadas de inicio de Web Audio. No captura la señal PCM.
 
 1. Abrir `/practice-lab` en un origen de desarrollo de prueba. Importar [p3-transition-matrix.json](p3-transition-matrix.json) con el botón **Import**. La importación reemplaza la Playlist de ese origen.
 2. En TAB, pulsar **Stop**, fijar **240 BPM** y **2×**, y pulsar **Play**. Comprobar que el encabezado recorre C Major (Ionian) → D Major (Ionian) → C Major → E Major (Ionian) → Ember Steps · Em → G Major → Am Minor → Touch & Tone · C → Seconds & voices → F Major (Ionian). Esta secuencia cubre las nueve combinaciones ordenadas de escala, acorde y canción.
