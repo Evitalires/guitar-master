@@ -6,10 +6,14 @@
 
 ## Matriz de transición de Practice Lab
 
+La [prueba instrumentada](p3-playlist.html) abre `/practice-lab` en un iframe del mismo origen. Importar la matriz con el control de la app y pulsar Play cuando el informe indique que está listo. Mantener la pestaña en primer plano. En automatización, esperar `#report[data-result="pass"]` o leer el motivo de `data-result="fail"`. Comprueba identidad y desmontaje de Stage y canvas, geometría de seis cuerdas, orden de los segmentos, una sola travesía y número y tiempos de las llamadas de inicio de Web Audio. No captura la señal PCM.
+
 1. Abrir `/practice-lab` en un origen de desarrollo de prueba. Importar [p3-transition-matrix.json](p3-transition-matrix.json) con el botón **Import**. La importación reemplaza la Playlist de ese origen.
 2. En TAB, pulsar **Stop**, fijar **240 BPM** y **2×**, y pulsar **Play**. Comprobar que el encabezado recorre C Major (Ionian) → D Major (Ionian) → C Major → E Major (Ionian) → Ember Steps · Em → G Major → Am Minor → Touch & Tone · C → Seconds & voices → F Major (Ionian). Esta secuencia cubre las nueve combinaciones ordenadas de escala, acorde y canción.
 3. Durante el recorrido, comprobar Play activo, encabezado, posición, dimensiones de `[data-part="Stage"][data-view]`, altura y alineación de cuerdas, hit-line y ausencia de errores de consola. Repetir en Staff + TAB y en 1152×720, 844×390 y 390×844.
 4. Con guitarra de referencia habilitada, probar pausa/reanudación, selección manual en marcha, Stop, búsqueda con Home y un bucle A/B. La comprobación de consola y posición no mide la señal de salida. Para medir continuidad de audio, capturar únicamente la salida de la app, marcar los onsets y comparar con los beats esperados. Informar separadamente de la práctica con guitarra física y micrófono.
+
+Para la comprobación física, importar la misma matriz, elegir 80 BPM y 1× y desactivar guitarra de referencia y metrónomo. Activar el micrófono y completar la calibración antes de pulsar Play. Tocar las notas visibles y rasguear los acordes con la digitación indicada. Pasar por escala→acorde y acorde→canción sin detener el transporte. Registrar navegador, dispositivo, estado del micrófono antes y después de los límites, eventos detectados y cualquier pérdida de ataque o indicación fuera de tiempo.
 
 ## Evaluación aislada de grabado (B2)
 

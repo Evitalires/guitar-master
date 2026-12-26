@@ -1,0 +1,279 @@
+import {
+  EM_STUDY,
+  GESTURE_STUDY,
+  VOICE_STUDY,
+} from "../../src/renderer/highway-songs";
+import { compileSessionTimeline } from "../../src/renderer/session-timeline";
+import { parseImportedPlaylistJson } from "../../src/storage/db";
+import matrix from "./p3-transition-matrix.json";
+
+function check(value: unknown, message: string): asserts value {
+  if (!value) throw new Error(message);
+}
+
+function one<T extends Element>(parent: ParentNode, selector: string): T {
+  const element = parent.querySelector<T>(selector);
+  check(element, `Missing ${selector}`);
+  return element;
+}
+
+const report = one<HTMLElement>(document, "#report");
+const iframe = one<HTMLIFrameElement>(document, "iframe");
+const playSelector = '[data-part="Transport.PlayPause"]';
+const stageSelector = '[data-part="Stage"][data-view="tab"]';
+const fixture = JSON.stringify(matrix);
+const bpm = 240;
+const speed = 2;
+const secondsPerBeat = 60 / bpm / speed;
+const frame = () =>
+  new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+async function until(
+  predicate: () => unknown,
+  message: string,
+  timeout = 8000,
+) {
+  const deadline = performance.now() + timeout;
+  while (!predicate()) {
+    if (performance.now() >= deadline) throw new Error(message);
+    await frame();
+  }
+}
+
+function geometry(stage: HTMLElement, canvas: HTMLCanvasElement) {
+  const box = stage.getBoundingClientRect();
+  const plot = canvas.getBoundingClientRect();
+  return [
+    box.width,
+    box.height,
+    plot.x - box.x,
+    plot.y - box.y,
+    plot.width,
+    plot.height,
+    ...Array.from(stage.querySelectorAll(".string-letter"), (label) => {
+      const rect = label.getBoundingClientRect();
+      return rect.y - box.y + rect.height / 2;
+    }),
+  ];
+}
+
+async function run() {
+  const playlist = parseImportedPlaylistJson(fixture);
+  check(playlist, "Invalid fixture");
+  const songs = [EM_STUDY, GESTURE_STUDY, VOICE_STUDY];
+  const timeline = compileSessionTimeline(playlist, {
+    resolveSong: (id) => songs.find((song) => song.id === id),
+  });
+  check(
+    timeline.segments.length === 10 && timeline.playableSegmentCount === 10,
+    "Expected ten playable entries",
+  );
+  check(
+    new Set(
+      timeline.segments
+        .slice(1)
+        .map((segment, i) => `${timeline.segments[i]?.kind}→${segment.kind}`),
+    ).size === 9,
+    "Fixture must cover all nine ordered transitions",
+  );
+
+  const loaded = new Promise<void>((resolve) =>
+    iframe.addEventListener("load", () => resolve(), { once: true }),
+  );
+  iframe.src = "/practice-lab";
+  await loaded;
+  const app = iframe.contentDocument;
+  const win = iframe.contentWindow as (Window & typeof globalThis) | null;
+  check(app && win, "Practice Lab must be available at the same origin");
+  const errors: string[] = [];
+  win.addEventListener("error", (event) => errors.push(event.message));
+  win.addEventListener("unhandledrejection", (event) =>
+    errors.push(String(event.reason)),
+  );
+  await until(
+    () => app.querySelector(playSelector),
+    "Practice Lab did not mount",
+  );
+
+  report.textContent = "Import the test playlist in Practice Lab below.";
+  report.dataset.result = "import";
+  await until(
+    () =>
+      app.querySelector(stageSelector) &&
+      app.querySelector("h1")?.textContent === "C Major (Ionian)" &&
+      app.querySelector('[aria-label="Load F Major (Ionian) (Scale)"]'),
+    "Imported Stage did not mount",
+    120_000,
+  );
+
+  const play = one<HTMLButtonElement>(app, playSelector);
+  const tempo = one<HTMLInputElement>(app, '[aria-label="Tempo"]');
+  tempo.value = String(bpm);
+  tempo.dispatchEvent(new Event("change", { bubbles: true }));
+  const speedButton = Array.from(app.querySelectorAll("button")).find(
+    (button) => button.title === "Set playback speed to 2×",
+  );
+  check(speedButton, "Missing 2× speed preset");
+  speedButton.click();
+  const loop = one<HTMLButtonElement>(app, '[data-part="Transport.Loop"]');
+  if (loop.classList.contains("option-active")) loop.click();
+  const click = one<HTMLButtonElement>(
+    app,
+    '[data-part="Transport.Metronome"]',
+  );
+  if (click.classList.contains("option-active")) click.click();
+  const guitar = one<HTMLButtonElement>(app, '[data-part="Audio.guitar"]');
+  if (guitar.getAttribute("aria-label") === "Guitar sound off") guitar.click();
+
+  const starts: { at: number; context: BaseAudioContext }[] = [];
+  const prototype = win.AudioContext.prototype;
+  const createBufferSource = prototype.createBufferSource;
+  const createOscillator = prototype.createOscillator;
+  prototype.createBufferSource = function () {
+    const source = createBufferSource.call(this);
+    const start = source.start.bind(source);
+    source.start = (at = 0, offset?: number, duration?: number) => {
+      starts.push({ at, context: this });
+      if (duration === undefined) start(at, offset);
+      else start(at, offset, duration);
+    };
+    return source;
+  };
+  prototype.createOscillator = function () {
+    const source = createOscillator.call(this);
+    const start = source.start.bind(source);
+    source.start = (at = 0) => {
+      starts.push({ at, context: this });
+      start(at);
+    };
+    return source;
+  };
+
+  try {
+    report.textContent =
+      "Ready. Click Play inside Practice Lab to start the test.";
+    report.dataset.result = "ready";
+    await until(
+      () => play.getAttribute("aria-label") === "Pause",
+      "Play was not started",
+      60_000,
+    );
+    const stage = one<HTMLElement>(app, stageSelector);
+    const canvas = one<HTMLCanvasElement>(stage, "canvas.highway-canvas");
+    const seek = one<HTMLElement>(app, '[data-part="Timeline.Seek"]');
+    await until(
+      () => Number(seek.getAttribute("aria-valuenow")) >= 1,
+      "Playback did not advance through the first beat",
+    );
+    const initial = geometry(stage, canvas);
+    check(
+      initial.length === 12 && (initial[0] ?? 0) > 0 && (initial[1] ?? 0) > 0,
+      "Expected positive Stage dimensions and six string labels",
+    );
+    const observed: string[] = [];
+    const traversals = new Set<string>();
+    let stageRemoved = false;
+    const observer = new MutationObserver((records) => {
+      stageRemoved ||= records.some((record) =>
+        Array.from(record.removedNodes).some(
+          (node) =>
+            node === stage ||
+            node === canvas ||
+            node.contains(stage) ||
+            node.contains(canvas),
+        ),
+      );
+    });
+    observer.observe(app, { childList: true, subtree: true });
+    try {
+      await until(
+        () => {
+          check(
+            !stageRemoved &&
+              app.querySelector(stageSelector) === stage &&
+              stage.querySelector("canvas.highway-canvas") === canvas,
+            "Stage or canvas remounted",
+          );
+          const id = canvas.dataset.eventId?.split(":")[0];
+          if (id && observed.at(-1) !== id) {
+            observed.push(id);
+            const current = geometry(stage, canvas);
+            check(
+              current.length === initial.length &&
+                current.every(
+                  (value, i) => Math.abs(value - (initial[i] ?? 0)) < 0.25,
+                ),
+              `Highway or string geometry changed at ${id}: ${initial.join(", ")} → ${current.join(", ")}`,
+            );
+          }
+          if (canvas.dataset.traversal)
+            traversals.add(canvas.dataset.traversal);
+          return play.getAttribute("aria-label") === "Play";
+        },
+        "Playlist did not finish",
+        timeline.totalBeats * secondsPerBeat * 1000 + 5000,
+      );
+    } finally {
+      observer.disconnect();
+    }
+    check(
+      observed.join("|") ===
+        timeline.segments.map(({ segmentId }) => segmentId).join("|"),
+      `Unexpected projected segments: ${observed.join(", ")}`,
+    );
+    check(
+      traversals.size === 1,
+      `Expected one traversal, saw ${traversals.size}`,
+    );
+    check(errors.length === 0, errors.join("\n"));
+
+    const expected = timeline.segments
+      .flatMap(({ score, startBeat }) => {
+        check(score, "Expected a score for every fixture entry");
+        return [
+          ...score.notes.map(
+            (note) =>
+              startBeat * secondsPerBeat +
+              note.beat * secondsPerBeat +
+              Math.min(
+                (note.duration * secondsPerBeat) / 3,
+                (note.strumMs ?? 0) / 1000,
+              ),
+          ),
+          ...(score.rakes ?? []).map(
+            ({ beat }) => (startBeat + beat) * secondsPerBeat,
+          ),
+        ];
+      })
+      .sort((a, b) => a - b);
+    const actual = starts.map(({ at }) => at).sort((a, b) => a - b);
+    check(
+      new Set(starts.map(({ context }) => context)).size === 1,
+      "Sources used more than one audio context",
+    );
+    check(
+      actual.length === expected.length,
+      `Expected ${expected.length} scheduled attacks, saw ${actual.length}`,
+    );
+    const offset = (actual[0] ?? 0) - (expected[0] ?? 0);
+    const maxError =
+      Math.max(
+        ...actual.map((at, i) => Math.abs(at - offset - (expected[i] ?? 0))),
+      ) * 1000;
+    check(
+      maxError <= 25,
+      `Scheduled onset deviation ${maxError.toFixed(2)} ms`,
+    );
+    report.textContent = `PASS · 9 transitions · 0 remounts · 6 stable strings · ${actual.length} scheduled attacks · ${maxError.toFixed(2)} ms maximum scheduling deviation`;
+    report.dataset.result = "pass";
+  } finally {
+    prototype.createBufferSource = createBufferSource;
+    prototype.createOscillator = createOscillator;
+  }
+}
+
+void run().catch((error) => {
+  report.textContent = `FAIL · ${String(error)}`;
+  report.dataset.result = "fail";
+  throw error;
+});

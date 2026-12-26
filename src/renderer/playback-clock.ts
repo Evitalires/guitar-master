@@ -19,6 +19,8 @@ export interface PlaybackClockOptions {
   /** Initial lead-in in quarter notes before beat zero. */
   readonly countInBeats?: number;
   readonly startBeat?: number;
+  /** The final lap for a one-shot run. Undefined allows normal wrapping. */
+  readonly finalLap?: () => number | undefined;
 }
 
 function loopLength(beats: number): number {
@@ -61,8 +63,10 @@ export class PlaybackClock {
   private anchorMs: number;
   /** Beat to resume from while paused. */
   private pausedBeat: number;
+  private readonly finalLap?: PlaybackClockOptions["finalLap"];
 
   constructor(options: PlaybackClockOptions, nowMs = 0) {
+    this.finalLap = options.finalLap;
     this.loopStart = options.loopStartBeat ?? 0;
     if (!Number.isFinite(this.loopStart) || this.loopStart < 0) {
       throw new RangeError("Loop start must be finite and nonnegative");
@@ -214,6 +218,12 @@ export class PlaybackClock {
   /** Signed quarter notes during the initial count-in, then the loop beat. */
   positionAt(nowMs: number): number {
     const raw = this.absoluteAt(nowMs);
+    const finalLap = this.finalLap?.();
+    if (
+      finalLap !== undefined &&
+      raw >= this.getLoopEnd() + finalLap * this.loopBeats
+    )
+      return this.getLoopEnd();
     return this.anchorBeat < 0 && raw < 0 ? raw : this.wrap(raw);
   }
 

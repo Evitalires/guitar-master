@@ -218,7 +218,9 @@ it("finishes the current lap when looping is disabled after a wrap", () => {
   transport.setLoopEnabled(false, secondLap + 10);
   expect(transport.sample(secondLap + 20).playing).toBe(true);
   expect(transport.getSchedulingEnd()).toBe(length * 2);
+  expect(transport.clock.beatAt(secondLap * 2)).toBe(length);
   expect(transport.sample(secondLap * 2).finished).toBe(true);
+  expect(transport.clock.beatAt(secondLap * 2 + 25)).toBe(length);
 });
 
 it("keeps a detached segment playing through edits in a later lap", () => {

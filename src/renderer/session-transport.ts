@@ -139,6 +139,7 @@ export class SessionTransport {
         bpm: this.bpm,
         playing: false,
         startBeat: range.start,
+        finalLap: () => (this.loopEnabled ? undefined : this.stopAfterLap),
       },
       nowMs,
     );
