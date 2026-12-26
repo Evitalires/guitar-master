@@ -55,6 +55,10 @@ import {
   loopSection,
 } from "../renderer/player-lab";
 import { songRhythmChart } from "../renderer/rhythm-chart";
+import {
+  type SessionLoopMode,
+  SessionTransport,
+} from "../renderer/session-transport";
 import { landings } from "../renderer/tempo-ball";
 import ABLoopBrackets from "./components/ABLoopBrackets.svelte";
 import ArticulationBadge from "./components/ArticulationBadge.svelte";
@@ -630,7 +634,7 @@ let demoPlaylist = $state(
   appendPlaylistEntries(createPlaylistState(), [
     createPlaylistEntry({
       category: "song",
-      songId: "ode",
+      songId: "ode-to-joy",
       title: "Ode to Joy",
     }),
     createPlaylistEntry({
@@ -641,6 +645,18 @@ let demoPlaylist = $state(
     createPlaylistEntry({ category: "chord", root: 7, quality: "M" }),
   ]),
 );
+let previewLoopScope = $state<Exclude<SessionLoopMode, "ab">>("session");
+const previewLoop = $derived.by(() => {
+  const transport = new SessionTransport({ playlist: demoPlaylist });
+  const active = transport.sample(0).activeSegment;
+  transport.setLoopMode(previewLoopScope, 0);
+  return {
+    title: active?.title,
+    beats: transport.getTimeline().totalBeats
+      ? transport.clock.getLoopBeats()
+      : 0,
+  };
+});
 const highwayRhythmChart = $derived(songRhythmChart(sourceSong));
 const highwayScene = $derived(
   songHighwayScene(highwaySong, tabLabel, previewColorMode, highwayRhythmChart),
@@ -3116,6 +3132,23 @@ function report(action: string, title: string): void {
 
           <h3 class="sg-subhead">Assembled sandbox</h3>
           <a href="/practice-lab">Open Practice Lab</a>
+          <div id="sg-playlist-loop-scope" class="sg-mock-toolbar">
+            <Select
+              label="Playlist loop scope"
+              options={[
+                { value: "session", label: "Full playlist" },
+                { value: "entry", label: "Current entry" },
+              ]}
+              value={previewLoopScope}
+              disabled={!previewLoop.title}
+              onchange={(scope) => {
+                if (scope === "session" || scope === "entry") previewLoopScope = scope;
+              }}
+            />
+            <output aria-live="polite">
+              {previewLoop.beats} beats{previewLoopScope === "entry" && previewLoop.title ? ` · ${previewLoop.title}` : ""}
+            </output>
+          </div>
           <div id="sg-mock-loop" class="sg-highway-sandbox">
             <div class="sg-highway-sample">
               <div class="sg-mock-header">

@@ -38,6 +38,7 @@ export type SchedulerInvalidation =
       readonly kind: "from-beat";
       readonly beat: number;
       readonly preserveSustains: boolean;
+      readonly reanchor?: boolean;
     };
 
 export interface TransportSample {
@@ -112,6 +113,7 @@ export class SessionTransport {
   private fallbackNextEntryId: string | null = null;
   private finished = false;
   private detachedLapOrigin: number | null = null;
+  private stopAfterLap = 0;
 
   constructor(options: SessionTransportOptions) {
     this.playlist = options.playlist;
@@ -185,6 +187,7 @@ export class SessionTransport {
         beat: Math.min(pending.beat, invalidation.beat),
         preserveSustains:
           pending.preserveSustains && invalidation.preserveSustains,
+        reanchor: pending.reanchor || invalidation.reanchor,
       };
       return;
     }
@@ -193,6 +196,18 @@ export class SessionTransport {
 
   getTimeline(): SessionTimeline {
     return this.timeline;
+  }
+
+  getSchedulingEnd(): number {
+    const length = this.clock.getLoopBeats();
+    if (this.detachedSegment && this.detachedLapOrigin !== null)
+      return (
+        Math.min(this.detachedSegment.endBeat, this.clock.getLoopEnd()) +
+        this.detachedLapOrigin * length
+      );
+    return this.loopEnabled
+      ? Number.POSITIVE_INFINITY
+      : this.clock.getLoopEnd() + this.stopAfterLap * length;
   }
 
   getState(): SessionTransportState {
@@ -229,7 +244,8 @@ export class SessionTransport {
     if (this.timeline.totalBeats <= 0 && !this.detachedSegment) return;
     if (this.finished) {
       this.finished = false;
-      this.clock.restart(nowMs, 0);
+      this.stopAfterLap = 0;
+      this.clock.seek(this.clock.getLoopStart(), nowMs);
     }
     this.clock.setPlaying(true, nowMs);
     this.bumpEpoch({ kind: "none" });
@@ -243,6 +259,7 @@ export class SessionTransport {
 
   stop(nowMs: number): void {
     this.finished = false;
+    this.stopAfterLap = 0;
     this.clock.setPlaying(false, nowMs);
     this.detachedSegment = null;
     this.fallbackNextEntryId = null;
@@ -262,6 +279,7 @@ export class SessionTransport {
   }
 
   seek(beat: number, nowMs: number): void {
+    this.stopAfterLap = 0;
     if (this.timeline.totalBeats <= 0) {
       this.clock.seek(0, nowMs);
       this.activeSegmentId = null;
@@ -319,7 +337,7 @@ export class SessionTransport {
     const nextBpm = Math.max(1, bpm);
     if (nextBpm === this.bpm) return;
     this.bpm = nextBpm;
-    const currentBeat = this.clock.beatAt(nowMs);
+    const { absoluteBeat: currentBeat } = this.clock.loopAt(nowMs);
     this.clock.configure(this.clock.getLoopBeats(), this.bpm, nowMs);
     this.bumpEpoch({
       kind: "from-beat",
@@ -331,7 +349,7 @@ export class SessionTransport {
   setSpeed(speed: number, nowMs: number): void {
     if (!Number.isFinite(speed) || speed <= 0 || speed === this.speed) return;
     this.speed = speed;
-    const currentBeat = this.clock.beatAt(nowMs);
+    const { absoluteBeat: currentBeat } = this.clock.loopAt(nowMs);
     this.clock.setSpeed(this.speed, nowMs);
     this.bumpEpoch({
       kind: "from-beat",
@@ -344,9 +362,11 @@ export class SessionTransport {
     if (enabled === this.loopEnabled) return;
     this.loopEnabled = enabled;
     if (enabled) this.finished = false;
+    this.stopAfterLap = this.clock.loopAt(nowMs).lap;
     this.bumpEpoch({
       kind: "from-beat",
-      beat: this.clock.getLoopEnd(),
+      beat:
+        this.clock.getLoopEnd() + this.stopAfterLap * this.clock.getLoopBeats(),
       preserveSustains: true,
     });
     // Keep anchor fresh even if loop state toggles while paused.
@@ -358,6 +378,7 @@ export class SessionTransport {
     nowMs: number,
     abBounds?: AbLoopBounds | null,
   ): void {
+    const previous = this.clock.loopAt(nowMs);
     this.loopMode = mode;
     if (abBounds !== undefined) {
       this.abBounds = abBounds;
@@ -377,10 +398,15 @@ export class SessionTransport {
     this.clock.setLoopRange(range.start, range.length, nowMs, {
       preserveTraversal: true,
     });
+    const next = this.clock.loopAt(nowMs);
+    this.stopAfterLap = next.lap;
     this.bumpEpoch({
       kind: "from-beat",
-      beat: Math.max(this.clock.beatAt(nowMs), range.start + range.length),
+      beat: previous.absoluteBeat,
       preserveSustains: true,
+      reanchor:
+        previous.absoluteBeat !== next.absoluteBeat ||
+        previous.traversal !== next.traversal,
     });
   }
 
@@ -410,7 +436,8 @@ export class SessionTransport {
    */
   applyPlaylist(nextPlaylist: PlaylistState, nowMs: number): SessionTimeline {
     const previousTimeline = this.timeline;
-    const previousBeat = this.clock.beatAt(nowMs);
+    const previousPosition = this.clock.loopAt(nowMs);
+    const previousBeat = previousPosition.beat;
     const wasPlaying = this.clock.isPlaying();
     const previousActive =
       this.detachedSegment ??
@@ -426,6 +453,10 @@ export class SessionTransport {
     );
     this.playlist = nextPlaylist;
     this.timeline = nextTimeline;
+    if (wasPlaying && this.detachedSegment) {
+      if (nextTimeline.totalBeats <= 0) this.fallbackNextEntryId = null;
+      return nextTimeline;
+    }
 
     // Empty playlist while playing: keep executing snapshot detached so audio
     // finishes the current segment cleanly instead of abruptly jumping/crashing.
@@ -437,7 +468,7 @@ export class SessionTransport {
         this.activeSegmentId = previousActive.segmentId;
         this.bumpEpoch({
           kind: "from-beat",
-          beat: previousActive.endBeat,
+          beat: this.getSchedulingEnd(),
           preserveSustains: true,
         });
       } else {
@@ -480,10 +511,15 @@ export class SessionTransport {
           if (wasPlaying) this.clock.setPlaying(true, nowMs);
         }
         this.activeSegmentId = relocated.segmentId;
+        const next = this.clock.loopAt(nowMs);
         this.bumpEpoch({
           kind: "from-beat",
-          beat: relocated.endBeat,
+          beat:
+            next.absoluteBeat === previousPosition.absoluteBeat
+              ? relocated.endBeat + next.lap * this.clock.getLoopBeats()
+              : previousPosition.absoluteBeat,
           preserveSustains: true,
+          reanchor: next.absoluteBeat !== previousPosition.absoluteBeat,
         });
         return nextTimeline;
       }
@@ -505,7 +541,7 @@ export class SessionTransport {
         this.activeSegmentId = previousActive.segmentId;
         this.bumpEpoch({
           kind: "from-beat",
-          beat: previousActive.endBeat,
+          beat: this.getSchedulingEnd(),
           preserveSustains: true,
         });
         return nextTimeline;
@@ -543,10 +579,9 @@ export class SessionTransport {
 
     // Handle detached segment completion gracefully at its end boundary.
     if (this.detachedSegment) {
-      const passedEnd =
-        pos.absoluteBeat >= this.detachedSegment.endBeat ||
-        (this.detachedLapOrigin !== null && pos.lap > this.detachedLapOrigin);
+      const passedEnd = pos.absoluteBeat >= this.getSchedulingEnd();
       if (passedEnd) {
+        const boundary = this.getSchedulingEnd();
         const fallbackId = this.fallbackNextEntryId;
         this.detachedSegment = null;
         this.fallbackNextEntryId = null;
@@ -566,8 +601,9 @@ export class SessionTransport {
           this.activeSegmentId = fallbackSeg.segmentId;
           this.bumpEpoch({
             kind: "from-beat",
-            beat: fallbackSeg.startBeat,
+            beat: boundary,
             preserveSustains: true,
+            reanchor: true,
           });
         } else {
           this.clock.setPlaying(false, nowMs);
@@ -577,13 +613,17 @@ export class SessionTransport {
           this.bumpEpoch({ kind: "all", preserveSustains: false });
         }
       }
-    } else if (!this.loopEnabled && pos.lap > 0 && this.clock.isPlaying()) {
+    } else if (
+      !this.loopEnabled &&
+      pos.lap > this.stopAfterLap &&
+      this.clock.isPlaying()
+    ) {
       this.clock.setPlaying(false, nowMs);
       this.finished = true;
       effectiveFinished = true;
       this.bumpEpoch({
         kind: "from-beat",
-        beat: this.clock.getLoopEnd(),
+        beat: this.getSchedulingEnd(),
         preserveSustains: true,
       });
     }

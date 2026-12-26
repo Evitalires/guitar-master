@@ -7,6 +7,7 @@ import {
   type ScheduledSessionAttack,
   type ScheduledSourceHandle,
   SessionAudioScheduler,
+  runSessionAudio,
 } from "../src/audio/session-scheduler";
 import {
   type PlaylistArtifact,
@@ -51,6 +52,69 @@ function fakeSource(onStop?: () => void): ScheduledSourceHandle & {
     },
   };
 }
+
+it("runs the browser audio lifecycle against Web Audio's time base", () => {
+  const playlist = appendPlaylistEntries(createPlaylistState(), [
+    createPlaylistEntry(scaleArtifact),
+  ]);
+  const transport = new SessionTransport({ playlist, bpm: 120 });
+  const attacks: number[] = [];
+  const stopTimes: (number | undefined)[] = [];
+  const param = {
+    setValueAtTime() {},
+    setTargetAtTime() {},
+    linearRampToValueAtTime() {},
+    exponentialRampToValueAtTime() {},
+  };
+  const output = {
+    connect(target: unknown) {
+      return target;
+    },
+  };
+  const context = Object.assign(new EventTarget(), {
+    currentTime: 10,
+    state: "running",
+    createOscillator: () => ({
+      ...output,
+      frequency: param,
+      start(at: number) {
+        attacks.push(at);
+      },
+      stop(at?: number) {
+        stopTimes.push(at);
+      },
+    }),
+    createBiquadFilter: () => ({ ...output, frequency: param }),
+    createGain: () => ({ ...output, gain: param }),
+  });
+  transport.play(10_000);
+  const stop = runSessionAudio(transport, context as unknown as AudioContext, {
+    guitar: () => true,
+    gap: () => false,
+    instrument: () => undefined,
+    output: output as unknown as AudioNode,
+    onGuitarCue() {},
+  });
+  const pump = (time: number) => {
+    context.currentTime = time;
+    context.dispatchEvent(new Event("statechange"));
+  };
+
+  try {
+    expect(attacks).toEqual([10]);
+    pump(10.025);
+    expect(attacks).toEqual([10]);
+    transport.pause(10_025);
+    transport.play(10_050);
+    pump(10.05);
+    expect(stopTimes).toContain(undefined);
+    expect(attacks).toEqual([10, 10.05]);
+  } finally {
+    stop();
+  }
+  pump(12);
+  expect(attacks).toEqual([10, 10.05]);
+});
 
 it("cancels old sources when pause and resume land between scheduler pumps", () => {
   const playlist = appendPlaylistEntries(createPlaylistState(), [
@@ -98,6 +162,40 @@ it("projects session playback with the transport clock while standalone owns its
   expect(projected.clock).toBe(transport.clock);
   expect(projected.at(350).beat).toBe(2.5);
   expect(standalone.at(350).beat).toBe(0);
+});
+
+it("finishes the current lap when looping is disabled after a wrap", () => {
+  const playlist = appendPlaylistEntries(createPlaylistState(), [
+    createPlaylistEntry(scaleArtifact),
+  ]);
+  const transport = new SessionTransport({ playlist, bpm: 120 });
+  const length = transport.getTimeline().totalBeats;
+  transport.play(0);
+  const secondLap = length * 500;
+  transport.setLoopEnabled(false, secondLap + 10);
+  expect(transport.sample(secondLap + 20).playing).toBe(true);
+  expect(transport.getSchedulingEnd()).toBe(length * 2);
+  expect(transport.sample(secondLap * 2).finished).toBe(true);
+});
+
+it("keeps a detached segment playing through edits in a later lap", () => {
+  const first = createPlaylistEntry(scaleArtifact);
+  const next = createPlaylistEntry(chordArtifact);
+  const playlist = appendPlaylistEntries(createPlaylistState(), [first, next]);
+  const transport = new SessionTransport({ playlist, bpm: 120 });
+  const start = transport.getTimeline().totalBeats * 500;
+  const firstEnd = transport.getTimeline().segments[0]?.endBeat ?? 0;
+  transport.play(0);
+  const withoutFirst = removePlaylistEntry(playlist, first.id);
+  transport.applyPlaylist(withoutFirst, start + 5);
+  transport.applyPlaylist(
+    appendPlaylistEntries(withoutFirst, [createPlaylistEntry(songArtifact)]),
+    start + 10,
+  );
+  const detached = transport.sample(start + 20);
+  expect(detached.detached).toBe(true);
+  expect(detached.activeEntryId).toBe(first.id);
+  expect(transport.sample(start + firstEnd * 500).activeEntryId).toBe(next.id);
 });
 
 describe("PlaybackClock.setLoopRange (P3.1 / P3.4)", () => {

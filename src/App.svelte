@@ -722,6 +722,7 @@ let disposed = false;
 let stopCues: (() => void) | undefined;
 let stopSessionAudio: (() => void) | undefined;
 let sessionTransport: SessionTransport | undefined;
+let sessionSegment: SessionSegment | undefined;
 
 function ensureSessionTransport(): SessionTransport {
   if (!sessionTransport) {
@@ -750,8 +751,27 @@ function ensureSessionTransport(): SessionTransport {
 
 function syncSessionTransportPlaylist(): void {
   if (!lab || !sessionTransport) return;
-  const timeline = sessionTransport.applyPlaylist(playlistState, nowMs());
-  if (!sessionTransport.getState().detachedSegment) sessionTimeline = timeline;
+  const now = nowMs();
+  const timeline = sessionTransport.applyPlaylist(playlistState, now);
+  if (sessionTransport.getState().detachedSegment) return;
+  sessionTimeline = timeline;
+  if (!sessionActive) return;
+  totalBeats = timeline.totalBeats;
+  const active = timeline.segments.find(
+    (segment) =>
+      segment.entryId === activePlayback.entryId && segment.status === "ready",
+  );
+  if (
+    active &&
+    sessionSegment &&
+    active.startBeat !== sessionSegment.startBeat
+  ) {
+    const offset = active.startBeat - sessionSegment.startBeat;
+    events = events.map((event) => ({ ...event, beat: event.beat + offset }));
+    playheadBeat += offset;
+    sessionSegment = active;
+  }
+  scheduleCues(now);
 }
 const backing = new LabBacking();
 const guitarLibrary = new InstrumentLibrary();
@@ -1349,6 +1369,7 @@ function loadPlaylistEntry(entry: PlaylistEntry): boolean {
 }
 
 function activateSessionSegment(segment: SessionSegment, entry: PlaylistEntry) {
+  sessionSegment = segment;
   activePlayback = createPlaylistPlaybackRef(entry);
   catalogSong = segment.kind === "song" ? segment.score : undefined;
   previewItem = undefined;
@@ -1512,8 +1533,10 @@ function syncPosition(now = nowMs()) {
     const position = sessionTransport.sample(now);
     playheadBeat = position.beat;
     const segment = position.activeSegment;
+    const wrapped = lap !== position.lap && position.lap > 0;
     if (
       position.finished ||
+      wrapped ||
       (segment && segment.entryId !== activePlayback.entryId)
     ) {
       completePass();
@@ -1539,7 +1562,7 @@ function syncPosition(now = nowMs()) {
     }
     if (lap !== position.lap) {
       lap = position.lap;
-      loopsPassed++;
+      if (wrapped) loopsPassed++;
     }
     return;
   }
@@ -2427,13 +2450,17 @@ function completePass(lapStart?: number): void {
   if (!loopEnabled) finishTrace("completed");
   passCompleted = true;
   const hits = results.filter((result) => result === 1).length;
+  const fullRange =
+    sessionActive && sessionTransport && sessionSegment
+      ? sessionTransport.clock.getLoopStart() <= sessionSegment.startBeat &&
+        sessionTransport.clock.getLoopEnd() >= sessionSegment.endBeat
+      : player.start === 0 && player.end === totalBeats;
   if (
     waitMode ||
     partialPass ||
     !hits ||
     (micPass && hits !== events.length) ||
-    player.start !== 0 ||
-    player.end !== totalBeats
+    !fullRange
   ) {
     accuracy = null;
     setFeedbackMessage("Practice only · no score saved");

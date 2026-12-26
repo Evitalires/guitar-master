@@ -225,6 +225,10 @@ export class SessionAudioScheduler {
       this.invalidateFromBeat(invalidation.beat, {
         preserveSustains: invalidation.preserveSustains,
       });
+      if (invalidation.reanchor) {
+        this.emittedKeys.clear();
+        this.cursor = this.transport.clock.loopAt(nowMs).absoluteBeat;
+      }
     }
   }
 
@@ -254,11 +258,7 @@ export class SessionAudioScheduler {
     const loopEnd = loopStart + loopLength;
     const until = Math.min(
       beat + this.lookaheadMs / msPerQuarter,
-      state.detachedSegment
-        ? state.detachedSegment.endBeat + sample.lap * loopLength
-        : state.loopEnabled
-          ? Number.POSITIVE_INFINITY
-          : loopEnd,
+      this.transport.getSchedulingEnd(),
     );
     if (until <= this.cursor) return [];
 
@@ -374,11 +374,11 @@ export function runSessionAudio(
     });
   };
   context.addEventListener("statechange", pump);
-  const timer = window.setInterval(pump, scheduler.pumpIntervalMs);
+  const timer = setInterval(pump, scheduler.pumpIntervalMs);
   pump();
   return () => {
     stopped = true;
-    window.clearInterval(timer);
+    clearInterval(timer);
     context.removeEventListener("statechange", pump);
     scheduler.cancelAll();
   };
