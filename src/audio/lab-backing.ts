@@ -52,6 +52,7 @@ export class LabBacking {
       instrument?: () => GuitarInstrument | undefined;
       guitarOutput?: AudioNode;
       loop: boolean;
+      endBeat?: () => number;
       onCue: (untilMs: number) => void;
       onGuitarCue?: (untilMs: number) => void;
     },
@@ -68,6 +69,7 @@ export class LabBacking {
       practice?.loop,
       guitar,
       rakes,
+      practice?.endBeat,
     );
     let interrupted = context.state !== "running";
     const pump = () => {
@@ -138,6 +140,7 @@ export class LabQueue {
     private readonly loop = true,
     private readonly guitar: readonly GuitarAttack[] = [],
     private readonly rakes: readonly DeadStrum[] = [],
+    private readonly endBeat?: () => number,
   ) {}
 
   fill(
@@ -156,7 +159,8 @@ export class LabQueue {
     // Drop stale cues if the page was throttled instead of replaying a burst.
     const until = Math.min(
       beat + DEFAULT_LOOKAHEAD_MS / ms,
-      this.loop ? Number.POSITIVE_INFINITY : this.clock.getLoopBeats(),
+      this.endBeat?.() ??
+        (this.loop ? Number.POSITIVE_INFINITY : this.clock.getLoopBeats()),
     );
     if (until <= this.cursor) return;
     const cues = planPulses(

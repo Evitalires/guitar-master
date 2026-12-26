@@ -29,6 +29,35 @@ import { markProjection } from "../src/ui/components/projection-marker";
 const ode = { ...getHighwaySong("ode-to-joy"), bpm: 80 };
 const mix = { click: true, drums: true, gap: false };
 
+it("keeps session backing inside an absolute stop boundary after a wrap", () => {
+  const clock = new PlaybackClock({
+    bpm: 120,
+    loopStartBeat: 4,
+    loopBeats: 4,
+  });
+  const queue = new LabQueue(
+    clock,
+    [
+      { beat: 0, count: "1", downbeat: true },
+      { beat: 3, count: "4", downbeat: false },
+    ],
+    { click: true, drums: false, gap: false },
+    7,
+    false,
+    [],
+    [],
+    () => 12 - clock.getLoopStart(),
+  );
+  const played: string[] = [];
+  const play = (voice: string) => {
+    played.push(voice);
+    return { onended: null, stop() {} };
+  };
+  queue.fill(3500, play);
+  queue.fill(3950, play);
+  expect(played).toEqual(["click"]);
+});
+
 it("preserves the opening cue after audio activation and skips stale cues after interruption", () => {
   const clock = new PlaybackClock({ ...ode, playing: false, countInBeats: 4 });
   const queue = new LabQueue(clock, labPulses(songRhythmChart(ode)), mix, -4);

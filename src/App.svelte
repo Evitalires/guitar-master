@@ -725,7 +725,7 @@ let disposed = false;
 let stopCues: (() => void) | undefined;
 let stopSessionAudio: (() => void) | undefined;
 let sessionTransport: SessionTransport | undefined;
-let sessionSegment: SessionSegment | undefined;
+let sessionSegment = $state.raw<SessionSegment>();
 
 function ensureSessionTransport(): SessionTransport {
   if (!sessionTransport) {
@@ -756,7 +756,10 @@ function syncSessionTransportPlaylist(): void {
   if (!lab || !sessionTransport) return;
   const now = nowMs();
   const timeline = sessionTransport.applyPlaylist(playlistState, now);
-  if (sessionTransport.getState().detachedSegment) return;
+  if (sessionTransport.getState().detachedSegment) {
+    scheduleCues(now);
+    return;
+  }
   sessionTimeline = timeline;
   if (!sessionActive) return;
   totalBeats = timeline.totalBeats;
@@ -1318,6 +1321,7 @@ function loadPlaylistEntry(entry: PlaylistEntry): boolean {
     transport.setLoopEnabled(loopEnabled, now);
     if (player?.clock !== transport.clock) configurePlayer();
     syncPosition(now);
+    scheduleCues(now);
     return true;
   }
   const playable = resolvePlaylistEntryPlayable(entry);
@@ -1552,10 +1556,12 @@ function syncPosition(now = nowMs()) {
         (item) => item.id === segment.entryId,
       );
       if (entry) {
+        const returningFromSnapshot = activePlayback.detached;
         playlistState = selectPlaylistEntry(playlistState, entry.id);
         sessionTimeline = sessionTransport.getTimeline();
         activateSessionSegment(segment, entry);
         playheadBeat = position.beat;
+        if (returningFromSnapshot) scheduleCues(now);
         persist();
       }
     }
@@ -2573,8 +2579,9 @@ function scheduleCues(anchorMs = nowMs()) {
   }
   if (schedulerMode === "none" || !isPlaying || !audio) return;
   if (schedulerMode === "session") {
-    if (sessionTransport) {
-      stopSessionAudio ??= runSessionAudio(sessionTransport, audio, {
+    const transport = sessionTransport;
+    if (transport) {
+      stopSessionAudio ??= runSessionAudio(transport, audio, {
         guitar: () => guitarSound,
         gap: () => gap,
         instrument: () => guitarBank,
@@ -2587,8 +2594,8 @@ function scheduleCues(anchorMs = nowMs()) {
         },
       });
     }
-    const clock = sessionTransport?.clock;
-    if (!clock || !sessionScore) return;
+    if (!transport || !sessionScore) return;
+    const clock = transport.clock;
     const start = clock.getLoopStart();
     const pulses = labPulses(songRhythmChart(sessionScore))
       .filter((pulse) => pulse.beat >= start && pulse.beat < clock.getLoopEnd())
@@ -2601,6 +2608,7 @@ function scheduleCues(anchorMs = nowMs()) {
       {
         context: audio,
         loop: loopEnabled,
+        endBeat: () => transport.getSchedulingEnd() - start,
         onCue: (until) => {
           maskedUntil = Math.max(maskedUntil, until + 150);
         },
@@ -3393,6 +3401,7 @@ function seekTo(seek: number) {
       activateSessionSegment(segment, entry);
       playheadBeat = currentBeatUi = sessionTransport.clock.beatAt(now);
       partialPass = playheadBeat > segment.startBeat;
+      scheduleCues(now);
       persist();
     }
     return;
@@ -3614,7 +3623,7 @@ $effect(() => {
 {/if}
 {/snippet}
 {#snippet laneTitle()}
-<div data-part="Stage.Title" class="lane-heading"><h1>{song?.title ?? (currentItem ? itemTitle(currentItem) : "Play to try Ode to Joy")}</h1>
+<div data-part="Stage.Title" class="lane-heading"><h1>{song?.title ?? (activePlayback.detached && sessionSegment ? sessionSegment.title : currentItem ? itemTitle(currentItem) : "Play to try Ode to Joy")}</h1>
 <span data-part="Stage.Status" class="ready-indicator"><i></i>{recording==="recording" ? "● REC" : isPlaying ? "PLAYING" : "READY"}
 </span>
 </div>
