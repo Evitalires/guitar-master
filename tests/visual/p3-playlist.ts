@@ -21,7 +21,8 @@ function one<T extends Element>(parent: ParentNode, selector: string): T {
 
 const report = one<HTMLElement>(document, "#report");
 const iframe = one<HTMLIFrameElement>(document, "iframe");
-const viewport = new URLSearchParams(location.search).get("viewport");
+const parameters = new URLSearchParams(location.search);
+const viewport = parameters.get("viewport");
 if (viewport === "landscape") {
   iframe.width = "844";
   iframe.height = "390";
@@ -30,10 +31,12 @@ if (viewport === "landscape") {
   iframe.height = "844";
 }
 const playSelector = '[data-part="Transport.PlayPause"]';
-const stageSelector = '[data-part="Stage"][data-view="tab"]';
+const paired = parameters.get("view") === "staff-tab";
+const stageSelector = `[data-part="Stage"][data-view="${paired ? "staff-tab" : "tab"}"]`;
 const fixture = JSON.stringify(matrix);
-const bpm = 240;
-const speed = 2;
+const practiceRate = parameters.get("rate") === "practice";
+const bpm = practiceRate ? 160 : 240;
+const speed = practiceRate ? 1.5 : 2;
 const secondsPerBeat = 60 / bpm / speed;
 const frame = () =>
   new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -135,7 +138,7 @@ async function run() {
   report.dataset.result = "import";
   await until(
     () =>
-      app.querySelector(stageSelector) &&
+      app.querySelector('[data-part="Stage"][data-view]') &&
       app.querySelector("h1")?.textContent === "C Major (Ionian)" &&
       app.querySelector('[aria-label="Load F Major (Ionian) (Scale)"]'),
     "Imported Stage did not mount",
@@ -143,13 +146,18 @@ async function run() {
   );
 
   const play = one<HTMLButtonElement>(app, playSelector);
+  if (paired) {
+    const view = one<HTMLSelectElement>(app, '[aria-label="Musical view"]');
+    view.value = "staff-tab";
+    view.dispatchEvent(new win.Event("change", { bubbles: true }));
+  }
   const tempo = one<HTMLInputElement>(app, '[aria-label="Tempo"]');
   tempo.value = String(bpm);
   tempo.dispatchEvent(new Event("change", { bubbles: true }));
   const speedButton = Array.from(app.querySelectorAll("button")).find(
-    (button) => button.title === "Set playback speed to 2×",
+    (button) => button.title === `Set playback speed to ${speed}×`,
   );
-  check(speedButton, "Missing 2× speed preset");
+  check(speedButton, `Missing ${speed}× speed preset`);
   speedButton.click();
   const loop = one<HTMLButtonElement>(app, '[data-part="Transport.Loop"]');
   if (loop.classList.contains("option-active")) loop.click();
@@ -162,9 +170,9 @@ async function run() {
   if (guitar.getAttribute("aria-label") === "Guitar sound off") guitar.click();
 
   const starts: { at: number; context: BaseAudioContext }[] = [];
-  const signal: [number, number][] = [];
+  const signal: { start: number; rate: number; samples: Float32Array }[] = [];
   const probes = new Map<BaseAudioContext, AnalyserNode>();
-  const waveform = new Float32Array(2048);
+  const windowSamples = 8192;
   const prototype = win.AudioContext.prototype;
   const connect = win.AudioNode.prototype.connect;
   win.AudioNode.prototype.connect = function (
@@ -179,7 +187,7 @@ async function run() {
       let probe = probes.get(this.context);
       if (!probe) {
         probe = this.context.createAnalyser();
-        probe.fftSize = waveform.length;
+        probe.fftSize = windowSamples;
         probes.set(this.context, probe);
       }
       Reflect.apply(connect, this, [probe, args[1] ?? 0, 0]);
@@ -188,16 +196,13 @@ async function run() {
   } as typeof connect;
   function observeSignal() {
     for (const [context, probe] of probes) {
-      const end = context.currentTime;
+      const rate = context.sampleRate;
+      const start = context.currentTime - windowSamples / rate;
+      if (start - (signal.at(-1)?.start ?? Number.NEGATIVE_INFINITY) < 0.06)
+        continue;
+      const waveform = new Float32Array(windowSamples);
       probe.getFloatTimeDomainData(waveform);
-      const first = waveform.findIndex((sample) => Math.abs(sample) >= 0.0001);
-      if (first < 0) continue;
-      let last = waveform.length - 1;
-      while (Math.abs(waveform[last] ?? 0) < 0.0001) last--;
-      signal.push([
-        end - (waveform.length - first) / context.sampleRate,
-        end - (waveform.length - last - 1) / context.sampleRate,
-      ]);
+      signal.push({ start, rate, samples: waveform });
     }
   }
   const createBufferSource = prototype.createBufferSource;
@@ -244,6 +249,7 @@ async function run() {
       "Expected positive Stage dimensions and six string labels",
     );
     const observed: string[] = [];
+    const staffObserved: string[] = [];
     const traversals = new Set<string>();
     let stageRemoved = false;
     const observer = new MutationObserver((records) => {
@@ -283,6 +289,24 @@ async function run() {
           }
           if (canvas.dataset.traversal)
             traversals.add(canvas.dataset.traversal);
+          if (paired) {
+            const staff = one<HTMLElement>(stage, ".b2-track");
+            const staffId = staff.dataset.eventId?.split(":")[0];
+            if (staffId && staffObserved.at(-1) !== staffId) {
+              staffObserved.push(staffId);
+              const line = one<HTMLElement>(
+                stage,
+                ".b2-playhead",
+              ).getBoundingClientRect();
+              const expected =
+                stage.getBoundingClientRect().x +
+                practiceStartX(stage.clientWidth);
+              check(
+                Math.abs(line.x + line.width / 2 - expected) < 1,
+                "Staff and Highway playheads diverged",
+              );
+            }
+          }
           return play.getAttribute("aria-label") === "Play";
         },
         "Playlist did not finish",
@@ -296,6 +320,11 @@ async function run() {
         timeline.segments.map(({ segmentId }) => segmentId).join("|"),
       `Unexpected projected segments: ${observed.join(", ")}`,
     );
+    if (paired)
+      check(
+        staffObserved.join("|") === observed.join("|"),
+        `Unexpected staff segments: ${staffObserved.join(", ")}`,
+      );
     check(
       traversals.size === 1,
       `Expected one traversal, saw ${traversals.size}`,
@@ -353,10 +382,20 @@ async function run() {
     });
     const maxSignalWait = Math.max(
       ...firstAttacks.map((at) => {
-        const block = signal.find(([, end]) => end > at);
-        return block
-          ? Math.max(0, block[0] - at) * 1000
-          : Number.POSITIVE_INFINITY;
+        let first = Number.POSITIVE_INFINITY;
+        for (const { start, rate, samples } of signal) {
+          const from = Math.max(0, Math.ceil((at - start) * rate));
+          const until = Math.min(
+            samples.length,
+            Math.ceil((at + 0.025 - start) * rate),
+          );
+          for (let i = from; i < until; i++) {
+            if (Math.abs(samples[i] ?? 0) < 0.0001) continue;
+            first = Math.min(first, start + i / rate);
+            break;
+          }
+        }
+        return (first - at) * 1000;
       }),
     );
     check(

@@ -1,5 +1,8 @@
 # Styleguide y seguimiento anterior al nuevo ciclo
 
+- **2026-12-22 · Marcadores A/B alineados con el metrónomo**
+  - Cambios · `Timeline.Start` y `Timeline.End` comparten ancho fijo de 39 px con `Transport.Metronome` en el panel de reproducción, conservando sus `data-part` y el ajuste de Practice Lab. Añadida prueba de regresión en `tests/ui-components.test.ts`.
+
 - **2026-12-14 · Cierre de Fase 1 · Tiempo**
   - Tresillos, ocurrencias por evento, recorrido y vuelta, y desfase calibrado cubiertos mediante TDD con tiempo simulado.
   - La revisión independiente detectó dos límites de bucle. Las regresiones cubren el retorno con origen fraccionario y una longitud inferior a una negra.

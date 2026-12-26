@@ -9,6 +9,12 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 ## Hitos y bloqueos recientes
 
+- **2026-12-26 · UST · Bloqueo de Staff + TAB en P3**
+  - Cambios · Se añadió una variante reproducible de la matriz en Staff + TAB. El cortafuegos detuvo las correcciones después de dos reproducciones de la omisión de `seg_matrix-7`. Falta diagnosticar si el marcador del canvas omite el segmento o si el muestreo del navegador no lo observa. No se cambió producción.
+  - Verificación · `bun test tests/unified-stage.test.ts tests/phase-4-player-lab.test.ts`: 19 pass, 0 fail, 18 211 aserciones.
+  - Visual · En Chromium a 240 BPM × 2, el primer ensayo y la repetición tras mejorar la sonda de señal devolvieron `Unexpected projected segments` con `seg_matrix-7` ausente. Un ensayo a 160 BPM × 1,5 completó la comprobación de proyecciones pero registró `Missing or late app output: 29.33 ms` con la sonda anterior. No se certifica Staff + TAB.
+  - Incidente · ninguno
+
 - **2026-12-25 · Chromatic Ink — Deep Dark · V0 (Auditoría y registro)**
   - Cambios · Registrada la iniciativa transversal `Chromatic Ink — Deep Dark` (`V0`–`V7`) en [roadmap.md](phase-0/roadmap.md#iniciativa--chromatic-ink--deep-dark), con informe [chromatic-ink-deep-dark.md](phase-0/chromatic-ink-deep-dark.md). Verificado el checkpoint `feature/b2-compact-stage` en `b5f9a1a` limpio; auditados tokens (`theme.css`/`palette.ts`), componentes compartidos, deuda hex heredada, rejilla Highway, transporte protegido y solapamientos con `PL-PLAYLIST`/`UST`. Sin cambios en producción, rama, worktree, push ni merge.
   - Verificación · Línea base `bun run verify --build`: `svelte-check` 0 errores/avisos (238 archivos), `bun test` 551 pass/0 fail (60 archivos, 126 624 `expect`), build 2,58 s. `bun run verify` tras la documentación.
@@ -23,8 +29,6 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
   - Cambios · Creado `src/engine/playlist.ts` con estado unificado `PlaylistState`, identidad única estable por entrada (duplicados permitidos), unión discriminada para las 8 categorías (`song`, `scale`, `chord`, `technique`, `rhythm`, `genre`, `ear`, `warmup`), mutaciones puras (`createPlaylistEntry`, `appendPlaylistEntries`, `insertPlaylistEntry`, `duplicatePlaylistEntry`, `selectPlaylistEntry`, `removePlaylistEntry`, `reorderPlaylistEntries`, `movePlaylistEntry`, `updatePlaylistEntryConfig`, `clearPlaylist`, `replacePlaylistEntries`, `resolvePlaylistAfterHydration`), selectores, validación runtime y conversión bidireccional con `QueueItem`. Actualizado `src/storage/db.ts` con `CURRENT_PLAYLIST_VERSION = 2`, `migratePersistedPlaylist`, `parseImportedPlaylistJson` y soporte compatible en `exportSessionJson`/`loadAppState`, distinguiendo vacío por defecto de vacío intencional sin re-semblar ejercicios. Sin cambios en `App.svelte` ni reproducción (`PL-P2`).
 - **2026-12-23 · PL-PLAYLIST · Fase 0 (Investigación y planificación)**
   - Cambios · Registrada la iniciativa **Practice Lab — Unified Playlist System** (`PL-PLAYLIST`, sub-hitos `PL-P0`–`PL-P8`) en [roadmap.md](phase-0/roadmap.md#iniciativa--practice-lab--unified-playlist-system-pl-playlist) y referenciada en [current.md](current.md), sin renumerar fases 0–8 ni tocar código de producción. Documentados el mapeo de **Chromatic Ink — Refined** sobre tokens existentes de `theme.css`, la auditoría de `Routine`/`Queue`/`Electives`, riesgos de continuidad (`removeQueueItem`/`moveQueueItem`/`completePass`/`advanceQueue`), cobertura actual y cambios locales previos de Settings preservados.
-- **2026-12-22 · Marcadores A/B alineados con el metrónomo**
-  - Cambios · `Timeline.Start` y `Timeline.End` comparten ancho fijo de 39 px con `Transport.Metronome` en el panel de reproducción, conservando sus `data-part` y el ajuste de Practice Lab. Añadida prueba de regresión en `tests/ui-components.test.ts`.
 - **Archivo documental del 14 de diciembre de 2026 · [Conversación de diseño y Fase 0](archive/design-conversation/README.md). Se preservaron 33 mensajes, ocho citas y la imagen de referencia sin cambiar la fase activa.
 
 El 16 de diciembre, Astra 6.3 contrastó la evaluación del proyecto con la implementación. El [roadmap](phase-0/roadmap.md) enlaza 15 [tickets por fase](phase-0/tickets.md) con criterios de aceptación y dependencias.

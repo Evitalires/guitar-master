@@ -10,6 +10,8 @@ La [prueba instrumentada](p3-playlist.html) abre `/practice-lab` en un iframe de
 
 La página usa 1152×720 por defecto. Añadir [`?viewport=landscape`](p3-playlist.html?viewport=landscape) para 844×390 o [`?viewport=portrait`](p3-playlist.html?viewport=portrait) para 390×844.
 
+La variante [Staff + TAB](p3-playlist.html?view=staff-tab) compara también la secuencia del pentagrama y la posición de su playhead con la línea del Highway. La variante [a velocidad de práctica](p3-playlist.html?view=staff-tab&rate=practice) usa 160 BPM × 1,5. El [registro de verificación](../../docs/progress.md#hitos-y-bloqueos-recientes) documenta los fallos pendientes.
+
 1. Abrir `/practice-lab` en un origen de desarrollo de prueba. Importar [p3-transition-matrix.json](p3-transition-matrix.json) con el botón **Import**. La importación reemplaza la Playlist de ese origen.
 2. En TAB, pulsar **Stop**, fijar **240 BPM** y **2×**, y pulsar **Play**. Comprobar que el encabezado recorre C Major (Ionian) → D Major (Ionian) → C Major → E Major (Ionian) → Ember Steps · Em → G Major → Am Minor → Touch & Tone · C → Seconds & voices → F Major (Ionian). Esta secuencia cubre las nueve combinaciones ordenadas de escala, acorde y canción.
 3. Durante el recorrido, comprobar Play activo, encabezado, posición, dimensiones de `[data-part="Stage"][data-view]`, altura y alineación de cuerdas, hit-line y ausencia de errores de consola. Repetir en Staff + TAB y en 1152×720, 844×390 y 390×844.
