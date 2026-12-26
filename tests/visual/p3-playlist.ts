@@ -250,9 +250,24 @@ async function run() {
     );
     const observed: string[] = [];
     const staffObserved: string[] = [];
+    const canvasWrites = new Set<string>();
+    const stageHeadings = new Set<string>();
+    let previousFrame = performance.now();
+    let longestFrame = 0;
     const traversals = new Set<string>();
     let stageRemoved = false;
     const observer = new MutationObserver((records) => {
+      const canvasEvent = canvas.dataset.eventId?.split(":")[0];
+      if (canvasEvent) canvasWrites.add(canvasEvent);
+      for (const record of records) {
+        if (
+          record.target !== canvas ||
+          record.attributeName !== "data-event-id"
+        )
+          continue;
+        const previous = record.oldValue?.split(":")[0];
+        if (previous) canvasWrites.add(previous);
+      }
       stageRemoved ||= records.some((record) =>
         Array.from(record.removedNodes).some(
           (node) =>
@@ -264,9 +279,19 @@ async function run() {
       );
     });
     observer.observe(app, { childList: true, subtree: true });
+    observer.observe(canvas, {
+      attributes: true,
+      attributeFilter: ["data-event-id"],
+      attributeOldValue: true,
+    });
     try {
       await until(
         () => {
+          const at = performance.now();
+          longestFrame = Math.max(longestFrame, at - previousFrame);
+          previousFrame = at;
+          const heading = app.querySelector("h1")?.textContent;
+          if (heading) stageHeadings.add(heading);
           observeSignal();
           check(
             !stageRemoved &&
@@ -318,7 +343,7 @@ async function run() {
     check(
       observed.join("|") ===
         timeline.segments.map(({ segmentId }) => segmentId).join("|"),
-      `Unexpected projected segments: ${observed.join(", ")}`,
+      `Unexpected projected segments: ${observed.join(", ")}. Canvas writes: ${[...canvasWrites].join(", ")}. Stage: ${[...stageHeadings].join(", ")}. Longest sample interval: ${longestFrame.toFixed(1)} ms.`,
     );
     if (paired)
       check(
