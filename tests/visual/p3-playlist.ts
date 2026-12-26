@@ -153,7 +153,44 @@ async function run() {
   if (guitar.getAttribute("aria-label") === "Guitar sound off") guitar.click();
 
   const starts: { at: number; context: BaseAudioContext }[] = [];
+  const signal: [number, number][] = [];
+  const probes = new Map<BaseAudioContext, AnalyserNode>();
+  const waveform = new Float32Array(2048);
   const prototype = win.AudioContext.prototype;
+  const connect = win.AudioNode.prototype.connect;
+  win.AudioNode.prototype.connect = function (
+    this: AudioNode,
+    ...args: [
+      destination: AudioNode | AudioParam,
+      output?: number,
+      input?: number,
+    ]
+  ) {
+    if (args[0] === this.context.destination) {
+      let probe = probes.get(this.context);
+      if (!probe) {
+        probe = this.context.createAnalyser();
+        probe.fftSize = waveform.length;
+        probes.set(this.context, probe);
+      }
+      Reflect.apply(connect, this, [probe, args[1] ?? 0, 0]);
+    }
+    return Reflect.apply(connect, this, args);
+  } as typeof connect;
+  function observeSignal() {
+    for (const [context, probe] of probes) {
+      const end = context.currentTime;
+      probe.getFloatTimeDomainData(waveform);
+      const first = waveform.findIndex((sample) => Math.abs(sample) >= 0.0001);
+      if (first < 0) continue;
+      let last = waveform.length - 1;
+      while (Math.abs(waveform[last] ?? 0) < 0.0001) last--;
+      signal.push([
+        end - (waveform.length - first) / context.sampleRate,
+        end - (waveform.length - last - 1) / context.sampleRate,
+      ]);
+    }
+  }
   const createBufferSource = prototype.createBufferSource;
   const createOscillator = prototype.createOscillator;
   prototype.createBufferSource = function () {
@@ -188,10 +225,10 @@ async function run() {
     const stage = one<HTMLElement>(app, stageSelector);
     const canvas = one<HTMLCanvasElement>(stage, "canvas.highway-canvas");
     const seek = one<HTMLElement>(app, '[data-part="Timeline.Seek"]');
-    await until(
-      () => Number(seek.getAttribute("aria-valuenow")) >= 1,
-      "Playback did not advance through the first beat",
-    );
+    await until(() => {
+      observeSignal();
+      return Number(seek.getAttribute("aria-valuenow")) >= 1;
+    }, "Playback did not advance through the first beat");
     const initial = geometry(stage, canvas);
     check(
       initial.length === 12 && (initial[0] ?? 0) > 0 && (initial[1] ?? 0) > 0,
@@ -215,6 +252,7 @@ async function run() {
     try {
       await until(
         () => {
+          observeSignal();
           check(
             !stageRemoved &&
               app.querySelector(stageSelector) === stage &&
@@ -292,9 +330,35 @@ async function run() {
       maxError <= 25,
       `Scheduled onset deviation ${maxError.toFixed(2)} ms`,
     );
-    report.textContent = `PASS · 9 transitions · 0 remounts · 6 stable strings · aligned hit-line · ${actual.length} scheduled attacks · ${maxError.toFixed(2)} ms maximum scheduling deviation`;
+    const firstAttacks = timeline.segments.map(({ score, startBeat }) => {
+      check(score, "Missing segment score");
+      return (
+        offset +
+        (startBeat +
+          Math.min(
+            ...score.notes.map(({ beat }) => beat),
+            ...(score.rakes ?? []).map(({ beat }) => beat),
+          )) *
+          secondsPerBeat
+      );
+    });
+    const maxSignalWait = Math.max(
+      ...firstAttacks.map((at) => {
+        const block = signal.find(([, end]) => end > at);
+        return block
+          ? Math.max(0, block[0] - at) * 1000
+          : Number.POSITIVE_INFINITY;
+      }),
+    );
+    check(
+      maxSignalWait <= 25,
+      `Missing or late app output: ${maxSignalWait.toFixed(2)} ms`,
+    );
+    report.textContent = `PASS · 9 transitions · 0 remounts · 6 stable strings · aligned hit-line · ${actual.length} scheduled attacks · ${maxError.toFixed(2)} ms maximum scheduling deviation · ${maxSignalWait.toFixed(2)} ms maximum wait for browser audio signal`;
     report.dataset.result = "pass";
   } finally {
+    win.AudioNode.prototype.connect = connect;
+    for (const probe of probes.values()) probe.disconnect();
     prototype.createBufferSource = createBufferSource;
     prototype.createOscillator = createOscillator;
   }
