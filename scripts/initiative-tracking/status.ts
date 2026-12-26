@@ -81,6 +81,28 @@ function retirement(
     tree,
     `docs/initiative-evidence/${id}/retirement.md`,
   );
+  if (!content) return false;
+  // A committed deletion leaves its authority in the deletion's first parent.
+  const priorTree = git.blob(tree, path)
+    ? tree
+    : git
+        .run(
+          "log",
+          "-1",
+          "--first-parent",
+          "--diff-merges=first-parent",
+          "--diff-filter=D",
+          "--no-renames",
+          "--format=%P",
+          tree,
+          "--",
+          path,
+        )
+        .trim()
+        .split(/\s+/)[0];
+  const priorSource = priorTree ? git.file(priorTree, path) : undefined;
+  const prior = priorSource ? parseRecord(path, priorSource) : previous?.record;
+  if (!prior) return false;
   return Boolean(
     content?.split(/\r?\n/).some((line) => {
       const [record, owner, ownerRef, action, destination, evidence, extra] =
@@ -93,11 +115,7 @@ function retirement(
         extra !== undefined
       )
         return false;
-      if (
-        previous &&
-        (owner !== previous.record.meta.owner ||
-          ownerRef !== previous.record.meta["owner-ref"])
-      )
+      if (owner !== prior.meta.owner || ownerRef !== prior.meta["owner-ref"])
         return false;
       const target = pointer(evidence ?? "");
       if (
@@ -379,8 +397,20 @@ export function inspect(git: Git, integrationRef: string): Result {
               !/^100[67][0-7]{2} [a-f0-9]+ 0\t[^\0]+\0$/.test(stagedPaths)
             )
               throw new Error(`${path}: invalid staged record entry`);
-            if (stagedPaths) parseRecord(path, local.run("show", `:${path}`));
-            else if (
+            if (stagedPaths) {
+              const staged = parseRecord(path, local.run("show", `:${path}`));
+              const checkpoint = snapshots.get(ref)?.records.get(path);
+              if (checkpoint) {
+                for (const detail of lostItems(checkpoint.record, staged))
+                  diagnostics.push({
+                    kind: "INVALID",
+                    ref,
+                    commit: head,
+                    path,
+                    message: `staged: ${detail}`,
+                  });
+              }
+            } else if (
               snapshots.get(ref)?.records.has(path) &&
               !retirement(
                 git,

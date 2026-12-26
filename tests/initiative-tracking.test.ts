@@ -378,6 +378,10 @@ test("validates locally and requires a committed disposition for complete deleti
     "missing evidence",
   );
   expect(runCli(["--validate"], f.git).code).toBe(0);
+  write(f.branch, path, record(f.assignment, { items: "- none" }));
+  new Git(f.branch).run("add", path);
+  write(f.branch, path, record(f.assignment));
+  expect(f.status().output).toContain("staged: docs/initiatives/playlist.md");
   rmSync(join(f.branch, path));
   expect(runCli(["--validate"], new Git(f.branch)).output).toContain(
     "missing record",
@@ -391,10 +395,18 @@ test("validates locally and requires a committed disposition for complete deleti
   write(
     f.root,
     "docs/initiative-evidence/playlist/retirement.md",
-    `initiative-retirement: playlist | team | ${owner} | transferred | initiative:practice#playlist | git:${f.assignment}:assignment.md\n`,
+    `initiative-retirement: playlist | other | ${owner} | cancelled | Cancelled | git:${f.assignment}:assignment.md\n`,
   );
   commit(f.root);
   rmSync(join(f.root, path));
+  expect(runCli(["--validate"], f.git).code).toBe(1);
+  commit(f.root);
+  expect(f.status().code).toBe(1);
+  write(
+    f.root,
+    "docs/initiative-evidence/playlist/retirement.md",
+    `initiative-retirement: playlist | team | ${owner} | transferred | initiative:practice#playlist | git:${f.assignment}:assignment.md\n`,
+  );
   commit(f.root);
   expect(f.status()).toEqual({ code: 0, output: "No initiative records" });
   expect(runCli(["--validate"], f.git).code).toBe(0);
