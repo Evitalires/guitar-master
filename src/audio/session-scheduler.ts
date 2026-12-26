@@ -15,20 +15,22 @@
 
 import { STANDARD_TUNING } from "../engine/technique";
 import type {
-  SessionTimeline,
+  SessionSegment,
   SessionTimelineEvent,
 } from "../renderer/session-timeline";
 import type { SessionTransport } from "../renderer/session-transport";
+import type { GuitarInstrument } from "./instrument-library";
 import {
   DEFAULT_LATE_GRACE_MS,
   DEFAULT_LOOKAHEAD_MS,
   DEFAULT_PUMP_INTERVAL_MS,
   type GuitarAttack,
+  playGuitarAttack,
 } from "./lab-backing";
 
 export interface ScheduledSourceHandle {
   stop: () => void;
-  onended?: (() => void) | null;
+  onended?: ((event: Event) => void) | null;
 }
 
 export interface ScheduledSessionAttack {
@@ -44,6 +46,8 @@ export interface ScheduledSessionAttack {
   readonly absoluteBeat: number;
   /** Milliseconds from `nowMs` until the attack should sound. */
   readonly delayMs: number;
+  /** Position within the note when restarting a sustain. */
+  readonly elapsedMs: number;
   readonly attack: GuitarAttack;
   readonly carry: boolean;
 }
@@ -77,7 +81,7 @@ function attacksForEvent(
   });
 }
 
-function collectTimelineAttacks(timeline: SessionTimeline): {
+function collectTimelineAttacks(segments: readonly SessionSegment[]): {
   readonly entryId: string;
   readonly segmentId: string;
   readonly eventId: string;
@@ -91,7 +95,7 @@ function collectTimelineAttacks(timeline: SessionTimeline): {
     stringIndex: number;
     attack: GuitarAttack;
   }[] = [];
-  for (const segment of timeline.segments) {
+  for (const segment of segments) {
     if (segment.status !== "ready") continue;
     for (const event of segment.events) {
       for (const item of attacksForEvent(event)) {
@@ -174,6 +178,12 @@ export class SessionAudioScheduler {
     this.resumeSustain = true;
   }
 
+  /** Re-anchor the queue when a suspended audio context resumes. */
+  restartAt(nowMs: number): void {
+    this.cancelAll();
+    this.cursor = this.transport.clock.loopAt(nowMs).absoluteBeat;
+  }
+
   /**
    * Cancels only queued sources starting at or after `fromBeat`, preserving
    * already-sounding / sustained notes whose attack precedes `fromBeat`
@@ -224,16 +234,18 @@ export class SessionAudioScheduler {
    */
   fill(
     nowMs: number,
-    play: (item: ScheduledSessionAttack) => ScheduledSourceHandle,
+    play: (item: ScheduledSessionAttack) => ScheduledSourceHandle | undefined,
   ): ScheduledSessionAttack[] {
     this.syncInvalidation(nowMs);
     const { clock } = this.transport;
     if (!clock.isPlaying()) return [];
 
+    const sample = this.transport.sample(nowMs);
+    // Sampling can itself advance a detached segment and invalidate the queue.
+    this.syncInvalidation(nowMs);
+    if (sample.finished || !clock.isPlaying()) return [];
     const state = this.transport.getState();
     const timeline = state.timeline;
-    const sample = this.transport.sample(nowMs);
-    if (sample.finished || !clock.isPlaying()) return [];
 
     const msPerQuarter = clock.millisecondsPerQuarter();
     const beat = sample.absoluteBeat;
@@ -242,13 +254,19 @@ export class SessionAudioScheduler {
     const loopEnd = loopStart + loopLength;
     const until = Math.min(
       beat + this.lookaheadMs / msPerQuarter,
-      state.loopEnabled ? Number.POSITIVE_INFINITY : loopEnd,
+      state.detachedSegment
+        ? state.detachedSegment.endBeat + sample.lap * loopLength
+        : state.loopEnabled
+          ? Number.POSITIVE_INFINITY
+          : loopEnd,
     );
     if (until <= this.cursor) return [];
 
     const from = Math.max(this.cursor, beat - this.lateGraceMs / msPerQuarter);
     const scheduled: ScheduledSessionAttack[] = [];
-    const pool = collectTimelineAttacks(timeline);
+    const pool = collectTimelineAttacks(
+      state.detachedSegment ? [state.detachedSegment] : timeline.segments,
+    );
     const activeEpoch = this.currentEpoch;
 
     const firstLap = Math.max(0, Math.floor((from - loopStart) / loopLength));
@@ -279,10 +297,12 @@ export class SessionAudioScheduler {
           sessionBeat,
           absoluteBeat: absBeat,
           delayMs: Math.max(0, (absBeat - beat) * msPerQuarter),
+          elapsedMs: Math.max(0, (beat - absBeat) * msPerQuarter),
           attack: item.attack,
           carry,
         };
         const source = play(payload);
+        if (!source) continue;
         const tracked: TrackedQueuedSource = {
           epoch: activeEpoch,
           absoluteBeat: absBeat,
@@ -300,4 +320,66 @@ export class SessionAudioScheduler {
     this.cursor = until;
     return scheduled;
   }
+}
+
+/** Drive the session queue on the same audio time base used by the Stage. */
+export function runSessionAudio(
+  transport: SessionTransport,
+  context: AudioContext,
+  options: {
+    readonly guitar: () => boolean;
+    readonly gap: () => boolean;
+    readonly instrument: () => GuitarInstrument | undefined;
+    readonly output: AudioNode;
+    readonly onGuitarCue: (untilMs: number) => void;
+  },
+): () => void {
+  const scheduler = new SessionAudioScheduler(transport);
+  let interrupted = context.state !== "running";
+  let stopped = false;
+  const pump = () => {
+    if (stopped) return;
+    if (context.state !== "running") {
+      scheduler.cancelAll();
+      interrupted = true;
+      return;
+    }
+    const now = context.currentTime * 1000;
+    if (interrupted) {
+      scheduler.restartAt(now);
+      interrupted = false;
+    }
+    scheduler.fill(now, (item) => {
+      if (!options.guitar() || (options.gap() && item.lap % 2)) return;
+      const endMs =
+        item.attack.duration * transport.clock.millisecondsPerQuarter();
+      const durationMs =
+        Math.min(endMs, item.attack.palmMute ? 130 : Number.POSITIVE_INFINITY) -
+        item.elapsedMs;
+      if (durationMs <= 0) return;
+      const startMs = now + item.delayMs;
+      options.onGuitarCue(startMs + durationMs);
+      return playGuitarAttack(
+        context,
+        {
+          ...item.attack,
+          carry: item.carry,
+          elapsedMs: item.elapsedMs,
+          durationMs,
+        },
+        startMs / 1000,
+        options.instrument(),
+        options.output,
+      );
+    });
+  };
+  context.addEventListener("statechange", pump);
+  const timer = window.setInterval(pump, scheduler.pumpIntervalMs);
+  pump();
+  return () => {
+    stopped = true;
+    window.clearInterval(timer);
+    context.removeEventListener("statechange", pump);
+    scheduler.cancelAll();
+  };
 }

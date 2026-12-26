@@ -13,7 +13,10 @@ import {
   type MicSignalSnapshot,
 } from "./audio/mic-controller";
 import { PrivateTakes } from "./audio/private-takes";
-import { selectActiveAudioSchedulerMode } from "./audio/session-scheduler";
+import {
+  runSessionAudio,
+  selectActiveAudioSchedulerMode,
+} from "./audio/session-scheduler";
 import { ReferenceSynth } from "./audio/synth";
 import { ELECTIVE_CATALOG, instantiateElective } from "./engine/electives";
 import {
@@ -104,8 +107,9 @@ import {
 } from "./renderer/highway-primitives";
 import { HIGHWAY_SONGS, type HighwaySong } from "./renderer/highway-songs";
 import { PracticePlayer, practiceSong } from "./renderer/practice-player";
+import { songRhythmChart } from "./renderer/rhythm-chart";
 import {
-  compileSessionTimeline,
+  type SessionSegment,
   composeSessionScore,
 } from "./renderer/session-timeline";
 import { SessionTransport } from "./renderer/session-transport";
@@ -165,6 +169,7 @@ import {
 } from "./renderer/highway-songs";
 import {
   type LabScenario,
+  labPulses,
   labSnapshot,
   loopBoundary,
   loopSection,
@@ -268,20 +273,15 @@ let pattern = $state<(typeof COMMON_PATTERNS)[number]>("One downstroke");
 const song = $derived(
   catalogSong ?? (previewItem ? exerciseSong(previewItem, stage) : undefined),
 );
-const sessionTimeline = $derived(
-  lab &&
-    activePlayback.source === "playlist" &&
-    playlistState.entries.length > 0
-    ? compileSessionTimeline(playlistState, { stage })
-    : undefined,
-);
+let sessionTimeline = $state.raw<ReturnType<SessionTransport["getTimeline"]>>();
+const sessionActive = $derived(lab && activePlayback.source === "playlist");
 const sessionScore = $derived(
   sessionTimeline ? composeSessionScore(sessionTimeline) : undefined,
 );
 // Keep PracticeStage persistently mounted over the unified SessionTimeline
 // across all heterogeneous playlist transitions (zero remounts).
 const stageScore = $derived(
-  (lab && activePlayback.source === "playlist" ? sessionScore : undefined) ??
+  (sessionActive ? sessionScore : undefined) ??
     song ??
     (lab && currentItem ? exerciseSong(currentItem, stage) : undefined),
 );
@@ -405,14 +405,16 @@ let preferredColors = $state<"degree" | "layers">("degree");
 let preferredRoot = $state<number | "chord">("chord");
 let preferredLabels = $state<"degree" | "name" | "none">("name");
 const tempoUnit = $derived(
-  stageScore ? (lesson.locks?.tempoUnit ?? preferredUnit) : 1,
+  stageScore && !sessionActive ? (lesson.locks?.tempoUnit ?? preferredUnit) : 1,
 );
 const follow = $derived(lesson.locks?.follow ?? preferredFollow);
 const colors = $derived(lesson.locks?.colors ?? preferredColors);
 const degreeRoot = $derived(lesson.locks?.degreeRoot ?? preferredRoot);
 const fretLabels = $derived(lesson.locks?.fretLabels ?? preferredLabels);
 let localTempo = $state<number>();
-const tempo = $derived(lessonTempo(lesson, localTempo ?? song?.bpm ?? 100));
+const tempo = $derived(
+  lessonTempo(lesson, localTempo ?? (sessionActive ? 100 : (song?.bpm ?? 100))),
+);
 let userSpeed = $state(100);
 const speed = $derived(lessonSpeed(lesson, userSpeed));
 let userClick = $state(true);
@@ -504,7 +506,7 @@ let colorMode = $state<ColorMode>("deg");
 let isPlaying = $state(false);
 // Until the player picks, loop only when nothing is queued after NOW.
 let loopChoice = $state<boolean>();
-const loopEnabled = $derived(loopChoice ?? !hasNextEntry());
+const loopEnabled = $derived(loopChoice ?? (sessionActive || !hasNextEntry()));
 let waitMode = $state(false);
 
 let loopStartBeat = $state<number | null>(null);
@@ -718,6 +720,7 @@ let pendingPlay = 0;
 let pendingMic = 0;
 let disposed = false;
 let stopCues: (() => void) | undefined;
+let stopSessionAudio: (() => void) | undefined;
 let sessionTransport: SessionTransport | undefined;
 
 function ensureSessionTransport(): SessionTransport {
@@ -728,7 +731,17 @@ function ensureSessionTransport(): SessionTransport {
       speed: speed / 100,
       loopMode: "session",
       loopEnabled,
-      compileOptions: { stage },
+      compileOptions: {
+        stage,
+        resolveSong: (id, strum) => {
+          if (
+            id === COMMON_GROUND.id &&
+            COMMON_PATTERNS.includes(strum as (typeof COMMON_PATTERNS)[number])
+          )
+            return commonGround(strum as (typeof COMMON_PATTERNS)[number]);
+          return library.find((item) => item.id === id);
+        },
+      },
       nowMs: nowMs(),
     });
   }
@@ -737,7 +750,8 @@ function ensureSessionTransport(): SessionTransport {
 
 function syncSessionTransportPlaylist(): void {
   if (!lab || !sessionTransport) return;
-  sessionTransport.applyPlaylist(playlistState, nowMs());
+  const timeline = sessionTransport.applyPlaylist(playlistState, nowMs());
+  if (!sessionTransport.getState().detachedSegment) sessionTimeline = timeline;
 }
 const backing = new LabBacking();
 const guitarLibrary = new InstrumentLibrary();
@@ -1188,18 +1202,20 @@ function clearResults(newLap = false) {
 }
 
 function configurePlayer(from = 0, lead = false) {
+  const transport = sessionActive ? ensureSessionTransport() : undefined;
   player = new PracticePlayer({
     song: stageScore,
-    total: totalBeats,
-    loop: loopEnabled,
-    a: loopStartBeat,
-    b: loopEndBeat,
+    total: transport?.getTimeline().totalBeats ?? totalBeats,
+    loop: transport ? true : loopEnabled,
+    a: transport ? null : loopStartBeat,
+    b: transport ? null : loopEndBeat,
     countIn: lead && countIn && !waitMode,
     speed,
     from,
+    sessionClock: transport?.clock,
   });
   if (lab) {
-    if (tempoUnit !== 1 || tempo !== (song?.bpm ?? 100))
+    if (!transport && (tempoUnit !== 1 || tempo !== (song?.bpm ?? 100)))
       player.clock.configure(
         player.end - player.start,
         tempo,
@@ -1258,6 +1274,29 @@ function rebuildPass(changeSource?: () => void): void {
 }
 
 function loadPlaylistEntry(entry: PlaylistEntry): boolean {
+  if (lab) {
+    const transport = ensureSessionTransport();
+    const now = nowMs();
+    if (!transport.seekToEntry(entry.id, now)) {
+      setFeedbackMessage(`${playlistEntryTitle(entry)} is unavailable`);
+      return false;
+    }
+    const segment = transport.sample(now).activeSegment;
+    if (!segment) return false;
+    if (!sessionActive) {
+      pausePlayback();
+      localTempo = undefined;
+      waitMode = false;
+    } else pendingPlay++;
+    sessionTimeline = transport.getTimeline();
+    activateSessionSegment(segment, entry);
+    transport.setTempo(tempo, now);
+    transport.setSpeed(speed / 100, now);
+    transport.setLoopEnabled(loopEnabled, now);
+    if (player?.clock !== transport.clock) configurePlayer();
+    syncPosition(now);
+    return true;
+  }
   const playable = resolvePlaylistEntryPlayable(entry);
   if (playable.kind === "missing") {
     setFeedbackMessage(playable.reason);
@@ -1307,6 +1346,20 @@ function loadPlaylistEntry(entry: PlaylistEntry): boolean {
   });
   setFeedbackMessage(playlistEntryTitle(entry));
   return true;
+}
+
+function activateSessionSegment(segment: SessionSegment, entry: PlaylistEntry) {
+  activePlayback = createPlaylistPlaybackRef(entry);
+  catalogSong = segment.kind === "song" ? segment.score : undefined;
+  previewItem = undefined;
+  scenario = "off";
+  events = segment.events.map(({ event }) => event);
+  totalBeats = sessionTransport?.getTimeline().totalBeats ?? segment.endBeat;
+  mic.setPolyphonic(!tuningOpen && events[0]?.kind === "chord");
+  mic.setStudy(false);
+  clearResults();
+  playheadBeat = currentBeatUi = segment.startBeat;
+  setFeedbackMessage(segment.title);
 }
 
 function selectMaterial(next?: HighwaySong, exercise?: QueueItem) {
@@ -1455,6 +1508,41 @@ function drawFrame(now: number): void {
 
 function syncPosition(now = nowMs()) {
   if (!isPlaying || waitMode) return;
+  if (sessionActive && sessionTransport) {
+    const position = sessionTransport.sample(now);
+    playheadBeat = position.beat;
+    const segment = position.activeSegment;
+    if (
+      position.finished ||
+      (segment && segment.entryId !== activePlayback.entryId)
+    ) {
+      completePass();
+      if (!segment) {
+        pausePlayback();
+        if (activePlayback.detached) selectMaterial();
+        return;
+      }
+      const entry = playlistState.entries.find(
+        (item) => item.id === segment.entryId,
+      );
+      if (entry) {
+        playlistState = selectPlaylistEntry(playlistState, entry.id);
+        sessionTimeline = sessionTransport.getTimeline();
+        activateSessionSegment(segment, entry);
+        playheadBeat = position.beat;
+        persist();
+      }
+    }
+    if (now - lastUiUpdateMs >= 120) {
+      currentBeatUi = playheadBeat;
+      lastUiUpdateMs = now;
+    }
+    if (lap !== position.lap) {
+      lap = position.lap;
+      loopsPassed++;
+    }
+    return;
+  }
   const position = player.at(now);
   playheadBeat = position.beat;
   if (position.lap !== lap) {
@@ -2444,11 +2532,50 @@ function scheduleCues(anchorMs = nowMs()) {
   stopCues = undefined;
   const schedulerMode = selectActiveAudioSchedulerMode({
     lab,
-    sessionActive:
-      lab && activePlayback.source === "playlist" && !!sessionScore,
+    sessionActive,
     waitMode,
   });
+  if (schedulerMode !== "session" || !isPlaying || !audio) {
+    stopSessionAudio?.();
+    stopSessionAudio = undefined;
+  }
   if (schedulerMode === "none" || !isPlaying || !audio) return;
+  if (schedulerMode === "session") {
+    if (sessionTransport) {
+      stopSessionAudio ??= runSessionAudio(sessionTransport, audio, {
+        guitar: () => guitarSound,
+        gap: () => gap,
+        instrument: () => guitarBank,
+        output: guitarGain(audio),
+        onGuitarCue: (until) => {
+          guitarMaskedUntil = Math.max(
+            guitarMaskedUntil,
+            until + GUITAR_TAIL_MS,
+          );
+        },
+      });
+    }
+    const clock = sessionTransport?.clock;
+    if (!clock || !sessionScore) return;
+    const start = clock.getLoopStart();
+    const pulses = labPulses(songRhythmChart(sessionScore))
+      .filter((pulse) => pulse.beat >= start && pulse.beat < clock.getLoopEnd())
+      .map((pulse) => ({ ...pulse, beat: pulse.beat - start }));
+    stopCues = backing.run(
+      clock,
+      pulses,
+      { click: clickEnabled, drums, gap },
+      clock.loopAt(anchorMs).absoluteBeat - start,
+      {
+        context: audio,
+        loop: loopEnabled,
+        onCue: (until) => {
+          maskedUntil = Math.max(maskedUntil, until + 150);
+        },
+      },
+    );
+    return;
+  }
   const start = player.clock.loopAt(anchorMs).absoluteBeat;
   const section =
     lab && stageScore && guitarSound
@@ -2505,7 +2632,8 @@ function pausePlayback() {
   pendingPlay++;
   if (isPlaying && !waitMode) {
     const now = nowMs();
-    player.clock.setPlaying(false, now);
+    if (sessionActive && sessionTransport) sessionTransport.pause(now);
+    else player.clock.setPlaying(false, now);
     playheadBeat = player.at(now).beat;
     currentBeatUi = Math.max(0, playheadBeat);
   }
@@ -2520,7 +2648,9 @@ function changeSpeed(value: number, anchorMs = nowMs()) {
   if (speedLocked) return;
   userSpeed = value;
   segmentStart = anchorMs;
-  player?.clock.setSpeed(speed / 100, segmentStart);
+  if (sessionActive && sessionTransport)
+    sessionTransport.setSpeed(speed / 100, segmentStart);
+  else player?.clock.setSpeed(speed / 100, segmentStart);
   if (!lab) scheduleCues();
   persist();
 }
@@ -2541,11 +2671,15 @@ async function togglePlayback(
     setFeedbackMessage("Paused");
     return;
   }
-  if (!events.length) selectSong(HIGHWAY_SONGS[0]);
+  if (!events.length) {
+    if (sessionActive) return;
+    selectSong(HIGHWAY_SONGS[0]);
+  }
   learnChord();
   if (passCompleted || playheadBeat >= player.end) resetPass();
   // The queue may have changed since the player was built.
-  if (player.loop !== loopEnabled) configurePlayer(Math.max(0, playheadBeat));
+  if (!sessionActive && player.loop !== loopEnabled)
+    configurePlayer(Math.max(0, playheadBeat));
   stopReview();
   stopReference();
   const request = ++pendingPlay;
@@ -2558,12 +2692,15 @@ async function togglePlayback(
     if (request !== pendingPlay || disposed) return;
     audio = undefined;
   }
-  if (freshStart && !results.includes(1)) configurePlayer(0, true);
+  if (!sessionActive && freshStart && !results.includes(1))
+    configurePlayer(0, true);
   freshStart = false;
   segmentStart = nowMs();
   lastUiUpdateMs = Number.NEGATIVE_INFINITY;
   micPass ||= mic.isActive();
-  if (waitMode) {
+  if (sessionActive && sessionTransport) {
+    sessionTransport.play(segmentStart);
+  } else if (waitMode) {
     playheadBeat = currentBeatUi = events[nextPending()]?.beat ?? player.start;
     player.clock.seek(playheadBeat - player.start, segmentStart);
   } else player.clock.setPlaying(true, segmentStart);
@@ -2644,6 +2781,7 @@ function resetPass(): void {
   finishTrace("stopped");
   pausePlayback();
   clearResults();
+  if (sessionActive && sessionTransport) sessionTransport.stop(nowMs());
   configurePlayer();
   setFeedbackMessage("Pass reset");
 }
@@ -2772,9 +2910,8 @@ function chooseQueueItem(index: number): void {
   if (!entry) return;
   const wasPlaying = isPlaying;
   playlistState = selectPlaylistEntry(playlistState, entry.id);
-  if (lab) ensureSessionTransport().seekToEntry(entry.id, nowMs());
   const loaded = loadPlaylistEntry(entry);
-  if (shouldPreservePlaybackOnManualSelection(wasPlaying, loaded)) {
+  if (!lab && shouldPreservePlaybackOnManualSelection(wasPlaying, loaded)) {
     void togglePlayback();
   }
 }
@@ -2883,6 +3020,13 @@ function previousItem(): void {
 
 function setLoopStart(): void {
   syncPosition();
+  if (sessionActive && sessionTransport) {
+    loopStartBeat = Math.max(0, playheadBeat);
+    if (loopEndBeat !== null && loopEndBeat <= loopStartBeat)
+      loopEndBeat = null;
+    if (loopEndBeat !== null) applySessionLoopBounds();
+    return;
+  }
   const resume = isPlaying;
   const beat = Math.max(0, playheadBeat);
   loopStartBeat =
@@ -2900,6 +3044,13 @@ function setLoopStart(): void {
 
 function setLoopEnd(): void {
   syncPosition();
+  if (sessionActive && sessionTransport) {
+    loopStartBeat ??= 0;
+    if (playheadBeat <= loopStartBeat) return;
+    loopEndBeat = playheadBeat;
+    applySessionLoopBounds();
+    return;
+  }
   const resume = isPlaying;
   loopStartBeat ??= 0;
   loopEndBeat =
@@ -2914,8 +3065,30 @@ function setLoopEnd(): void {
   if (resume) void togglePlayback();
 }
 
+function applySessionLoopBounds() {
+  if (!sessionTransport || loopStartBeat === null || loopEndBeat === null)
+    return;
+  const now = nowMs();
+  if (!sessionTransport.setAbBounds(loopStartBeat, loopEndBeat, now)) return;
+  loopChoice = true;
+  sessionTransport.setLoopEnabled(true, now);
+  scheduleCues(now);
+}
+
 function toggleLoop() {
   syncPosition();
+  if (sessionActive && sessionTransport) {
+    loopChoice = !loopEnabled;
+    const now = nowMs();
+    if (!loopChoice) sessionTransport.setLoopMode("session", now);
+    else if (loopStartBeat !== null && loopEndBeat !== null) {
+      applySessionLoopBounds();
+      return;
+    }
+    sessionTransport.setLoopEnabled(loopChoice, now);
+    scheduleCues(now);
+    return;
+  }
   const from = Math.max(0, playheadBeat);
   const resume = isPlaying;
   pausePlayback();
@@ -3156,6 +3329,22 @@ function auditionTechnique(beat: number) {
   void togglePlayback();
 }
 function seekTo(seek: number) {
+  if (sessionActive && sessionTransport) {
+    const now = nowMs();
+    sessionTransport.seek(seek, now);
+    const segment = sessionTransport.sample(now).activeSegment;
+    const entry = playlistState.entries.find(
+      (item) => item.id === segment?.entryId,
+    );
+    if (segment && entry) {
+      playlistState = selectPlaylistEntry(playlistState, entry.id);
+      activateSessionSegment(segment, entry);
+      playheadBeat = currentBeatUi = sessionTransport.clock.beatAt(now);
+      partialPass = playheadBeat > segment.startBeat;
+      persist();
+    }
+    return;
+  }
   pausePlayback();
   if (!player.includes(seek)) loopStartBeat = loopEndBeat = null;
   clearResults();
@@ -3201,6 +3390,12 @@ $effect(() => {
           unit,
         });
       }
+    }
+    if (sessionActive && sessionTransport) {
+      sessionTransport.setTempo(bpm, at);
+      sessionTransport.setSpeed(rate / 100, at);
+      scheduleCues(at);
+      return;
     }
     active.clock.configure(active.end - active.start, bpm, at, unit);
     if (

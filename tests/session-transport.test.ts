@@ -19,6 +19,7 @@ import {
 } from "../src/engine/playlist";
 import { HIGHWAY_SONGS, type HighwaySong } from "../src/renderer/highway-songs";
 import { PlaybackClock } from "../src/renderer/playback-clock";
+import { PracticePlayer } from "../src/renderer/practice-player";
 import { SessionTransport } from "../src/renderer/session-transport";
 
 const scaleArtifact: PlaylistArtifact = {
@@ -70,6 +71,33 @@ it("cancels old sources when pause and resume land between scheduler pumps", () 
   expect(
     resumed.every((item) => item.epoch === transport.getState().scheduleEpoch),
   ).toBe(true);
+});
+
+it("projects session playback with the transport clock while standalone owns its clock", () => {
+  const playlist = appendPlaylistEntries(createPlaylistState(), [
+    createPlaylistEntry(scaleArtifact),
+    createPlaylistEntry(chordArtifact),
+  ]);
+  const transport = new SessionTransport({ playlist, bpm: 120 });
+  const options = {
+    total: transport.getTimeline().totalBeats,
+    loop: true,
+    a: null,
+    b: null,
+    countIn: false,
+    speed: 100,
+    from: 0,
+  };
+  const projected = new PracticePlayer({
+    ...options,
+    sessionClock: transport.clock,
+  });
+  const standalone = new PracticePlayer(options);
+  transport.play(0);
+  transport.seek(2, 100);
+  expect(projected.clock).toBe(transport.clock);
+  expect(projected.at(350).beat).toBe(2.5);
+  expect(standalone.at(350).beat).toBe(0);
 });
 
 describe("PlaybackClock.setLoopRange (P3.1 / P3.4)", () => {

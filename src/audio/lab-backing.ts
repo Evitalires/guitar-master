@@ -79,7 +79,7 @@ export class LabBacking {
       const audioNow = context.currentTime;
       const now = practice ? audioNow * 1000 : performance.now();
       if (interrupted) {
-        queue.restartAt(clock.loopAt(now).absoluteBeat);
+        queue.restartAt(clock.loopAt(now).absoluteBeat - clock.getLoopStart());
         interrupted = false;
       }
       queue.fill(now, (voice, delayMs, pluck, rake) => {
@@ -97,23 +97,13 @@ export class LabBacking {
         }
         if (pluck) {
           practice?.onGuitarCue?.(now + delayMs + pluck.durationMs);
-          const instrument = practice?.instrument?.();
-          const bank =
-            instrument?.bank ?? (practice ? practice.bridge : this.samples);
-          if (bank)
-            return cleanString(
-              context,
-              bank,
-              pluck,
-              audioNow + delayMs / 1000,
-              instrument?.id,
-              practice?.guitarOutput,
-            );
-          return playString(
+          return playGuitarAttack(
             context,
             pluck,
             audioNow + delayMs / 1000,
+            practice?.instrument?.(),
             practice?.guitarOutput,
+            practice ? practice.bridge : this.samples,
           );
         }
         if (voice === "guitar" || voice === "rake")
@@ -161,7 +151,8 @@ export class LabQueue {
   ): void {
     if (!this.clock.isPlaying()) return;
     const ms = this.clock.millisecondsPerQuarter();
-    const beat = this.clock.loopAt(now).absoluteBeat;
+    const beat =
+      this.clock.loopAt(now).absoluteBeat - this.clock.getLoopStart();
     // Drop stale cues if the page was throttled instead of replaying a burst.
     const until = Math.min(
       beat + DEFAULT_LOOKAHEAD_MS / ms,
@@ -273,11 +264,25 @@ export interface GuitarAttack {
   gesture?: GuitarGesture;
   strum?: Strum;
 }
-type Pluck = GuitarAttack & {
+export type Pluck = GuitarAttack & {
   elapsedMs: number;
   durationMs: number;
   carry: boolean;
 };
+
+export function playGuitarAttack(
+  context: AudioContext,
+  note: Pluck,
+  at: number,
+  instrument?: GuitarInstrument,
+  output?: AudioNode,
+  bridge?: BridgeBank,
+) {
+  const bank = instrument?.bank ?? bridge;
+  return bank
+    ? cleanString(context, bank, note, at, instrument?.id, output)
+    : playString(context, note, at, output);
+}
 
 export function practiceGuitar(
   events: readonly TimelineEvent[],

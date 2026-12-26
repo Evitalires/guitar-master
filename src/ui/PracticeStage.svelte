@@ -63,7 +63,11 @@ const scoreHeight = $derived(scoreBudget);
 const instrumentHeight = $derived(
   Math.max(1, height - (staff ? scoreHeight : 0)),
 );
-const source = $derived(loopSection(song, player.start, player.end));
+const source = $derived(
+  player.usesSessionClock()
+    ? song
+    : loopSection(song, player.start, player.end),
+);
 const section = $derived(
   degreeRoot === "chord" ? source : withDegreeRoot(source, degreeRoot),
 );

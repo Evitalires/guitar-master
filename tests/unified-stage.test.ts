@@ -186,7 +186,7 @@ describe("Single active audio scheduler & App.svelte wiring (P4.5 / P4.6)", () =
 
   it("wires persistent sessionScore, single scheduler guard, and import/hydration sync in App.svelte", () => {
     const source = readFileSync("src/App.svelte", "utf8");
-    expect(source).toContain("compileSessionTimeline(playlistState");
+    expect(source).toContain("sessionTransport.applyPlaylist(playlistState");
     expect(source).toContain("composeSessionScore(sessionTimeline)");
     expect(source).toContain("selectActiveAudioSchedulerMode({");
     const importIdx = source.indexOf("playlistState = replacePlaylistEntries(");
