@@ -1,0 +1,79 @@
+{
+  "playlist": {
+    "entries": [
+      {
+        "id": "matrix-1",
+        "artifact": {
+          "category": "scale",
+          "root": 0,
+          "scale": "Major (Ionian)",
+          "stage": 1
+        }
+      },
+      {
+        "id": "matrix-2",
+        "artifact": {
+          "category": "scale",
+          "root": 2,
+          "scale": "Major (Ionian)",
+          "stage": 1
+        }
+      },
+      {
+        "id": "matrix-3",
+        "artifact": { "category": "chord", "root": 0, "quality": "M" }
+      },
+      {
+        "id": "matrix-4",
+        "artifact": {
+          "category": "scale",
+          "root": 4,
+          "scale": "Major (Ionian)",
+          "stage": 1
+        }
+      },
+      {
+        "id": "matrix-5",
+        "artifact": {
+          "category": "song",
+          "songId": "ember",
+          "title": "Ember Steps · Em"
+        }
+      },
+      {
+        "id": "matrix-6",
+        "artifact": { "category": "chord", "root": 7, "quality": "M" }
+      },
+      {
+        "id": "matrix-7",
+        "artifact": { "category": "chord", "root": 9, "quality": "m" }
+      },
+      {
+        "id": "matrix-8",
+        "artifact": {
+          "category": "song",
+          "songId": "gestures",
+          "title": "Touch & Tone · C"
+        }
+      },
+      {
+        "id": "matrix-9",
+        "artifact": {
+          "category": "song",
+          "songId": "voices",
+          "title": "Seconds & voices"
+        }
+      },
+      {
+        "id": "matrix-10",
+        "artifact": {
+          "category": "scale",
+          "root": 5,
+          "scale": "Major (Ionian)",
+          "stage": 1
+        }
+      }
+    ],
+    "activeEntryId": "matrix-1"
+  }
+}

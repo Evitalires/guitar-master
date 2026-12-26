@@ -14,11 +14,14 @@
  */
 
 import { STANDARD_TUNING } from "../engine/technique";
+import type { DeadStrum } from "../renderer/highway-songs";
 import type {
   SessionSegment,
+  SessionTimeline,
   SessionTimelineEvent,
 } from "../renderer/session-timeline";
 import type { SessionTransport } from "../renderer/session-transport";
+import { deadRake } from "./clean-guitar";
 import type { GuitarInstrument } from "./instrument-library";
 import {
   DEFAULT_LATE_GRACE_MS,
@@ -48,7 +51,7 @@ export interface ScheduledSessionAttack {
   readonly delayMs: number;
   /** Position within the note when restarting a sustain. */
   readonly elapsedMs: number;
-  readonly attack: GuitarAttack;
+  readonly attack: GuitarAttack | DeadStrum;
   readonly carry: boolean;
 }
 
@@ -86,17 +89,39 @@ function collectTimelineAttacks(segments: readonly SessionSegment[]): {
   readonly segmentId: string;
   readonly eventId: string;
   readonly stringIndex: number;
-  readonly attack: GuitarAttack;
+  readonly attack: GuitarAttack | DeadStrum;
 }[] {
   const out: {
     entryId: string;
     segmentId: string;
     eventId: string;
     stringIndex: number;
-    attack: GuitarAttack;
+    attack: GuitarAttack | DeadStrum;
   }[] = [];
   for (const segment of segments) {
     if (segment.status !== "ready") continue;
+    if (segment.score) {
+      const { entryId, segmentId, startBeat, score } = segment;
+      for (const note of score.notes) {
+        out.push({
+          entryId,
+          segmentId,
+          eventId: `${segmentId}:${note.id}`,
+          stringIndex: note.string,
+          attack: { ...note, beat: startBeat + note.beat },
+        });
+      }
+      for (const rake of score.rakes ?? []) {
+        out.push({
+          entryId,
+          segmentId,
+          eventId: `${segmentId}:${rake.id}`,
+          stringIndex: -1,
+          attack: { ...rake, beat: startBeat + rake.beat },
+        });
+      }
+      continue;
+    }
     for (const event of segment.events) {
       for (const item of attacksForEvent(event)) {
         out.push({
@@ -138,6 +163,9 @@ export class SessionAudioScheduler {
   private currentEpoch: number;
   private readonly queued = new Set<TrackedQueuedSource>();
   private readonly emittedKeys = new Set<string>();
+  private cachedTimeline?: SessionTimeline;
+  private cachedDetached?: SessionSegment | null;
+  private attacks: ReturnType<typeof collectTimelineAttacks> = [];
   private scheduledCount = 0;
   private canceledCount = 0;
   private sustainedPreservedCount = 0;
@@ -264,21 +292,29 @@ export class SessionAudioScheduler {
 
     const from = Math.max(this.cursor, beat - this.lateGraceMs / msPerQuarter);
     const scheduled: ScheduledSessionAttack[] = [];
-    const pool = collectTimelineAttacks(
-      state.detachedSegment ? [state.detachedSegment] : timeline.segments,
-    );
+    if (
+      this.cachedTimeline !== timeline ||
+      this.cachedDetached !== state.detachedSegment
+    ) {
+      this.cachedTimeline = timeline;
+      this.cachedDetached = state.detachedSegment;
+      this.attacks = collectTimelineAttacks(
+        state.detachedSegment ? [state.detachedSegment] : timeline.segments,
+      );
+    }
     const activeEpoch = this.currentEpoch;
 
     const firstLap = Math.max(0, Math.floor((from - loopStart) / loopLength));
     for (let lap = firstLap; loopStart + lap * loopLength < until; lap++) {
       const lapBase = loopStart + lap * loopLength;
-      for (const item of pool) {
+      for (const item of this.attacks) {
         const sessionBeat = item.attack.beat;
         // Include only attacks belonging to [loopStart, loopEnd).
         if (sessionBeat < loopStart || sessionBeat >= loopEnd) continue;
         const absBeat = lapBase + (sessionBeat - loopStart);
         const carry =
           this.resumeSustain &&
+          "midi" in item.attack &&
           absBeat < from &&
           absBeat + item.attack.duration > beat;
         if (!carry && (absBeat < from || absBeat >= until)) continue;
@@ -351,18 +387,28 @@ export function runSessionAudio(
     }
     scheduler.fill(now, (item) => {
       if (!options.guitar() || (options.gap() && item.lap % 2)) return;
-      const endMs =
-        item.attack.duration * transport.clock.millisecondsPerQuarter();
+      const { attack } = item;
+      const endMs = attack.duration * transport.clock.millisecondsPerQuarter();
+      const startMs = now + item.delayMs;
+      if (!("midi" in attack)) {
+        options.onGuitarCue(startMs + endMs);
+        return deadRake(
+          context,
+          startMs / 1000,
+          attack.strum.direction,
+          endMs / 1000,
+          options.output,
+        );
+      }
       const durationMs =
-        Math.min(endMs, item.attack.palmMute ? 130 : Number.POSITIVE_INFINITY) -
+        Math.min(endMs, attack.palmMute ? 130 : Number.POSITIVE_INFINITY) -
         item.elapsedMs;
       if (durationMs <= 0) return;
-      const startMs = now + item.delayMs;
       options.onGuitarCue(startMs + durationMs);
       return playGuitarAttack(
         context,
         {
-          ...item.attack,
+          ...attack,
           carry: item.carry,
           elapsedMs: item.elapsedMs,
           durationMs,

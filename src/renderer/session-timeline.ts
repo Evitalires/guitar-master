@@ -524,6 +524,14 @@ export function composeSessionScore(
         ...note,
         id: `${prefix}${note.id}`,
         beat: note.beat + offset,
+        ...(note.gesture?.fromId
+          ? {
+              gesture: {
+                ...note.gesture,
+                fromId: `${prefix}${note.gesture.fromId}`,
+              },
+            }
+          : {}),
       });
     }
     if (score.rakes) {

@@ -4,6 +4,13 @@
 2. Esperar `PASS` en el encabezado. En automatización, esperar `#report[data-result]` y exigir `data-result="pass"`. Un fallo identifica el caso y lanza una excepción. Recargar para repetir.
 3. Ejecutar también `bun test tests/technique-layout.test.ts tests/mock-loop-grid.test.ts tests/strum-gestures.test.ts` para comprobar límites, costura del bucle, ataques escritos y programación de audio.
 
+## Matriz de transición de Practice Lab
+
+1. Abrir `/practice-lab` en un origen de desarrollo de prueba. Importar [p3-transition-matrix.json](p3-transition-matrix.json) con el botón **Import**. La importación reemplaza la Playlist de ese origen.
+2. En TAB, pulsar **Stop**, fijar **240 BPM** y **2×**, y pulsar **Play**. Comprobar que el encabezado recorre C Major (Ionian) → D Major (Ionian) → C Major → E Major (Ionian) → Ember Steps · Em → G Major → Am Minor → Touch & Tone · C → Seconds & voices → F Major (Ionian). Esta secuencia cubre las nueve combinaciones ordenadas de escala, acorde y canción.
+3. Durante el recorrido, comprobar Play activo, encabezado, posición, dimensiones de `[data-part="Stage"][data-view]`, altura y alineación de cuerdas, hit-line y ausencia de errores de consola. Repetir en Staff + TAB y en 1152×720, 844×390 y 390×844.
+4. Con guitarra de referencia habilitada, probar pausa/reanudación, selección manual en marcha, Stop, búsqueda con Home y un bucle A/B. La comprobación de consola y posición no mide la señal de salida. Para medir continuidad de audio, capturar únicamente la salida de la app, marcar los onsets y comparar con los beats esperados. Informar separadamente de la práctica con guitarra física y micrófono.
+
 ## Evaluación aislada de grabado (B2)
 
 La página [engraving-eval.html](engraving-eval.html) compara el renderizador actual (`proto=A|B|C|Astage`) y el candidato aislado B2 (`proto=B2`, solo `src/engraving/`). Parámetros: `fixture=figures|phrase|voices|em|collision|unsupported`, `variant=240|120` y `view=sheet|stage`. Expone `window.__b2` y `window.__evalState` para medir SVG, hueco de pentagrama, cajas de anotaciones, políticas de composición y reproducción. La evidencia de referencia está en `docs/engraving-evidence/measurements.json` y las capturas PNG de esa carpeta. B2 no está integrado en producción y requiere aprobación visual explícita antes de sustituir el renderizador.

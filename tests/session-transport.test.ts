@@ -18,7 +18,11 @@ import {
   removePlaylistEntry,
   reorderPlaylistEntries,
 } from "../src/engine/playlist";
-import { HIGHWAY_SONGS, type HighwaySong } from "../src/renderer/highway-songs";
+import {
+  GESTURE_STUDY,
+  HIGHWAY_SONGS,
+  type HighwaySong,
+} from "../src/renderer/highway-songs";
 import { PlaybackClock } from "../src/renderer/playback-clock";
 import { PracticePlayer } from "../src/renderer/practice-player";
 import { SessionTransport } from "../src/renderer/session-transport";
@@ -114,6 +118,45 @@ it("runs the browser audio lifecycle against Web Audio's time base", () => {
   }
   pump(12);
   expect(attacks).toEqual([10, 10.05]);
+});
+
+it("queues the score's guitar gestures and unpitched strokes exactly once", () => {
+  const song = GESTURE_STUDY;
+  const entries = [
+    createPlaylistEntry({
+      category: "song",
+      songId: song.id,
+      title: song.title,
+    }),
+  ];
+  const transport = new SessionTransport({
+    playlist: createPlaylistState(entries),
+    bpm: 120,
+    loopEnabled: false,
+    compileOptions: { resolveSong: () => song },
+  });
+  const scheduler = new SessionAudioScheduler(transport);
+  transport.play(0);
+  const attacks: ScheduledSessionAttack[] = [];
+  for (let now = 0; now < song.loopBeats * 500; now += 25)
+    attacks.push(...scheduler.fill(now, () => fakeSource()));
+
+  const rakes = attacks.filter(({ attack }) => !("midi" in attack));
+  expect(rakes.length).toBeGreaterThan(0);
+  expect(rakes.map(({ sessionBeat }) => sessionBeat)).toEqual(
+    (song.rakes ?? []).map(({ beat }) => beat),
+  );
+  for (const note of song.notes.filter(({ gesture }) => gesture)) {
+    const matches = attacks.filter(({ eventId }) =>
+      eventId.endsWith(`:${note.id}`),
+    );
+    expect(matches).toHaveLength(1);
+    expect(matches[0]?.attack).toMatchObject({
+      midi: note.midi,
+      gesture: note.gesture,
+      fret: note.fret,
+    });
+  }
 });
 
 it("cancels old sources when pause and resume land between scheduler pumps", () => {
@@ -289,7 +332,8 @@ describe("SessionTransport & SessionAudioScheduler (P3.1–P3.5 · ADR-015)", ()
         // Verify zero duplicate event/string emissions across the boundary.
         const seen = new Set<string>();
         for (const item of scheduled) {
-          const key = `${item.segmentId}|${item.eventId}|${item.attack.midi}|${item.absoluteBeat}`;
+          const pitch = "midi" in item.attack ? item.attack.midi : "rake";
+          const key = `${item.segmentId}|${item.eventId}|${pitch}|${item.absoluteBeat}`;
           expect(seen.has(key)).toBe(false);
           seen.add(key);
         }

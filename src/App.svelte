@@ -350,7 +350,10 @@ function collectChord(frame: DspAnalysisMessage) {
 const viewOptions = $derived(availableViews(lesson));
 const showLaneRange = $derived(
   visible("range") &&
-    (!lab || (!catalogSong && (previewItem ?? currentItem)?.type === "scale")),
+    (!lab ||
+      (!sessionActive &&
+        !catalogSong &&
+        (previewItem ?? currentItem)?.type === "scale")),
 );
 const showHeadOptions = $derived(
   visible("options") &&
@@ -1808,14 +1811,16 @@ function scoreEvent(
       if (isPlaying && loopEnabled) {
         clearResults(true);
         nextTrace(nowMs());
-        playheadBeat = currentBeatUi = player.start;
+        playheadBeat = currentBeatUi =
+          (sessionActive ? sessionSegment?.startBeat : undefined) ??
+          player.start;
       } else {
         const resume = isPlaying;
         pausePlayback();
         advanceQueue(resume);
       }
     }
-    if (waitMode) player.clock.seek(playheadBeat - player.start, nowMs());
+    if (waitMode) seekWaitPosition(playheadBeat, nowMs());
     return;
   }
   timingOffsetsMs[index] = Math.abs(offsetMs);
@@ -2725,11 +2730,11 @@ async function togglePlayback(
   segmentStart = nowMs();
   lastUiUpdateMs = Number.NEGATIVE_INFINITY;
   micPass ||= mic.isActive();
-  if (sessionActive && sessionTransport) {
-    sessionTransport.play(segmentStart);
-  } else if (waitMode) {
+  if (waitMode) {
     playheadBeat = currentBeatUi = events[nextPending()]?.beat ?? player.start;
-    player.clock.seek(playheadBeat - player.start, segmentStart);
+    seekWaitPosition(playheadBeat, segmentStart);
+  } else if (sessionActive && sessionTransport) {
+    sessionTransport.play(segmentStart);
   } else player.clock.setPlaying(true, segmentStart);
   isPlaying = true;
   if (
@@ -2808,9 +2813,29 @@ function resetPass(): void {
   finishTrace("stopped");
   pausePlayback();
   clearResults();
-  if (sessionActive && sessionTransport) sessionTransport.stop(nowMs());
-  configurePlayer();
+  if (sessionActive && sessionTransport) {
+    const at = nowMs();
+    sessionTransport.stop(at);
+    const segment = sessionTransport.sample(at).activeSegment;
+    const entry = playlistState.entries.find(
+      (item) => item.id === segment?.entryId,
+    );
+    if (entry && segment) {
+      playlistState = selectPlaylistEntry(playlistState, entry.id);
+      sessionTimeline = sessionTransport.getTimeline();
+      activateSessionSegment(segment, entry);
+      playheadBeat = currentBeatUi = sessionTransport.clock.beatAt(at);
+      persist();
+    }
+    lap = 0;
+    loopsPassed = 0;
+  } else configurePlayer();
   setFeedbackMessage("Pass reset");
+}
+
+function seekWaitPosition(beat: number, at: number): void {
+  if (sessionActive && sessionTransport) sessionTransport.seek(beat, at);
+  else player.clock.seek(beat - player.start, at);
 }
 
 function handleTransportShortcut(event: KeyboardEvent): void {

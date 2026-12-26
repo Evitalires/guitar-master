@@ -12,7 +12,8 @@ import {
   SONG_GUTTER,
   computeUnifiedHighwayGeometry,
 } from "../src/renderer/highway-projection";
-import { songHighwayScene } from "../src/renderer/highway-songs";
+import { EM_STUDY, songHighwayScene } from "../src/renderer/highway-songs";
+import { songRhythmChart } from "../src/renderer/rhythm-chart";
 import {
   compileSessionTimeline,
   composeSessionScore,
@@ -59,6 +60,36 @@ describe("Unified Highway geometry contract (P4.1)", () => {
 });
 
 describe("Mixed musical event composition & rendering projection (P4.2 / P4.3)", () => {
+  it("retains written legato links in each occurrence of a song", () => {
+    const entries = [
+      createPlaylistEntry(scaleArtifact),
+      createPlaylistEntry({
+        category: "song",
+        songId: "ember",
+        title: "Ember Steps",
+      }),
+      createPlaylistEntry({
+        category: "song",
+        songId: "ember",
+        title: "Ember Steps",
+      }),
+    ];
+    const score = composeSessionScore(
+      compileSessionTimeline(createPlaylistState(entries), {
+        resolveSong: (id) => (id === EM_STUDY.id ? EM_STUDY : undefined),
+      }),
+    );
+    if (!score) throw new Error("Expected a playable score");
+    const arrivals = score.notes.filter((note) => note.gesture?.fromId);
+    expect(arrivals.length).toBeGreaterThan(1);
+    for (const arrival of arrivals) {
+      const source = score.notes.find(
+        (note) => note.id === arrival.gesture?.fromId,
+      );
+      expect(source?.id.split(":")[0]).toBe(arrival.id.split(":")[0]);
+    }
+    expect(() => songRhythmChart(score)).not.toThrow();
+  });
   it("composes all nine ordered heterogeneous transitions into one continuous HighwaySong and HighwayScene", () => {
     const artifacts = {
       scale: scaleArtifact,
