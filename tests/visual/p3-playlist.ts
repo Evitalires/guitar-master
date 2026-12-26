@@ -1,3 +1,4 @@
+import { practiceStartX } from "../../src/renderer/highway-projection";
 import {
   EM_STUDY,
   GESTURE_STUDY,
@@ -20,6 +21,14 @@ function one<T extends Element>(parent: ParentNode, selector: string): T {
 
 const report = one<HTMLElement>(document, "#report");
 const iframe = one<HTMLIFrameElement>(document, "iframe");
+const viewport = new URLSearchParams(location.search).get("viewport");
+if (viewport === "landscape") {
+  iframe.width = "844";
+  iframe.height = "390";
+} else if (viewport === "portrait") {
+  iframe.width = "390";
+  iframe.height = "844";
+}
 const playSelector = '[data-part="Transport.PlayPause"]';
 const stageSelector = '[data-part="Stage"][data-view="tab"]';
 const fixture = JSON.stringify(matrix);
@@ -369,4 +378,3 @@ void run().catch((error) => {
   report.dataset.result = "fail";
   throw error;
 });
-import { practiceStartX } from "../../src/renderer/highway-projection";
