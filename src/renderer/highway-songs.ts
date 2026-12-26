@@ -131,6 +131,12 @@ export function songAttacks(song: HighwaySong) {
 }
 
 export interface HighwaySong {
+  /** Source barlines and pickups for independently written playlist entries. */
+  readonly sections?: readonly {
+    readonly score: HighwaySong;
+    readonly startBeat: number;
+    readonly prefix: string;
+  }[];
   readonly rakes?: readonly DeadStrum[];
   readonly rests?: readonly {
     id: string;

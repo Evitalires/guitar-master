@@ -466,78 +466,99 @@ export function songRhythmChart(
   const pulse = compound ? 0.5 : 1;
   const pulsesPerBar = Math.max(1, Math.round(beatsPerBar / pulse));
 
-  const events = projectRhythmEvents(
-    [
-      ...song.notes.flatMap((note): WrittenEvent[] => {
-        const nextBar =
-          pickup +
-          (barForBeat(note.beat, pickup, beatsPerBar) + 1) * beatsPerBar;
-        const first = { ...note, kind: "note" as const };
-        const target = note.gesture?.targetFret;
-        const half = note.duration * GESTURE_MIDPOINT;
-        // The staff writes the note the TAB arrives at, at the same moment.
-        // A trill alternates, so it stays one note with its mark.
-        if (
-          arrivals &&
-          note.gesture &&
-          target !== undefined &&
-          !note.gesture.fromId &&
-          note.gesture.articulation !== "trill" &&
-          note.beat + note.duration <= nextBar + EPSILON &&
-          DURATION_SPECS.some((spec) => spec.beats === half)
-        ) {
-          const { articulation } = note.gesture;
+  // Engrave each entry in its written meter before moving figures onto the
+  // session clock. A pickup in one entry can offset every following barline.
+  const events =
+    song.sections?.flatMap(({ score, startBeat, prefix }) =>
+      songRhythmChart(score, undefined, { arrivals }).events.map((event) => ({
+        ...event,
+        id: prefix + event.id,
+        beat: startBeat + event.beat,
+        tieFrom: event.tieFrom && prefix + event.tieFrom,
+        gestureFrom: event.gestureFrom && prefix + event.gestureFrom,
+        gesture: event.gesture?.fromId
+          ? { ...event.gesture, fromId: prefix + event.gesture.fromId }
+          : event.gesture,
+        chordId: event.chordId && prefix + event.chordId,
+        beam: event.beam && prefix + event.beam,
+        tuplet: event.tuplet && prefix + event.tuplet,
+      })),
+    ) ??
+    projectRhythmEvents(
+      [
+        ...song.notes.flatMap((note): WrittenEvent[] => {
+          const nextBar =
+            pickup +
+            (barForBeat(note.beat, pickup, beatsPerBar) + 1) * beatsPerBar;
+          const first = { ...note, kind: "note" as const };
+          const target = note.gesture?.targetFret;
+          const half = note.duration * GESTURE_MIDPOINT;
+          // The staff writes the note the TAB arrives at, at the same moment.
+          // A trill alternates, so it stays one note with its mark.
+          if (
+            arrivals &&
+            note.gesture &&
+            target !== undefined &&
+            !note.gesture.fromId &&
+            note.gesture.articulation !== "trill" &&
+            note.beat + note.duration <= nextBar + EPSILON &&
+            DURATION_SPECS.some((spec) => spec.beats === half)
+          ) {
+            const { articulation } = note.gesture;
+            return [
+              {
+                ...first,
+                duration: half,
+                gesture: undefined,
+                technique: undefined,
+              },
+              {
+                ...first,
+                id: `${note.id}-target`,
+                beat: note.beat + half,
+                duration: note.duration - half,
+                fret: target,
+                midi: note.midi + target - note.fret,
+                pitchClass: undefined,
+                noteName: undefined,
+                octave: undefined,
+                pick: undefined,
+                // Labels the slur drawn from the source note.
+                technique: ARRIVAL_MARKS[articulation],
+                syllable: "",
+                gesture: { articulation, fromId: note.id },
+              },
+            ];
+          }
+          if (note.beat + note.duration <= nextBar + EPSILON) return [first];
           return [
+            { ...first, duration: nextBar - note.beat },
             {
               ...first,
-              duration: half,
+              id: note.continuationId ?? `${note.id}-tie`,
+              beat: nextBar,
+              duration: note.beat + note.duration - nextBar,
+              tieFrom: note.id,
+              syllable: "",
               gesture: undefined,
               technique: undefined,
             },
-            {
-              ...first,
-              id: `${note.id}-target`,
-              beat: note.beat + half,
-              duration: note.duration - half,
-              fret: target,
-              midi: note.midi + target - note.fret,
-              pitchClass: undefined,
-              noteName: undefined,
-              octave: undefined,
-              pick: undefined,
-              // Labels the slur drawn from the source note.
-              technique: ARRIVAL_MARKS[articulation],
-              syllable: "",
-              gesture: { articulation, fromId: note.id },
-            },
           ];
-        }
-        if (note.beat + note.duration <= nextBar + EPSILON) return [first];
-        return [
-          { ...first, duration: nextBar - note.beat },
-          {
-            ...first,
-            id: note.continuationId ?? `${note.id}-tie`,
-            beat: nextBar,
-            duration: note.beat + note.duration - nextBar,
-            tieFrom: note.id,
-            syllable: "",
-            gesture: undefined,
-            technique: undefined,
-          },
-        ];
-      }),
-      ...(song.rakes ?? []).map(({ id, beat, duration, strum }) => ({
-        id,
-        beat,
-        duration,
-        kind: "mute" as const,
-        technique: strum.direction === "down" ? "× ↓" : "× ↑",
-      })),
-      ...(song.rests ?? []).map((rest) => ({ ...rest, kind: "rest" as const })),
-    ].sort((a, b) => a.beat - b.beat),
-    { pickup, beatsPerBar, mainPulseOffsets },
-  );
+        }),
+        ...(song.rakes ?? []).map(({ id, beat, duration, strum }) => ({
+          id,
+          beat,
+          duration,
+          kind: "mute" as const,
+          technique: strum.direction === "down" ? "× ↓" : "× ↑",
+        })),
+        ...(song.rests ?? []).map((rest) => ({
+          ...rest,
+          kind: "rest" as const,
+        })),
+      ].sort((a, b) => a.beat - b.beat),
+      { pickup, beatsPerBar, mainPulseOffsets },
+    );
 
   const counts: RhythmChartCount[] = [];
   const seen = new Set<number>();

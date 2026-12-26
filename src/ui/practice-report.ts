@@ -27,6 +27,7 @@ type Target = {
   id: string;
   beat: number;
   midi: number;
+  label?: string;
   expectedString?: number;
 };
 type Outcome =
@@ -80,7 +81,7 @@ function row(note: Target, index: number) {
     index,
     id: note.id,
     beat: note.beat,
-    expected: pitchLabel(note.midi),
+    expected: note.label ?? pitchLabel(note.midi),
     expectedString: note.expectedString,
     midi: note.midi,
     outcome: "pending" as Outcome,

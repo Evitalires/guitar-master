@@ -38,8 +38,16 @@ export function practiceSong(
 export class PracticePlayer {
   readonly clock: PlaybackClock;
   readonly pulses: LabPulse[];
-  readonly start: number;
-  readonly end: number;
+  private readonly standaloneStart: number;
+  private readonly standaloneEnd: number;
+
+  get start(): number {
+    return this.session ? this.clock.getLoopStart() : this.standaloneStart;
+  }
+
+  get end(): number {
+    return this.session ? this.clock.getLoopEnd() : this.standaloneEnd;
+  }
   readonly loop: boolean;
   private readonly session: boolean;
 
@@ -57,13 +65,14 @@ export class PracticePlayer {
     const { song, total, loop, a, b, countIn, speed, from, sessionClock } =
       options;
     this.session = sessionClock !== undefined;
-    this.start = loop ? (a ?? 0) : 0;
-    this.end = loop ? (b ?? total) : total;
+    this.standaloneStart = loop ? (a ?? 0) : 0;
+    this.standaloneEnd = loop ? (b ?? total) : total;
     this.loop = loop;
-    const startBeat =
-      from >= this.start && from < this.end ? from - this.start : 0;
+    const start = sessionClock?.getLoopStart() ?? this.standaloneStart;
+    const end = sessionClock?.getLoopEnd() ?? this.standaloneEnd;
+    const startBeat = from >= start && from < end ? from - start : 0;
     const lead =
-      countIn && !this.start && !startBeat
+      countIn && !start && !startBeat
         ? song
           ? song.beatsPerBar - song.pickup
           : 4
@@ -71,7 +80,7 @@ export class PracticePlayer {
     this.clock =
       sessionClock ??
       new PlaybackClock({
-        loopBeats: this.end - this.start,
+        loopBeats: end - start,
         bpm: song?.bpm ?? 100,
         playing: false,
         startBeat,

@@ -492,6 +492,18 @@ export function getSessionSegmentBoundaries(
     }));
 }
 
+/** Event results use entry-local indexes while the display uses session beats. */
+export function practiceNotesForSegment(
+  score: HighwaySong,
+  segment?: SessionSegment,
+) {
+  return segment
+    ? score.notes.filter(
+        (note) => note.beat >= segment.startBeat && note.beat < segment.endBeat,
+      )
+    : score.notes;
+}
+
 /**
  * Composes all `ready` segments of a `SessionTimeline` into ONE continuous
  * `HighwaySong` so `PracticeStage` and `HighwayCanvas` render single-note
@@ -513,16 +525,20 @@ export function composeSessionScore(
   const rests: NonNullable<HighwaySong["rests"]>[number][] = [];
   const chords: string[] = [];
 
+  const sections = [];
   for (const segment of ready) {
     const score = segment.score;
     if (!score) continue;
     const offset = segment.startBeat;
     const prefix = `${segment.segmentId}:`;
 
+    sections.push({ score, startBeat: offset, prefix });
     for (const note of score.notes) {
       notes.push({
         ...note,
         id: `${prefix}${note.id}`,
+        chordId: note.chordId && prefix + note.chordId,
+        continuationId: note.continuationId && prefix + note.continuationId,
         beat: note.beat + offset,
         ...(note.gesture?.fromId
           ? {
@@ -564,6 +580,7 @@ export function composeSessionScore(
   const beatsPerBar = firstScore.beatsPerBar || 4;
   return {
     id: `session-timeline-${timeline.version}-${ready.length}`,
+    sections,
     title: options.title ?? "Session Playlist",
     subtitle: `${ready.length} segment${ready.length === 1 ? "" : "s"}`,
     timeSignature: firstScore.timeSignature,

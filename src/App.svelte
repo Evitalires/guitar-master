@@ -111,6 +111,7 @@ import { songRhythmChart } from "./renderer/rhythm-chart";
 import {
   type SessionSegment,
   composeSessionScore,
+  practiceNotesForSegment,
 } from "./renderer/session-timeline";
 import {
   type SessionLoopMode,
@@ -276,6 +277,7 @@ let pattern = $state<(typeof COMMON_PATTERNS)[number]>("One downstroke");
 const song = $derived(
   catalogSong ?? (previewItem ? exerciseSong(previewItem, stage) : undefined),
 );
+let sessionSegment = $state.raw<SessionSegment>();
 let sessionTimeline = $state.raw<ReturnType<SessionTransport["getTimeline"]>>();
 const sessionActive = $derived(lab && activePlayback.source === "playlist");
 const sessionScore = $derived(
@@ -287,6 +289,28 @@ const stageScore = $derived(
   (sessionActive ? sessionScore : undefined) ??
     song ??
     (lab && currentItem ? exerciseSong(currentItem, stage) : undefined),
+);
+const practiceNotes = $derived(
+  stageScore
+    ? practiceNotesForSegment(
+        stageScore,
+        sessionActive ? sessionSegment : undefined,
+      )
+    : [],
+);
+const studyScore = $derived.by(() => {
+  const segment = sessionActive ? sessionSegment : undefined;
+  if (!mixedStudy || !song || !segment) return song;
+  return {
+    ...song,
+    notes: practiceNotes,
+    rakes: stageScore?.rakes?.filter(
+      (rake) => rake.beat >= segment.startBeat && rake.beat < segment.endBeat,
+    ),
+  };
+});
+const practiceTitle = $derived(
+  sessionActive ? sessionSegment?.title : stageScore?.title,
 );
 let preferredView = $state<View>("tab");
 const view = $derived(
@@ -436,9 +460,7 @@ function tapAttack() {
     if (!stageScore) return;
     const at = nowMs();
     const index = practiceTarget(
-      events[0]?.kind === "chord"
-        ? stageScore.notes.slice(0, 1)
-        : stageScore.notes,
+      events[0]?.kind === "chord" ? practiceNotes.slice(0, 1) : practiceNotes,
       player.start,
       player.end,
       playheadBeat,
@@ -729,7 +751,6 @@ let disposed = false;
 let stopCues: (() => void) | undefined;
 let stopSessionAudio: (() => void) | undefined;
 let sessionTransport: SessionTransport | undefined;
-let sessionSegment = $state.raw<SessionSegment>();
 
 function ensureSessionTransport(): SessionTransport {
   if (!sessionTransport) {
@@ -881,15 +902,21 @@ let selectedLoop = $state(0);
 const report = $derived(session?.loops[selectedLoop]);
 let loopNumber = $state(0);
 function beginLoop(origin: number) {
-  if (!song) return;
+  if (!practiceTitle) return;
   loopNumber = completedLoops.length + 1;
   trace = new PracticeTrace(
     {
-      song: song.title,
+      song: practiceTitle,
       view,
       lap,
-      start: player.start,
-      end: player.end,
+      start:
+        sessionActive && sessionSegment
+          ? Math.max(player.start, sessionSegment.startBeat)
+          : player.start,
+      end:
+        sessionActive && sessionSegment
+          ? Math.min(player.end, sessionSegment.endBeat)
+          : player.end,
       mode: monitorLabel,
       mic: micStatus,
       delayMs: measuredDelay(delayText),
@@ -900,12 +927,13 @@ function beginLoop(origin: number) {
       quarterMs: player.clock.millisecondsPerQuarter(),
       feedback: visible("feedback"),
     },
-    song.notes.map(({ id, beat, midi }, index) => {
+    practiceNotes.slice(0, events.length).map(({ id, beat, midi }, index) => {
       const event = events[index];
       return {
         id,
         beat,
         midi,
+        label: event?.kind === "chord" ? event.name : undefined,
         expectedString: event?.kind === "note" ? event.row + 1 : undefined,
       };
     }),
@@ -949,14 +977,18 @@ function nextTrace(origin: number) {
 function startTrace() {
   if (
     isPlaying ||
-    !song ||
+    !practiceTitle ||
     simulating ||
     !enabled("diagnostics") ||
     !enabled("transport")
   )
     return;
   closeSettings();
-  resetPass();
+  if (sessionActive && sessionSegment && sessionTransport) {
+    sessionTransport.seekToEntry(sessionSegment.entryId, nowMs());
+    playheadBeat = currentBeatUi = sessionSegment.startBeat;
+    clearResults();
+  } else resetPass();
   void togglePlayback(true);
 }
 function downloadTrace() {
@@ -1166,8 +1198,8 @@ function markNote(
   if (!lab || !stageScore || mixedStudy || simulating) return;
   const id =
     events[index]?.kind === "chord"
-      ? stageScore.notes.at(-1)?.id
-      : stageScore.notes[index]?.id;
+      ? practiceNotes.at(-1)?.id
+      : practiceNotes[index]?.id;
   if (id) {
     if (state === "hit") matchedAt.set(index, at);
     const before = highwayMarks;
@@ -1195,7 +1227,7 @@ function markNote(
             )))
     ) {
       showBadge(highwayBadge("miss"));
-      const note = stageScore.notes[index];
+      const note = practiceNotes[index];
       if (note) {
         const text = `${state === "ghost" ? "Missed" : "Expected"} · ${note.strum ? note.chord : note.noteName}`;
         setFeedbackMessage(text, "miss");
@@ -1207,7 +1239,8 @@ function markNote(
 }
 
 function clearResults(newLap = false) {
-  listener = mixedStudy && song ? new StudyListener(song) : undefined;
+  listener =
+    mixedStudy && studyScore ? new StudyListener(studyScore) : undefined;
   studyFeedbackUntil = undefined;
   if (newLap && listener) setFeedbackMessage("Listening for the next stroke");
   if (!newLap) {
@@ -1388,7 +1421,7 @@ function activateSessionSegment(segment: SessionSegment, entry: PlaylistEntry) {
   events = segment.events.map(({ event }) => event);
   totalBeats = sessionTransport?.getTimeline().totalBeats ?? segment.endBeat;
   mic.setPolyphonic(!tuningOpen && events[0]?.kind === "chord");
-  mic.setStudy(false);
+  mic.setStudy(!tuningOpen && mixedStudy);
   clearResults();
   playheadBeat = currentBeatUi = segment.startBeat;
   setFeedbackMessage(segment.title);
@@ -1550,6 +1583,25 @@ function syncPosition(now = nowMs()) {
       wrapped ||
       (segment && segment.entryId !== activePlayback.entryId)
     ) {
+      const sameEntryWrap =
+        wrapped && segment?.entryId === activePlayback.entryId;
+      const pickup = sameEntryWrap ? pendingPickup : undefined;
+      const queuedStudy = sameEntryWrap ? earlyStudy : undefined;
+      // Finish the report against the outgoing targets before replacing them.
+      const captured = trace
+        ? [...completedLoops, trace.finish("completed", now)]
+        : undefined;
+      if (captured) {
+        trace = undefined;
+        tracing = false;
+        session = sessionReport(captured);
+        selectedLoop = captured.length - 1;
+      }
+      if (studyCapture && studyLog) {
+        closeStudyWindows(sessionSegment?.endBeat ?? player.end);
+        studyLoop = studyLog.lastLap;
+        studyCapture = false;
+      }
       completePass();
       if (!segment) {
         pausePlayback();
@@ -1565,49 +1617,53 @@ function syncPosition(now = nowMs()) {
         sessionTimeline = sessionTransport.getTimeline();
         activateSessionSegment(segment, entry);
         playheadBeat = position.beat;
+        lap = position.lap;
+        if (captured && !mixedStudy && practiceTitle) {
+          completedLoops = captured;
+          beginLoop(now);
+          tracing = true;
+        }
+        if (pickup?.lap === lap) pickup.apply();
+        if (queuedStudy?.lap === lap)
+          for (const apply of queuedStudy.frames) apply();
         if (returningFromSnapshot) scheduleCues(now);
         persist();
       }
     }
-    if (now - lastUiUpdateMs >= 120) {
-      currentBeatUi = playheadBeat;
-      lastUiUpdateMs = now;
-    }
-    if (lap !== position.lap) {
-      lap = position.lap;
-      if (wrapped) loopsPassed++;
-    }
-    return;
-  }
-  const position = player.at(now);
-  playheadBeat = position.beat;
-  if (position.lap !== lap) {
-    const lapStart =
-      now -
-      (position.beat - player.start) * player.clock.millisecondsPerQuarter();
-    closeStudyWindows(player.end);
-    completePass(lapStart);
-    // `!loopEnabled` also covers an exercise queued while this pass played.
-    if (position.finished || (!loopEnabled && hasNextEntry())) {
-      pausePlayback();
-      advanceQueue(true);
-      return;
-    }
+
     lap = position.lap;
-    loopsPassed += 1;
-    clearResults(true);
-    if (studyCapture && studyLog) {
-      studyStart = player.start;
-      studyLog.lastLap = lap;
-      loopNumber = lap + 1;
+    if (wrapped) loopsPassed++;
+  } else {
+    const position = player.at(now);
+    playheadBeat = position.beat;
+    if (position.lap !== lap) {
+      const lapStart =
+        now -
+        (position.beat - player.start) * player.clock.millisecondsPerQuarter();
+      closeStudyWindows(player.end);
+      completePass(lapStart);
+      // `!loopEnabled` also covers an exercise queued while this pass played.
+      if (position.finished || (!loopEnabled && hasNextEntry())) {
+        pausePlayback();
+        advanceQueue(true);
+        return;
+      }
+      lap = position.lap;
+      loopsPassed += 1;
+      clearResults(true);
+      if (studyCapture && studyLog) {
+        studyStart = player.start;
+        studyLog.lastLap = lap;
+        loopNumber = lap + 1;
+      }
+      nextTrace(lapStart);
+      const pickup = pendingPickup;
+      pendingPickup = undefined;
+      if (pickup?.lap === lap) pickup.apply();
+      const queued = earlyStudy;
+      earlyStudy = undefined;
+      if (queued?.lap === lap) for (const apply of queued.frames) apply();
     }
-    nextTrace(lapStart);
-    const pickup = pendingPickup;
-    pendingPickup = undefined;
-    if (pickup?.lap === lap) pickup.apply();
-    const queued = earlyStudy;
-    earlyStudy = undefined;
-    if (queued?.lap === lap) for (const apply of queued.frames) apply();
   }
   if (
     listener &&
@@ -1711,7 +1767,7 @@ function syncPosition(now = nowMs()) {
       if (
         !event ||
         event.beat >= player.end ||
-        noteDeadline(stageScore.notes, ghostCursor, player.end) > arrivedThrough
+        noteDeadline(practiceNotes, ghostCursor, player.end) > arrivedThrough
       )
         break;
       if (player.includes(event.beat) && !matchedAt.has(ghostCursor))
@@ -2004,7 +2060,7 @@ function observeStudy(frame: DspAnalysisMessage, context: AudioContext) {
   );
   if (!input) return;
   const pos = player.at(input.at);
-  if (!song) return;
+  if (!studyScore) return;
   if (
     pos.beat < player.start &&
     !(
@@ -2012,7 +2068,7 @@ function observeStudy(frame: DspAnalysisMessage, context: AudioContext) {
       (frame.attackSample !== null ||
         (frame.strum && frame.strum.onset === listener.pendingStrum)) &&
       firstChordLead(
-        song,
+        studyScore,
         pos.beat,
         player.clock.millisecondsPerQuarter(),
         goal,
@@ -2022,7 +2078,7 @@ function observeStudy(frame: DspAnalysisMessage, context: AudioContext) {
     return;
   const pickup =
     player.loop && frame.attackSample !== null
-      ? chordPickup(song, player.start, player.end, pos.beat)
+      ? chordPickup(studyScore, player.start, player.end, pos.beat)
       : undefined;
   const targetLap =
     frame.strum?.onset !== undefined && frame.strum.onset === earlyStudy?.onset
@@ -2243,10 +2299,14 @@ function handleMicAnalysis(snapshot: MicAnalysisSnapshot): void {
     stageScore &&
     events[0]?.kind === "note" &&
     player.loop &&
+    (!sessionActive ||
+      (sessionSegment?.startBeat === player.start &&
+        sessionSegment.endBeat === player.end &&
+        loopEnabled)) &&
     !waitMode &&
     !mixedStudy
       ? loopPickup(
-          stageScore.notes,
+          practiceNotes,
           player.start,
           player.end,
           position.beat,
@@ -2328,7 +2388,7 @@ function applyMicAnalysis(
     nearest =
       pickup?.index ??
       practiceTarget(
-        stageScore.notes,
+        practiceNotes,
         player.start,
         player.end,
         beat,
@@ -2359,7 +2419,7 @@ function applyMicAnalysis(
     return;
   }
   const matched = confidentMatch(event, snapshot);
-  const written = matched ? stageScore?.notes[nearest] : undefined;
+  const written = matched ? practiceNotes[nearest] : undefined;
   const label = written ? `${written.noteName}${written.octave}` : undefined;
   const observation: LiveCue =
     matched && event.kind === "chord"
@@ -2752,12 +2812,12 @@ async function togglePlayback(
   if (
     diagnostic === true &&
     lab &&
-    song &&
+    practiceTitle &&
     !simulating &&
     enabled("diagnostics")
   ) {
     clearReport();
-    if (mixedStudy) {
+    if (mixedStudy && song) {
       studyStart = Math.max(playheadBeat, player.start);
       studyLog = {
         song: song.id,
@@ -3187,7 +3247,7 @@ function updateMicFloor() {
   const index =
     isPlaying && !tuningOpen && tuner.hasLevels() ? nextPending() : -1;
   // A strum has no single string whose level represents the whole attack.
-  const event = stageScore?.notes[index]?.strum ? undefined : events[index];
+  const event = practiceNotes[index]?.strum ? undefined : events[index];
   requestedFloor = tuningOpen
     ? TUNER_FLOOR
     : event?.kind === "note"
@@ -3638,7 +3698,7 @@ $effect(() => {
 {/snippet}
 {#snippet settingsButton()}
 {#if visible("settings")}
-<button disabled={!enabled("settings")} data-part="Settings" class="settings-toggle" type="button" onclick={openSettings} title="Open appearance settings" aria-label="Settings">{@render uiIcon("gear")}
+<button disabled={!enabled("settings")} data-part="Settings" class="settings-toggle" type="button" onclick={openSettings} title="Open practice settings" aria-label="Settings">{@render uiIcon("gear")}
 </button>
 {/if}
 {/snippet}
@@ -3820,6 +3880,11 @@ $effect(() => {
         </div>
 
         <div class="settings-pane" id="settings-panel-playback" role="tabpanel" aria-labelledby="settings-tab-playback" hidden={settingsCategory !== "playback"} tabindex="0">
+          {#if lab && visible("diagnostics")}
+            <SettingsRow label="Practice diagnostics" description="Record the expected notes, detected inputs, and feedback for a practice pass.">
+              <Button variant="secondary" onclick={()=>selectSettingsCategory("diagnostics")}>Open diagnostics</Button>
+            </SettingsRow>
+          {/if}
           {#if visible("countIn") || visible("drums") || visible("gap") || (visible("guitar") && (!lab || stageScore)) || (lab && stageScore && view !== "lane" && visible("tempoUnit"))}
             {#if (lab && stageScore && view !== "lane" && visible("tempoUnit")) || visible("countIn") || visible("drums") || visible("gap")}
               <SettingsGroup title="Tempo and pulse" description="Control the pulse and the layers that accompany playback.">
@@ -3997,15 +4062,14 @@ $effect(() => {
                     <p class="ui-settings-help">Use speakers the mic can hear. Stay quiet for three short tones. No audio is saved.</p>
                   </div>
                 {/if}
-                {#if visible("recording")}
-                  <div data-part="Audio.Record" class="settings-action-row">
-                    <Button variant="secondary" disabled={measuring||!enabled("recording")||recording==="finishing" || takeUrls.length>=2} onclick={toggleRecording}>{recording==="recording" ? "Stop recording" : recording==="finishing" ? "Finishing…" : "Record private take"}</Button>
-                  </div>
-                {/if}
               {/if}
             </SettingsGroup>
             {#if visible("recording")}
               <SettingsGroup title="Private takes" description="Up to two takes, 2 minutes each. Held in this tab until you delete them or reload. Excluded from export.">
+                <div data-part="Audio.Record" class="settings-action-row">
+                  <Button variant="secondary" disabled={micStatus!=="listening" || measuring || !enabled("recording") || recording==="finishing" || (recording!=="recording" && takeUrls.length>=2)} onclick={toggleRecording}>{recording==="recording" ? "Stop recording" : recording==="finishing" ? "Finishing…" : "Record private take"}</Button>
+                </div>
+                {#if micStatus!=="listening"}<small>Connect and calibrate your input to record a take.</small>{/if}
                 {#if recording==="error"}
                   <span class="settings-status" role="status" data-tone="error">Recording unavailable. You can keep practising.</span>
                 {/if}
@@ -4041,16 +4105,16 @@ $effect(() => {
 
         <div class="settings-pane" id="settings-panel-diagnostics" role="tabpanel" aria-labelledby="settings-tab-diagnostics" hidden={settingsCategory !== "diagnostics"} tabindex="0">
           {#if lab && visible("diagnostics")}
-            {#if enabled("diagnostics") && (song || report || studyLog)}
+            {#if enabled("diagnostics") && (practiceTitle || report || studyLog)}
               <section class="practice-report" data-part="Diagnostics.Pass">
                 <strong>Practice report</strong>
                 {#if tracing || studyCapture}
-                  <small>Recording diagnostics · Loop {loopNumber} · No audio saved</small>
+                  <small>Recording diagnostics · {tracing ? "Pass" : "Loop"} {loopNumber} · No audio saved</small>
                   <Button variant="secondary" onclick={()=>{syncPosition();pausePlayback()}}>Pause and review</Button>
                 {:else}
                   {#if session && report}
-                    <small>{report.settings.song} · {session.matched}/{session.reviewed} matched across {session.loops.length} {session.loops.length===1?"loop":"loops"}</small>
-                    <Select label="Review loop" hideLabel value={String(selectedLoop)} onchange={(value)=>{selectedLoop=Number(value);}} options={session.loops.map((item, i)=>({ value: String(i), label: `Loop ${item.number} · ${item.matched}/${item.reviewed} matched · ${item.reason}` }))} />
+                    <small>{report.settings.song} · {session.matched}/{session.reviewed} matched across {session.loops.length} {session.loops.length===1?"pass":"passes"}</small>
+                    <Select label="Review pass" hideLabel value={String(selectedLoop)} onchange={(value)=>{selectedLoop=Number(value);}} options={session.loops.map((item, i)=>({ value: String(i), label: `Pass ${item.number} · ${item.settings.song} · ${item.matched}/${item.reviewed} matched · ${item.reason}` }))} />
                     <small>{report.settings.mode} · {report.attempts.length} attempts · {report.input.gaps} input gaps</small>
                     {#if report.input.events.some(event=>event.status==="calibrating")}
                       <small>Microphone calibration restarted during this loop.</small>
@@ -4099,8 +4163,8 @@ $effect(() => {
                       <Button variant="danger" onclick={clearReport}>Clear</Button>
                     </div>
                   {/if}
-                  {#if song && !simulating && enabled("transport")}
-                    <small>Pause to review, then press Play to continue. Download JSON includes all recorded loops. No audio saved.</small>
+                  {#if practiceTitle && !simulating && enabled("transport")}
+                    <small>Pause to review, then press Play to continue. Download JSON includes all recorded passes. No audio saved.</small>
                     {#if mixedStudy}<small>Up to 5,000 observations. Practice goals do not affect your score.</small>{/if}
                     <small>Mic · {micStatus==="listening"?monitorLabel:micStatus}
                       {#if micStatus==="listening" && !waitMode && (clickEnabled||drums||guitarSound||measuredDelay(delayText)===null)}
@@ -4254,6 +4318,9 @@ $effect(() => {
 </section>
 {/if}
 {#snippet playlistActions()}
+{#if visible("picker")}
+<button disabled={!enabled("picker")} data-part="Routine.AddSelected" type="button" onclick={addSelected}>Add this exercise</button>
+{/if}
 {#if visible("reference")}
 <button disabled={!enabled("reference")} data-part="Routine.Reference" type="button" title="Play a synthesized reference for this exercise" onclick={hearExercise}>♫ Hear it</button>
 {/if}

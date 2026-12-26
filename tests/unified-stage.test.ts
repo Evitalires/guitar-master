@@ -18,7 +18,10 @@ import {
   compileSessionTimeline,
   composeSessionScore,
   getSessionSegmentBoundaries,
+  practiceNotesForSegment,
 } from "../src/renderer/session-timeline";
+
+import { practiceTarget } from "../src/ui/practice";
 
 const scaleArtifact: PlaylistArtifact = {
   category: "scale",
@@ -60,6 +63,46 @@ describe("Unified Highway geometry contract (P4.1)", () => {
 });
 
 describe("Mixed musical event composition & rendering projection (P4.2 / P4.3)", () => {
+  it("renders a chord after Greensleeves' pickup and grades the following scale in entry coordinates", () => {
+    const artifacts: PlaylistArtifact[] = [
+      { ...scaleArtifact, root: 11 },
+      { category: "chord", root: 0, quality: "M" },
+      { category: "song", songId: "greensleeves", title: "Greensleeves" },
+      { category: "chord", root: 2, quality: "m" },
+      { category: "scale", root: 5, scale: "Dorian" },
+    ];
+    const timeline = compileSessionTimeline(
+      createPlaylistState(
+        artifacts.map((artifact) => createPlaylistEntry(artifact)),
+      ),
+    );
+    const score = composeSessionScore(timeline);
+    const segment = timeline.segments.at(-1);
+    if (!score || !segment) throw new Error("Missing playlist score");
+    const chart = songRhythmChart(score);
+    expect(
+      songHighwayScene(score, "fret", "degree", chart).chords.length,
+    ).toBeGreaterThan(0);
+    const notes = practiceNotesForSegment(score, segment);
+    const next = notes[1];
+    if (!next) throw new Error("Missing next attack");
+    expect(
+      practiceTarget(
+        notes,
+        0,
+        score.loopBeats,
+        next.beat,
+        new Map(),
+        1000,
+        next.midi,
+        600,
+      ),
+    ).toBe(1);
+    expect(segment.events[1]?.beat).toBe(next.beat);
+    expect(chart.events.find((event) => event.id === next.id)?.beat).toBe(
+      next.beat,
+    );
+  });
   it("retains written legato links in each occurrence of a song", () => {
     const entries = [
       createPlaylistEntry(scaleArtifact),
