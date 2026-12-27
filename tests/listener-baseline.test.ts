@@ -1,13 +1,15 @@
 import { expect, test } from "bun:test";
 import { cleanNotes, probe, steelNotes } from "./listener-baseline";
 
-test("all six strings through fret 15 pass the first-attack gate at both rates", () => {
-  const cases = cleanNotes();
-  expect(cases).toHaveLength(192);
-  expect(cases.filter((item) => !item.accepted || item.attacks !== 1)).toEqual(
-    [],
-  );
-});
+for (const rate of [44100, 48000])
+  for (let row = 0; row < 6; row++)
+    test(`string ${row + 1} through fret 15 passes first-attack gate at ${rate}`, () => {
+      const cases = cleanNotes([rate], row);
+      expect(cases).toHaveLength(16);
+      expect(
+        cases.filter((item) => !item.accepted || item.attacks !== 1),
+      ).toEqual([]);
+    });
 
 test("silence and the upper octave alone cannot satisfy low E", () => {
   expect(probe(5, 0, 48000, () => 0).attacks).toBe(0);

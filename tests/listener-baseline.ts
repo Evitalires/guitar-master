@@ -41,18 +41,20 @@ export function probe(
   };
 }
 
-export function cleanNotes() {
-  return [44100, 48000].flatMap((rate) =>
+export function cleanNotes(rates = [44100, 48000], onlyRow?: number) {
+  return rates.flatMap((rate) =>
     STANDARD_TUNING_MIDI.flatMap((open, row) =>
-      Array.from({ length: 16 }, (_, fret) => {
-        const hz = 440 * 2 ** ((open + fret - 69) / 12);
-        return probe(
-          row,
-          fret,
-          rate,
-          (t) => 0.1 * Math.sin(2 * Math.PI * hz * t),
-        );
-      }),
+      onlyRow !== undefined && onlyRow !== row
+        ? []
+        : Array.from({ length: 16 }, (_, fret) => {
+            const hz = 440 * 2 ** ((open + fret - 69) / 12);
+            return probe(
+              row,
+              fret,
+              rate,
+              (t) => 0.1 * Math.sin(2 * Math.PI * hz * t),
+            );
+          }),
     ),
   );
 }

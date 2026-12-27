@@ -73,6 +73,12 @@ La primera lectura confundía 40→52 y 61→49 en la biblioteca steel. En modo 
 
 La cromática FFT de práctica individual usa máximos interpolados antes de acumular energía por clase. Em abierto e invertido pasan a 44,1 y 48 kHz. El contrato independiente a 96 kHz sigue absteniéndose. En estudios y Playlist, una cuarta clase débil puede recuperarse en el espectro sostenido con tres clases fuertes, sin fuentes armónicas plausibles ni resonancias ajenas fuertes. La recuperación a 330 ms puede exceder el objetivo de latencia. Pendiente medir p95 real. La batería listener-chords recorre las 96 formas del selector, las 17 de Common Ground y séptimas débiles, ausentes y conflictivas. La evidencia es sintética y no certifica digitación.
 
+## LS.5 · Voces simultáneas y técnicas
+
+En grupos independientes con separación de 12 o 24 semitonos se contrasta la amplitud relativa en las dos mitades del ataque. Se abstiene ante una voz superior débil o serie armónica sin subida independiente. No se combinan ataques separados. Los controles a 44,1 y 48 kHz cubren Mi2, Mi4, ambas, una octava, parciales estables, subida dentro del ataque y entrada tardía. Dos senoidales coincidentes no permiten demostrar cuántas cuerdas vibran. Una cuarta armónica fuerte aislada y una ejecución perfectamente síncrona pueden ser indistinguibles.
+
+Se mantienen los contratos de técnica. Hammer-on y pull-off aportan cambios de altura sin demostrar digitación, slide y bend necesitan trayectoria, apagado solo aporta ritmo y sustain no crea otro ataque. Las voces de acordes rasgueados conservan su reevaluación propia. Pendientes ruido, resonancia real y distintos niveles relativos en LS.8.
+
 ## Ejecución y criterios de salida
 
 Cada paso depende del anterior. Antes de corregir, reproducir el fallo en una prueba. Verificar el contrato en producción, documentar resultados y conservar un commit local recuperable por paso. Detenerse ante cambios de ADR, fallos sin resolución clara o necesidad de adelantar P5–P7.

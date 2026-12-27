@@ -23,6 +23,13 @@ export interface DspAnalysisMessage {
   reading: PitchReading | null;
   chroma: number[] | null;
   pitches?: number[];
+  octaveEvidence?: {
+    lower: number;
+    upper: number;
+    ratio: number;
+    rise: boolean;
+    series: boolean;
+  }[];
   tuning?: { second: number; third: number; noise: number };
   sustain?: { onset: number; peaks: SpectralPeak[] };
   /** A final study spectrum, tied to one onset. Never a new attack. */
@@ -314,7 +321,7 @@ export class CaptureAnalyzer {
           if (onset - this.lastAttack < this.rate * REARM_SECONDS)
             return result;
           this.lastAttack = onset;
-          if (this.study) result.pitches = studyPitches(this.window, this.rate);
+          if (this.study) this.studyAttack(result);
           return { ...result, attackSample: onset };
         }
         attackSample = onset;
@@ -322,6 +329,47 @@ export class CaptureAnalyzer {
       }
     }
     return this.analysis(rms, attackSample);
+  }
+
+  private studyAttack(frame: DspAnalysisMessage) {
+    const peaks = spectralPeaks(this.window, this.rate, 35, 0.04);
+    frame.pitches = peaks.map((p) => p.midi);
+    const pairs = peaks.flatMap((low) =>
+      peaks
+        .filter(
+          (high) => high.midi - low.midi === 12 || high.midi - low.midi === 24,
+        )
+        .map((high) => ({ low, high })),
+    );
+    if (!pairs.length) return;
+    // Compare the two halves of this attack only. A later pluck must
+    // never complete a simultaneous target retroactively.
+    const early = spectralPeaks(
+      this.window.subarray(0, WINDOW / 2),
+      this.rate,
+      50,
+    );
+    const late = spectralPeaks(this.window.subarray(WINDOW / 2), this.rate, 50);
+    const amplitude = (slice: SpectralPeak[], m: number) =>
+      slice.find((p) => p.midi === m)?.strength ?? 0;
+    frame.octaveEvidence = pairs.map(({ low, high }) => {
+      const lower = low.midi;
+      const upper = high.midi;
+      const before = amplitude(early, lower);
+      const after = amplitude(late, lower);
+      const rise =
+        before >= 0.2 &&
+        after >= 0.2 &&
+        amplitude(late, upper) >= 0.2 &&
+        amplitude(late, upper) / after > (2 * amplitude(early, upper)) / before;
+      return {
+        lower,
+        upper,
+        ratio: high.strength / low.strength,
+        rise,
+        series: peaks.some((p) => p.midi === lower + 19),
+      };
+    });
   }
 
   private octaveUnsettled(midi: number) {

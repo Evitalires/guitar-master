@@ -980,7 +980,15 @@ export class StudyListener {
       const peaks = frame.pitches ?? [];
       const label = group.notes.map((n) => n.noteName + n.octave).join(" + ");
       if (!note.strum) {
+        const ambiguous = frame.octaveEvidence?.some(
+          (pair) =>
+            group.notes.some((n) => n.midi === pair.lower) &&
+            group.notes.some((n) => n.midi === pair.upper) &&
+            !pair.rise &&
+            (pair.series || pair.ratio < 0.5),
+        );
         if (
+          !ambiguous &&
           peaks.length >= 2 &&
           group.notes.every((n) => peaks.includes(n.midi))
         )
