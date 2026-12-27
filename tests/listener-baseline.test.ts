@@ -21,11 +21,8 @@ test("silence and the upper octave alone cannot satisfy low E", () => {
   expect(octave.accepted).toBe(false);
 });
 
-test("preserve each steel sample already recognized at LS.0", async () => {
+test("all steel samples including both LS.0 octave errors match on first attack", async () => {
   const cases = await steelNotes();
   expect(cases).toHaveLength(15);
-  // Allow the two documented octave errors to improve independently.
-  expect(
-    cases.filter((item) => !item.accepted && ![40, 61].includes(item.midi)),
-  ).toEqual([]);
+  expect(cases.filter((item) => !item.accepted)).toEqual([]);
 });

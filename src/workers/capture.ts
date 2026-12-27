@@ -303,7 +303,11 @@ export class CaptureAnalyzer {
               this.rate * (this.study ? 0.115 : REARM_SECONDS) &&
             (!result.reading ||
               result.clarity < 0.9 ||
-              Math.abs(result.reading.cents) > 35)
+              Math.abs(result.reading.cents) > 35 ||
+              (!this.study &&
+                !this.tuning &&
+                this.nextFrame - onset < this.rate * 0.105 &&
+                this.octaveUnsettled(result.reading.nearestMidi)))
           )
             return result;
           this.onset = null;
@@ -318,6 +322,27 @@ export class CaptureAnalyzer {
       }
     }
     return this.analysis(rms, attackSample);
+  }
+
+  private octaveUnsettled(midi: number) {
+    // The pick transient can make a multiple of the period win MPM.
+    // Wait for another block instead of guessing from the exercise target.
+    const peaks = spectralPeaks(
+      this.window.subarray(WINDOW / 2),
+      this.rate,
+      50,
+    );
+    const strong = (offset: number, min: number) =>
+      peaks.some((p) => p.midi === midi + offset && p.strength >= min);
+    if (!strong(0, 0.1) && strong(12, 0.45)) return true;
+    return (
+      midi >= 52 &&
+      strong(7, 0.15) &&
+      (strong(-12, 0.08) ||
+        strong(-13, 0.08) ||
+        strong(-11, 0.08) ||
+        strong(16, 0.07))
+    );
   }
 
   private analysis(

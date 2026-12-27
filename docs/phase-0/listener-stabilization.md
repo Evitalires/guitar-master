@@ -65,6 +65,10 @@ WAV mono PCM16 con cabecera canónica de 44 bytes, 44,1/48/96 kHz y 0,25–10 s,
 
 Quedan pendientes las tomas voluntarias con referencia independiente, el tamaño mínimo por dispositivo y las medidas físicas de LS.8. Un acierto sintético no sustituye estas pruebas.
 
+## LS.3 · Estabilización de la octava
+
+La primera lectura confundía 40→52 y 61→49 en la biblioteca steel. En modo de nota individual el worker contrasta el periodo MPM con picos relativos al candidato. Si predominan la octava superior sin fundamental o parciales impares de una fundamental inferior, vuelve a observar hasta 105 ms más la cuantización del bloque. Conserva el inicio y la calibración, sin consultar la respuesta esperada. El afinador y los estudios mantienen su ruta. Los 15 WAV deben acertar a la primera. Se conservan controles de octava aislada, repetición y recuperación. Pendiente verificar latencia y guitarra en LS.8.
+
 ## Ejecución y criterios de salida
 
 Cada paso depende del anterior. Antes de corregir, reproducir el fallo en una prueba. Verificar el contrato en producción, documentar resultados y conservar un commit local recuperable por paso. Detenerse ante cambios de ADR, fallos sin resolución clara o necesidad de adelantar P5–P7.
