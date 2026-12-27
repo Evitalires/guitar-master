@@ -13,7 +13,7 @@ const tone = (midi: number, t: number) =>
 type Signal = (t: number) => number;
 
 /** Sample zero, 2 s calibration rounded up to a block, two quiet blocks to rearm. */
-function capture(
+export function capture(
   signal: Signal,
   seconds: number,
   polyphonic: boolean,

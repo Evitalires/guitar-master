@@ -1,6 +1,6 @@
 # Listener Stabilization · UST
 
-Puerta obligatoria entre P4 y P5 de la [hoja de ruta](roadmap.md#iniciativa--practice-lab--unified-session-timeline). Se conserva ADR-015. La auditoría inicial está documentada. Quedan abiertos el protocolo de medición y la validación de viabilidad de LS.0. No hay cambios de producción en este checkpoint.
+Puerta obligatoria entre P4 y P5 de la [hoja de ruta](roadmap.md#iniciativa--practice-lab--unified-session-timeline). Se conserva ADR-015. LS.0 establece el protocolo y la referencia local. LS.1 queda pendiente. No hay cambios de producción en este checkpoint.
 
 ## LS.0 · Evidencia y límites
 
@@ -20,7 +20,24 @@ Los 38/84 son coincidencias con objetivos. No hay referencia independiente de lo
 | `practice-input.ts`, `practice.ts` y `App.svelte` evalúan el ataque. `practice-report.ts` cuenta cuadros posteriores. | El primer Do3 fue rechazado a +40 cents y luego hubo 45 cuadros compatibles. Comparar afinación que se estabiliza con error seguido de otro ataque. |
 | `study-feedback.ts` exige coincidencia simultánea inicial fuera del rasgueo. El rasgueo admite reevaluación. | En el vídeo se ve Mi2 hacia 7:03 y feedback de Mi4 hacia 7:07. Mi4 coincide con el cuarto armónico de Mi2. Comparar cada cuerda sola con ambas juntas antes de inferir dos ataques. |
 
-Para cerrar LS.0, fijar por escrito el conjunto de referencia etiquetado, los tamaños mínimos por grupo, las ventanas de ataque y evaluación, los dispositivos y la viabilidad de medir cada objetivo. Repetir la línea base sobre la misma versión y configuración que se usará para comparar. Mantener pendientes las métricas sin datos suficientes.
+### Referencia local reproducible
+
+Ejecutar `bun tests/listener-baseline.ts` dos veces con Bun 1.4.5 y comparar el JSON por caso. Conservar los mismos archivos y parámetros al comparar versiones. Motor de referencia en `c62ac85`. El ensayo pasa por CaptureAnalyzer y confidentMatch, sin interfaz ni micrófono. Calibración en silencio durante dos segundos redondeados al bloque superior más dos bloques. Evaluar solo el primer ataque emitido en los primeros 250 ms del estímulo en bloques completos de 1024 muestras. Registrar también el número de ataques.
+
+- Seno de amplitud 0,1 y La4 a 440 Hz, seis cuerdas por 16 trastes contando el aire. 96/96 a 44,1 kHz y 96/96 a 48 kHz. Hay alturas repetidas entre posiciones. No demuestra identificación de cuerda.
+- WAV steel del repositorio a 44,1 kHz sin normalizar. 13/15 coinciden con el MIDI del archivo. 40→52 y 61→49 fallan por octava. La posición asignada solo construye la altura esperada. Incluye dos controles adicionales por encima del traste 15. Verificar afinación de las muestras antes de usarlas como referencia física.
+- Control existente chordReport de Mi menor a 44,1/48/96 kHz. Cuenta aceptaciones por estímulo de 250 ms. Abierto e inversión 0/3 cada uno. Tríada parcial 1/3 solo a 48 kHz. Sin tercera, fundamental sola, ruido y recorte 0/3 cada uno. No generalizar a rasgueos reales ni a otras familias.
+- `bun test tests/listener-baseline.test.ts` protege cada acierto previo de nota, silencio y rechazo de la octava superior. Los errores conocidos quedan abiertos para LS.3 y LS.4.
+
+### Protocolo de comparación y viabilidad
+
+Mínimos operativos propuestos por configuración para evaluación independiente de LS.2–LS.8. Registrar guitarra, afinación, micrófono o interfaz, ganancia, procesamiento, navegador, frecuencia efectiva y pantalla. Separar micrófono integrado e interfaz directa, con auriculares y una segunda pasada con acompañamiento audible. No agregar dispositivos ni reutilizar tomas de calibración.
+
+- Por cuerda y región 0–7 y 8–15, mínimo 40 ataques etiquetados, cinco por posición repartidos entre intensidades. Por familia de acordes y por combinación simultánea, mínimo 40 ejemplos positivos y cinco por voicing como mínimo. Por tipo negativo, mínimo 100 ventanas. Publicar tamaños e intervalos de confianza de Wilson al 95 % junto a las tasas. Estos mínimos permiten medir tasas observadas, sin garantizar precisión estadística del 1 %.
+- Etiquetar la señal directa independiente antes de consultar el resultado del detector. Registrar inicio de pulsación, alturas efectivas y final del rasgueo. Resolver discrepancias por revisión y publicar descartes. Emparejar cada ataque una sola vez con el objetivo más cercano dentro de la ventana de producción. Para notas usar ±0,45 pulsos y puntualidad ±100 ms dentro de la ventana. Para acordes de estudio usar chordWindow según nivel y tempo. Mantener el modo solo altura separado.
+- Para latencia sincronizar señal y pantalla con un pulso de referencia al inicio y final. Medir hasta el primer cuadro visible y registrar resolución, deriva y casos sin respuesta. Calcular p95 por rango superior sobre respuestas observadas. El informe actual no permite esta medición. LS.1 debe correlacionar ataque, decisión y presentación. El límite de estabilización de 150 ms más el salto de 21,33 ms a 48 kHz pone en riesgo el objetivo de notas. No relajar el objetivo.
+
+Es viable medir localmente el reconocimiento aislado. Las tasas acústicas, falsos positivos representativos, latencia visible y cobertura total requieren LS.1, corpus etiquetado y pruebas físicas. Ningún umbral de aceptación acústica queda validado por este ensayo.
 
 ## Ejecución y criterios de salida
 
