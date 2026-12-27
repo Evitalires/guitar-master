@@ -105,7 +105,9 @@ En la toma de P3 Playlist Test sin calibración, el vídeo muestra La2 y Si2 en 
 
 El analizador monofónico espera dentro del límite existente de 105 ms si el posible quinto armónico acompaña a una segunda armónica dominante. Conserva la muestra de ataque y exige resolver la altura sin consultar el objetivo. Pruebas sintéticas de Mi2, La2 y Si2 a 44,1 y 48 kHz con y sin fundamental tardía. Pendiente repetir con guitarra física y medir latencia.
 
-Playlist → Library → Warm-ups → Guitar Validation añade la misma rutina a la cola. Para una toma aislada, guardar y vaciar la cola antes. Chrome de escritorio verificó la carga de 292 negras, corrección de entrada simulada, exportación, nueve transiciones, Mock Loop y práctica independiente. Las etiquetas Early, Late, Wrong y Correct! están en /uistyleguide#sg-performance-labels para aprobación visual.
+Playlist → Library → Warm-ups → Guitar Validation añade la misma rutina a la cola. Para una toma aislada, guardar y vaciar la cola antes. Chrome de escritorio verificó la carga de 292 negras, corrección de entrada simulada, exportación, nueve transiciones, Mock Loop y práctica independiente.
+
+Diseño aprobado en /uistyleguide#sg-performance-labels. Las etiquetas del Highway comparten el veredicto de práctica sin modificar la puntuación. Chrome comprobó el dibujo de Wrong → Correct! al corregir una nota con micrófono simulado sin emitir Early ni Late en modo solo altura. Para comparar notas y acordes con la misma tolerancia temporal, seleccionar Mastery (±100 ms). Pendiente validación física.
 
 ## Ejecución y criterios de salida
 

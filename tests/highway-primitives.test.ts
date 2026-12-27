@@ -8,10 +8,29 @@ import {
   hitLinePress,
   hitPressAmount,
   recordHighwayMark,
+  recordVerdict,
 } from "../src/renderer/highway-primitives";
 import { HIGHWAY_HIT_LATERAL } from "../src/renderer/highway-projection";
 
 describe("hit press animation", () => {
+  it("labels a chord together without creating hits or carrying verdicts across laps", () => {
+    const ids = ["bass", "middle", "slab"];
+    for (const label of ["Early", "Late"] as const) {
+      const marks = recordVerdict(undefined, 2, ids, label);
+      expect(marks.events.size).toBe(0);
+      expect(ids.map((id) => marks.labels?.get(id))).toEqual([
+        label,
+        label,
+        label,
+      ]);
+      expect(recordVerdict(marks, 2, ids, "Wrong").labels?.get("slab")).toBe(
+        label,
+      );
+      expect(
+        recordVerdict(marks, 3, ["next"], "Correct!").labels?.has("slab"),
+      ).toBe(false);
+    }
+  });
   it("labels timing with actual offsets and keeps on-time hits green without a badge", () => {
     expect(highwayBadge("perfect", 12)).toBeUndefined();
     expect(highwayBadge("early", -152.4)).toEqual({
@@ -59,13 +78,13 @@ describe("hit press animation", () => {
 
   it("keeps misses unpressed, accepts a correction and resets on wrap", () => {
     const missed = recordHighwayMark(undefined, 0, "a", "missed", 10, "Wrong");
-    expect(missed.events.get("a")?.label).toBe("Wrong");
+    expect(missed.labels?.get("a")).toBe("Wrong");
     expect(highwayMark(missed, "a", 0, 100, false)).toEqual({
       state: "missed",
       press: undefined,
     });
     const fixed = recordHighwayMark(missed, 0, "a", "hit", 120, "Correct!");
-    expect(fixed.events.get("a")?.label).toBe("Correct!");
+    expect(fixed.labels?.get("a")).toBe("Correct!");
     expect(highwayMark(fixed, "a", 0, 210, false)?.press).toBe(1);
     const next = recordHighwayMark(fixed, 1, "b", "missed", 300);
     expect(highwayMark(next, "a", 1, 310, false)).toBeUndefined();

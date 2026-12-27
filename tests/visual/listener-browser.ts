@@ -216,11 +216,28 @@ async function run() {
   };
   const cue = () =>
     app.querySelector('[data-part="Stage.InputFeedback"]')?.textContent;
+  const canvasLabels = new Set<string>();
+  const proto = win.CanvasRenderingContext2D.prototype;
+  const drawText = proto.fillText;
+  proto.fillText = function (text, ...args) {
+    if (["Wrong", "Correct!", "Early", "Late"].includes(text))
+      canvasLabels.add(text);
+    drawText.call(this, text, ...args);
+  };
   tone(first.midi + 1);
   await until(() => cue() === "Incorrect", "Wrong-note cue", 1200);
+  await until(() => canvasLabels.has("Wrong"), "Wrong label on highway", 1000);
   await sleep(300);
   tone(first.midi);
   await until(() => cue() === "Correct", "Corrected pitch-only cue", 1200);
+  await until(
+    () => canvasLabels.has("Correct!"),
+    "Corrected highway label",
+    1000,
+  );
+  proto.fillText = drawText;
+  if (canvasLabels.has("Early") || canvasLabels.has("Late"))
+    throw Error("Untimed input got timing feedback");
   click(app, '[data-part="Transport.PlayPause"]');
   await diagnostics();
   const second = action(app, "Download JSON");

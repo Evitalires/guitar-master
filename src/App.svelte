@@ -108,6 +108,7 @@ import {
   type HighwayMarks,
   highwayBadge,
   recordHighwayMark,
+  recordVerdict,
 } from "./renderer/highway-primitives";
 import { HIGHWAY_SONGS, type HighwaySong } from "./renderer/highway-songs";
 import { PracticePlayer, practiceSong } from "./renderer/practice-player";
@@ -1379,6 +1380,11 @@ function markNote(
       id,
       state,
       performance.now(),
+      hit?.source === "tap"
+        ? labelForCue(
+            performanceCue("match", hit.timed && isPlaying ? hit.offset : null),
+          )
+        : undefined,
     );
     if (highwayMarks !== before) trace?.mark(index, state, nowMs(), hit);
     if (
@@ -2307,8 +2313,32 @@ function observeStudy(frame: DspAnalysisMessage, context: AudioContext) {
   } else if (targetLap === lap) apply();
 }
 let studyFeedbackUntil: number | undefined;
-function presentPerformance(cue: LiveCue | undefined, group?: Group) {
+function labelForCue(cue?: LiveCue) {
+  switch (cue?.tone) {
+    case "match":
+      return "Correct!";
+    case "wrong":
+      return "Wrong";
+    case "early":
+      return "Early";
+    case "late":
+      return "Late";
+    default:
+      return undefined;
+  }
+}
+
+function presentPerformance(
+  cue: LiveCue | undefined,
+  group?: Group,
+  index?: number,
+) {
   if (!cue) return;
+  const label = labelForCue(cue);
+  const noteId = index === undefined ? undefined : practiceNotes[index]?.id;
+  const ids = group?.ids ?? (noteId ? [noteId] : []);
+  if (lab && stageScore && !simulating && label && ids.length)
+    highwayMarks = recordVerdict(highwayMarks, lap, ids, label);
   if (group) studyFeedbackUntil = group.beat + (group.notes[0]?.duration ?? 1);
   if (group || cue.tone === "wrong") showBadge();
   setFeedbackMessage(
@@ -2743,6 +2773,8 @@ function applyMicAnalysis(
           ? (beat - event.beat) * player.clock.millisecondsPerQuarter()
           : null,
       ),
+      undefined,
+      nearest,
     );
     return;
   }
@@ -2756,6 +2788,8 @@ function applyMicAnalysis(
         ? null
         : (beat - event.beat) * player.clock.millisecondsPerQuarter(),
     ),
+    undefined,
+    nearest,
   );
 }
 

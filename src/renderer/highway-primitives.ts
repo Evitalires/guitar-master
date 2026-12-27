@@ -259,11 +259,28 @@ export function drawPerformanceLabel(
 const GHOST_FADE_MS = 180;
 export interface HighwayMarks {
   readonly lap: number;
-  readonly events: ReadonlyMap<
-    string,
-    { state: AttackState; start: number; label?: PerformanceLabel }
-  >;
+  readonly events: ReadonlyMap<string, { state: AttackState; start: number }>;
+  readonly labels?: ReadonlyMap<string, PerformanceLabel>;
   readonly animateUntil: number;
+}
+
+// A timing verdict can exist without a scored hit (e.g. a late strum).
+export function recordVerdict(
+  previous: HighwayMarks | undefined,
+  lap: number,
+  ids: readonly string[],
+  label: PerformanceLabel,
+): HighwayMarks {
+  const current: HighwayMarks =
+    previous?.lap === lap
+      ? previous
+      : { lap, events: new Map(), animateUntil: 0 };
+  const labels = new Map(current.labels);
+  for (const id of ids) {
+    const prior = labels.get(id);
+    if (!prior || prior === "Wrong") labels.set(id, label);
+  }
+  return { ...current, labels };
 }
 
 export function recordHighwayMark(
@@ -284,19 +301,19 @@ export function recordHighwayMark(
   )
     return current;
   const events = new Map(current?.events);
-  events.set(id, {
-    state,
-    start: now,
-    ...(label && state !== "ghost" ? { label } : {}),
-  });
-  return {
+  events.set(id, { state, start: now });
+  const next = {
     lap,
     events,
+    labels: current?.labels,
     animateUntil: Math.max(
       current?.animateUntil ?? 0,
       now + (state === "hit" ? 800 : state === "ghost" ? GHOST_FADE_MS : 0),
     ),
   };
+  return label && state !== "ghost"
+    ? recordVerdict(next, lap, [id], label)
+    : next;
 }
 
 export function highwayMark(
@@ -1882,7 +1899,7 @@ export function drawHighwayScene(
     slab = false,
   ) {
     if (!frame || frame.lap + lap !== frame.marks.lap) return;
-    const label = frame.marks.events.get(id)?.label;
+    const label = frame.marks.labels?.get(id);
     if (!label || x + span < 0 || x >= width) return;
     const row = projectFretboardRow(z, projection);
     const clearance = slab
