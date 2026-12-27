@@ -375,6 +375,19 @@ async function run() {
         ];
       })
       .sort((a, b) => a - b);
+    // A fresh diagnostic session starts one bar before the written music.
+    // Assert each lead-in pulse at its signed time, never discard extra starts.
+    if (parameters.get("countIn") === "1") {
+      const meter = timeline.segments[0]?.meter;
+      check(meter, "Missing first meter");
+      const lead = meter.beatsPerBar - (meter.pickupBeats ?? 0);
+      expected.unshift(
+        ...Array.from(
+          { length: lead },
+          (_, index) => (index - lead) * secondsPerBeat,
+        ),
+      );
+    }
     const actual = starts.map(({ at }) => at).sort((a, b) => a - b);
     check(
       new Set(starts.map(({ context }) => context)).size === 1,

@@ -1,6 +1,6 @@
 # Listener Stabilization · UST
 
-Puerta obligatoria entre P4 y P5 de la [hoja de ruta](roadmap.md#iniciativa--practice-lab--unified-session-timeline). Se conserva ADR-015. LS.0 establece el protocolo y la referencia local. LS.1 implementado en la rama correctiva, pendiente de comprobación en navegador y con guitarra.
+Puerta obligatoria entre P4 y P5 de la [hoja de ruta](roadmap.md#iniciativa--practice-lab--unified-session-timeline). Se conserva ADR-015. LS.0 establece el protocolo y la referencia local. LS.1–7 implementados en la rama correctiva y verificados con pruebas automatizadas y navegador. Pendiente LS.8 con guitarra.
 
 ## LS.0 · Evidencia y límites
 
@@ -47,14 +47,14 @@ En Practice Lab, iniciar una pasada desde Diagnostics, pausar y descargar JSON. 
 - `evidence` conserva muestras de inicio y fin expresadas como índices, umbral, intensidad, claridad, picos, armónicos disponibles y reevaluaciones. Los tiempos en ms usan el reloj de la aplicación. `dispatchedMs` indica envío del mensaje y `stageSampleMs` la siguiente consulta de tiempo del Stage, sin demostrar pintura ni visibilidad física. El registro no guarda audio ni envía telemetría.
 - El detalle se limita a 20 000 registros por sesión. `dropped` informa omisiones por segmento. Sigue vigente el límite de 5000 observaciones por registro de estudio. Cualquier truncamiento invalida una prueba de cobertura completa.
 - `bun test tests/listener-log.test.ts` cubre captura voluntaria, invariancia de decisiones en la señal de control, acorde de cinco voces con StudyListener, separación de vueltas, transiciones de registros, señales débiles, silencio, calibración, exclusiones y tiempos del Stage.
-- Pendiente en navegador con el flujo real de App.svelte y micrófono físico. Probar escala → Ember Steps → escala, repetir con estudio al principio y al final, pausar y reanudar, descargar tras cada recorrido y comparar IDs y recuentos con la partitura. Verificar cero pérdidas y borrar la sesión. La batería local no acredita todavía el 100 % de trazabilidad en producción.
+- LS.7 verificó la exportación de recorridos mixtos en navegador con entrada sintética. La prueba con micrófono físico sigue abierta.
 
 ## LS.2 · Corpus acústico v1
 
 `bun test tests/listener-corpus.test.ts tests/listener-baseline.test.ts` protege cada caso individual. `bun tests/listener-corpus.ts` emite JSON reproducible por fuente. Conservar junto al resultado el commit, la versión de Bun y la configuración de entrada. Los cambios de estímulos o etiquetas requieren otra versión. Comparar IDs y resultados por caso antes de aceptar mejoras agregadas.
 
 - Síntesis independiente a 48 kHz, seis cuerdas, posiciones 0–15 y cinco amplitudes. Cada uno de los 480 ataques con decaimiento y armónicos debe producir una sola detección con MIDI y feedback correctos. Controles separados de silencio, ruido débil determinista, octava incorrecta, sostenido, repetición y corrección tras error. Una captura continua recorre los cuatro cambios principales C, F, C y G5 de Touch & Tone con StudyListener. No cubre aún todos los voicings de LS.4.
-- Grabaciones de biblioteca en `recorded.steel`. Se conservan las dos discrepancias conocidas de LS.0. Una muestra completa se evalúa contra dos posiciones para comprobar feedback correcto e incorrecto. Los resultados corresponden a la lógica de feedback previa a la interfaz.
+- Grabaciones de biblioteca en `recorded.steel`. Las dos discrepancias históricas de LS.0 quedaron cubiertas por las pruebas de LS.3. Una muestra completa se evalúa contra dos posiciones para comprobar feedback correcto e incorrecto. Los resultados corresponden a la lógica de feedback previa a la interfaz.
 - Tomas voluntarias en `recorded.voluntary`. Sin manifiesto el valor es nulo. Usar `bun tests/listener-corpus.ts ruta/tomas.json` con una carpeta privada fuera del repositorio. El archivo contiene una lista de etiquetas independientes y un WAV por ID en la misma carpeta. Por ejemplo, para `e2-01.wav` se puede usar la siguiente fila.
 
 ```json
@@ -82,6 +82,22 @@ Se mantienen los contratos de técnica. Hammer-on y pull-off aportan cambios de 
 ## LS.6 · Feedback de ejecución
 
 La interfaz conserva las opciones de detalle y el diseño. En modo temporal se usa On time, Early o Late con el desfase de ataque y la tolerancia del objetivo. En modo sin tiempo se usa Correct. Incorrect requiere altura incompatible fiable o alternativa de acorde confirmada. Foundation evalúa el ritmo del rasgueo. Las lecturas inciertas y ventanas sin entrada no generan veredicto negativo de micrófono. El medidor sigue mostrando la entrada. El informe conserva observaciones, rechazos y omisiones. La simulación y los taps conservan su tratamiento propio. Pruebas de bordes y ausencia de penalización en performance-cue.test.ts.
+
+## LS.7 · Verificación de producción y relevo
+
+Al buscar o cambiar de entrada manualmente se cierra el tramo anterior y se inicia otro en la nueva posición. Se conserva el recorrido y se rechazan ataques anteriores al salto. La exportación usa los índices escritos tras filtrar A/B, incorpora los golpes apagados sin atribuirles altura y distingue objetivos omitidos por un salto. Se mantiene ADR-015 y no se inicia P5.
+
+- **Automatización** · La batería cubre reloj persistente, épocas, sostenidos, descartes, cambios de tempo y velocidad, entrada actual hasta el final, cola, reconocimiento y feedback. Tras la edición final usar `bun run verify --build` o, ante EPERM de Bun en .agents, `node .agents/verify.ts --split --build`.
+- **Producción en navegador** · Ejecutar `node tests/visual/listener-browser.mjs "<ruta a Chrome>"`. Añadir `portrait` o `landscape` para TAB móvil. Usa un perfil temporal, Vite local y entrada sintética sin permisos de micrófono físico. La matriz pasó en Staff + TAB 1152×720 y TAB 390×844 y 844×390. Nueve transiciones, seis cuerdas y línea de impacto estables, cero remontajes, un stream y cuadros de entrada en los diez segmentos. Exportación de 269/269 objetivos por ID, incluidos cuatro golpes apagados.
+- **Recorridos de la app** · La corrección Incorrect → Correct de una nota en modo solo altura coincidió con el informe. Se verificaron pausa, reanudación, búsqueda por teclado, Next, parada, cambios de tempo y velocidad, bucles de entrada, sesión y A/B, vaciado durante reproducción, final de la entrada separada y Play/Pause desde la raíz. En escritorio se exportó también Seconds & voices → escala → Ember Steps → escala → Touch & Tone, con ambos estudios extremos y las dos pasadas de escala.
+- **Medición de ejecución** · Se verificaron 269 ataques escritos y cuatro pulsos de cuenta previa. Desviación máxima de programación de 10,67 ms y espera máxima de señal digital de 1,94 ms entre las tres vistas. El analizador se conecta antes del dispositivo de salida. En Mock Loop se observaron 119,9 callbacks de animación por segundo y p95 de 8,4 ms en 120 intervalos. Esto mide cadencia del navegador, sin acreditar presentación física ni latencia de micrófono a pantalla.
+- **Validación pendiente** · LS.8 permanece abierta. Faltan guitarra física, comparación acústica etiquetada, latencia de extremo a extremo y aceptación. Continúan la prueba física pendiente de P3 y la revisión de P4. No hay integración en main.
+
+### Preparación de la próxima grabación
+
+[Playlist de prueba](../../tests/visual/listener-guitar.json) verificada por importación, nueve entradas y 292 negras en etapa 3. Exportar la cola actual si se desea conservarla antes de importar. A 80 BPM y 1× dura 3 min 39 s más cuenta previa. Mi mayor recorre las seis cuerdas en trastes 0–4, Do mayor en 8–12 y Re mayor en 10–14. Siguen Do mayor y Mi menor en acorde, Ember Steps, Seconds & voices con Mi2 + Mi4 en el pulso local 8, Common Ground con 17 formas y una repetición de Mi mayor.
+
+Usar auriculares, desactivar guitarra de referencia, batería y bucle. Para evaluar tiempo, medir primero el retardo y desactivar el clic. Sin calibración solo se evalúa altura. Esperar a que el micrófono esté listo, iniciar en Settings → Diagnostics → Start diagnostic pass y guardar el JSON al final. La grabación de pantalla con sonido es independiente. Una toma exploratoria ayuda a depurar sin sustituir los mínimos de validación controlada.
 
 ## Ejecución y criterios de salida
 

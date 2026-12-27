@@ -1,0 +1,84 @@
+{
+  "playlist": {
+    "activeEntryId": "listener-1",
+    "entries": [
+      {
+        "id": "listener-1",
+        "artifact": {
+          "category": "scale",
+          "root": 4,
+          "scale": "Major (Ionian)",
+          "stage": 3
+        }
+      },
+      {
+        "id": "listener-2",
+        "artifact": {
+          "category": "scale",
+          "root": 0,
+          "scale": "Major (Ionian)",
+          "stage": 3
+        }
+      },
+      {
+        "id": "listener-3",
+        "artifact": {
+          "category": "scale",
+          "root": 2,
+          "scale": "Major (Ionian)",
+          "stage": 3
+        }
+      },
+      {
+        "id": "listener-4",
+        "artifact": {
+          "category": "chord",
+          "root": 0,
+          "quality": "M"
+        }
+      },
+      {
+        "id": "listener-5",
+        "artifact": {
+          "category": "chord",
+          "root": 4,
+          "quality": "m"
+        }
+      },
+      {
+        "id": "listener-6",
+        "artifact": {
+          "category": "song",
+          "songId": "ember",
+          "title": "Ember Steps · Em"
+        }
+      },
+      {
+        "id": "listener-7",
+        "artifact": {
+          "category": "song",
+          "songId": "voices",
+          "title": "Seconds & voices"
+        }
+      },
+      {
+        "id": "listener-8",
+        "artifact": {
+          "category": "song",
+          "songId": "common-ground",
+          "title": "Common Ground",
+          "pattern": "One downstroke"
+        }
+      },
+      {
+        "id": "listener-9",
+        "artifact": {
+          "category": "scale",
+          "root": 4,
+          "scale": "Major (Ionian)",
+          "stage": 3
+        }
+      }
+    ]
+  }
+}

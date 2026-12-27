@@ -910,7 +910,7 @@ async function toggleGuitar() {
 const nowMs = () => (audio ? audio.currentTime * 1000 : performance.now());
 let trace: PracticeTrace | undefined;
 let listenerLog: ListenerLog | undefined;
-function recordTargets(origin: number) {
+function recordTargets(origin: number, fromBeat = player.start) {
   if (!listenerLog || !practiceTitle) return;
   const seg = sessionActive ? sessionSegment : undefined;
   listenerLog.begin(
@@ -920,27 +920,38 @@ function recordTargets(origin: number) {
       traversal: player.clock.getTraversal(),
       lap,
       title: practiceTitle,
-      start: Math.max(player.start, seg?.startBeat ?? player.start),
+      start: Math.max(fromBeat, player.start, seg?.startBeat ?? player.start),
       end: Math.min(player.end, seg?.endBeat ?? player.end),
       fromMs: origin,
       rate: audio?.sampleRate ?? null,
-      targets: practiceNotes.map(
-        ({ id, beat, string, fret, midi, chord }, i) => ({
+      targets: [
+        ...practiceNotes.map(({ id, beat, string, fret, midi, chord }, i) => ({
           id,
           beat,
           string,
           fret,
           midi,
           chord,
-          practiceIndex: playlistChord ? 0 : i,
-          eventId: seg?.events[playlistChord ? 0 : i]?.id ?? id,
-        }),
-      ),
+          practiceIndex: events[0]?.kind === "chord" ? 0 : i,
+          eventId: seg?.events[events[0]?.kind === "chord" ? 0 : i]?.id ?? id,
+        })),
+        ...(mixedStudy ? (studyScore?.rakes ?? []) : []).map(
+          ({ id, beat }) => ({
+            id,
+            eventId: id,
+            beat,
+            muted: true,
+            string: null,
+            fret: null,
+            midi: null,
+          }),
+        ),
+      ].sort((a, b) => a.beat - b.beat),
     },
     studyCapture && studyLog ? studyLog : completedLoops.length,
   );
 }
-function beginDiagnostic(origin: number) {
+function beginDiagnostic(origin: number, fromBeat = player.start) {
   if (mixedStudy && song) {
     studyStart = Math.max(playheadBeat, player.start);
     studyLog = {
@@ -960,10 +971,10 @@ function beginDiagnostic(origin: number) {
     studyCapture = true;
   } else {
     studyLog = undefined;
-    beginLoop(origin);
+    beginLoop(origin, fromBeat);
     tracing = true;
   }
-  recordTargets(origin);
+  recordTargets(origin, fromBeat);
 }
 function diagnosticExport() {
   return {
@@ -979,7 +990,7 @@ let session = $state.raw<ReturnType<typeof sessionReport>>();
 let selectedLoop = $state(0);
 const report = $derived(session?.loops[selectedLoop]);
 let loopNumber = $state(0);
-function beginLoop(origin: number) {
+function beginLoop(origin: number, fromBeat = player.start) {
   if (!practiceTitle) return;
   loopNumber = completedLoops.length + 1;
   trace = new PracticeTrace(
@@ -989,7 +1000,7 @@ function beginLoop(origin: number) {
       lap,
       start:
         sessionActive && sessionSegment
-          ? Math.max(player.start, sessionSegment.startBeat)
+          ? Math.max(fromBeat, player.start, sessionSegment.startBeat)
           : player.start,
       end:
         sessionActive && sessionSegment
@@ -1481,7 +1492,7 @@ function loadPlaylistEntry(entry: PlaylistEntry): boolean {
       waitMode = false;
     } else pendingPlay++;
     sessionTimeline = transport.getTimeline();
-    activateSessionSegment(segment, entry);
+    activateManualSegment(segment, entry, now, segment.startBeat);
     transport.setTempo(tempo, now);
     transport.setSpeed(speed / 100, now);
     transport.setLoopEnabled(loopEnabled, now);
@@ -1540,6 +1551,41 @@ function loadPlaylistEntry(entry: PlaylistEntry): boolean {
   });
   setFeedbackMessage(playlistEntryTitle(entry));
   return true;
+}
+
+function activateManualSegment(
+  segment: SessionSegment,
+  entry: PlaylistEntry,
+  now: number,
+  beat: number,
+) {
+  const captured = sealDiagnostic(now, "reset");
+  // A worker result captured before a manual discontinuity belongs to the old traversal.
+  segmentStart = now;
+  activateSessionSegment(segment, entry);
+  playheadBeat = currentBeatUi = beat;
+  lap = sessionTransport?.clock.loopAt(now).lap ?? 0;
+  if (captured && isPlaying && practiceTitle && enabled("diagnostics")) {
+    completedLoops = captured;
+    beginDiagnostic(now, beat);
+  }
+}
+
+function sealDiagnostic(now: number, reason: "reset" | "completed") {
+  if (trace) {
+    finishTrace(reason, now);
+    return session?.loops;
+  }
+  if (studyCapture && studyLog) {
+    closeStudyWindows(
+      reason === "reset"
+        ? playheadBeat
+        : (sessionSegment?.endBeat ?? player.end),
+    );
+    studyLoop = studyLog.lastLap;
+    studyCapture = false;
+    return completedLoops;
+  }
 }
 
 function activateSessionSegment(segment: SessionSegment, entry: PlaylistEntry) {
@@ -1726,22 +1772,7 @@ function syncPosition(now = nowMs()) {
       const pickup = sameEntryWrap ? pendingPickup : undefined;
       const queuedStudy = sameEntryWrap ? earlyStudy : undefined;
       // Finish the report against the outgoing targets before replacing them.
-      const captured = trace
-        ? [...completedLoops, trace.finish("completed", now)]
-        : studyCapture
-          ? completedLoops
-          : undefined;
-      if (trace && captured) {
-        trace = undefined;
-        tracing = false;
-        session = sessionReport(captured);
-        selectedLoop = captured.length - 1;
-      }
-      if (studyCapture && studyLog) {
-        closeStudyWindows(sessionSegment?.endBeat ?? player.end);
-        studyLoop = studyLog.lastLap;
-        studyCapture = false;
-      }
+      const captured = sealDiagnostic(now, "completed");
       completePass();
       if (!segment) {
         pausePlayback();
@@ -3737,8 +3768,12 @@ function seekTo(seek: number) {
     );
     if (segment && entry) {
       playlistState = selectPlaylistEntry(playlistState, entry.id);
-      activateSessionSegment(segment, entry);
-      playheadBeat = currentBeatUi = sessionTransport.clock.beatAt(now);
+      activateManualSegment(
+        segment,
+        entry,
+        now,
+        sessionTransport.clock.beatAt(now),
+      );
       partialPass = playheadBeat > segment.startBeat;
       scheduleCues(now);
       persist();

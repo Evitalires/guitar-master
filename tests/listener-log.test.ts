@@ -62,6 +62,18 @@ const pass = {
   rate: 48000,
   targets: [note],
 };
+test("a seek or A/B start keeps original target indices after filtering", () => {
+  const log = new ListenerLog();
+  log.begin(
+    { ...pass, start: 2, targets: [note, { ...note, id: "b", beat: 2 }] },
+    0,
+  );
+  expect(
+    log
+      .export([{ notes: [{ index: 1, outcome: "late" }] }])[0]
+      ?.targets.map((n) => n.result),
+  ).toEqual(["outside range", "late"]);
+});
 test("capture → StudyListener → export credits all five voices only on the observed lap", () => {
   const analyzer = new CaptureAnalyzer(48000, false);
   analyzer.setStudy(true);

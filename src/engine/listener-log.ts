@@ -5,9 +5,10 @@ type Target = {
   practiceIndex?: number;
   id: string;
   beat: number;
-  string: number;
-  fret: number;
-  midi: number;
+  string: number | null;
+  fret: number | null;
+  midi: number | null;
+  muted?: boolean;
   chord?: string;
   eventId?: string;
 };
@@ -131,13 +132,18 @@ export class ListenerLog {
     if (f.attackSample !== null || f.sustain || f.strum)
       this.detail({ beat, deliveredMs, ...f });
   }
-  export(loops: readonly { notes: readonly { outcome: string }[] }[]) {
+  export(
+    loops: readonly { notes: readonly { index?: number; outcome: string }[] }[],
+  ) {
     return this.passes.map(({ signals, source, targets, ...p }) => {
       const observations = new Map<string, Observation>();
       if (typeof source !== "number")
         for (const o of source.observations)
           if (o.lap === p.lap) for (const id of o.ids) observations.set(id, o);
       const practice = typeof source === "number" ? loops[source] : undefined;
+      const outcomes = new Map(
+        practice?.notes.map((note, i) => [note.index ?? i, note.outcome]),
+      );
       return {
         ...p,
         passIndex: typeof source === "number" ? source : undefined,
@@ -160,11 +166,11 @@ export class ListenerLog {
                 ? o.matched
                   ? "matched"
                   : (o.reason ?? o.feedback)
-                : (practice?.notes[n.practiceIndex ?? i]?.outcome ??
+                : (outcomes.get(n.practiceIndex ?? i) ??
                   (signal?.attacks ? "unresolved attack" : gap(signal)));
           return {
             ...n,
-            expectedString: 6 - n.string,
+            expectedString: n.string === null ? null : 6 - n.string,
             signal,
             result,
             signalStatus: gap(signal),
