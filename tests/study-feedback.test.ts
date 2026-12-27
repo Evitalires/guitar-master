@@ -5,6 +5,7 @@ import {
   EM_STUDY,
   GESTURE_STUDY,
   VOICE_STUDY,
+  exerciseSong,
 } from "../src/renderer/highway-songs";
 import {
   StudyListener,
@@ -839,4 +840,24 @@ test("an attack between targets prevents a misleading microphone warning", () =>
   l.observe(frame(null), 2, 0, 128);
   l.observe({ ...frame(null, false), rms: 0 }, 4, 0, 128);
   expect(l.expired(0, 128, 5)).toMatchObject({ between: true, warning: false });
+});
+
+test("playlist major and minor exercises assess the written chord at a later entry", () => {
+  for (const quality of ["M", "m"] as const) {
+    const score = exerciseSong(
+      { id: "exercise", type: "chord", quality, root: 0 },
+      3,
+    );
+    const notes = score.notes.map((note) => ({ ...note, beat: note.beat + 4 }));
+    const listener = new StudyListener({ ...score, notes });
+    const pitches = studyPitches(
+      sound(
+        notes.map((note) => note.midi),
+        48000,
+      ),
+      48000,
+    );
+    const result = listener.observe({ ...frame(null), pitches }, 4.04, 0, 8);
+    expect(result?.match).toBe(true);
+  }
 });

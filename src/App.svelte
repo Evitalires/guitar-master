@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onMount, untrack } from "svelte";
+import p3TransitionMatrix from "../tests/visual/p3-transition-matrix.json";
 import {
   type GuitarInstrument,
   INSTRUMENTS,
@@ -298,8 +299,11 @@ const practiceNotes = $derived(
       )
     : [],
 );
+
 const studyScore = $derived.by(() => {
   const segment = sessionActive ? sessionSegment : undefined;
+  if (playlistChord && segment?.score)
+    return { ...segment.score, notes: practiceNotes };
   if (!mixedStudy || !song || !segment) return song;
   return {
     ...song,
@@ -537,6 +541,9 @@ let loopChoice = $state<boolean>();
 let loopScope = $state<Exclude<SessionLoopMode, "ab">>("session");
 const loopEnabled = $derived(loopChoice ?? (sessionActive || !hasNextEntry()));
 let waitMode = $state(false);
+const playlistChord = $derived(
+  sessionActive && sessionSegment?.kind === "chord" && !waitMode,
+);
 
 let loopStartBeat = $state<number | null>(null);
 let loopEndBeat = $state<number | null>(null);
@@ -986,6 +993,7 @@ function startTrace() {
   closeSettings();
   if (sessionActive && sessionSegment && sessionTransport) {
     sessionTransport.seekToEntry(sessionSegment.entryId, nowMs());
+    freshStart = true;
     playheadBeat = currentBeatUi = sessionSegment.startBeat;
     clearResults();
   } else resetPass();
@@ -1052,9 +1060,25 @@ const ELECTIVE_KINDS = {
   Techniques: "technique",
   "Ear Training": "ear",
 } as const;
-// Rhythms and warm-ups have no material yet, so their filters stay empty.
+const chordWarmup = {
+  id: "chord-quality-test",
+  category: "warmup",
+  title: "Chord Quality Test",
+  meta: "Every chord type on the root selected in the picker",
+} as const;
+const p3Warmup = {
+  id: "p3-transition-warmup",
+  category: "warmup",
+  title: "P3 Playlist Test",
+  meta: "10 entries covering all nine scale, chord, and song transitions",
+} as const;
+const p3WarmupPlaylist = parseImportedPlaylistJson(
+  JSON.stringify(p3TransitionMatrix),
+);
 // `library` also holds the player's own songs.
 const libraryCatalog: readonly CatalogItem[] = $derived([
+  p3Warmup,
+  chordWarmup,
   ...library.map((entry) => ({
     id: `song:${entry.id}`,
     category: "song" as const,
@@ -1106,6 +1130,28 @@ function addFromLibrary(id: string): void {
   const [kind, first, second] = id.split(":");
   const item = libraryCatalog.find((entry) => entry.id === id);
   if (!item) return;
+  if (id === chordWarmup.id || (id === p3Warmup.id && p3WarmupPlaylist)) {
+    const additions =
+      id === chordWarmup.id
+        ? qualities.map((quality) =>
+            createPlaylistEntry({
+              category: "chord",
+              root: selectedRoot,
+              quality,
+            }),
+          )
+        : (p3WarmupPlaylist?.entries ?? []).map(({ artifact }) =>
+            createPlaylistEntry(artifact),
+          );
+    if (!appStateHydrated) queueTouchedBeforeHydration = true;
+    playlistState = appendPlaylistEntries(playlistState, additions);
+    syncSessionTransportPlaylist();
+    persist();
+    rejoinPlaylist();
+    sessionTab = "queue";
+    setFeedbackMessage(`${item.title} added to your queue`);
+    return;
+  }
   if (kind !== "song" && kind !== "scale" && kind !== "chord") {
     addElective(id);
     sessionTab = "library";
@@ -1240,7 +1286,9 @@ function markNote(
 
 function clearResults(newLap = false) {
   listener =
-    mixedStudy && studyScore ? new StudyListener(studyScore) : undefined;
+    (mixedStudy || playlistChord) && studyScore
+      ? new StudyListener(studyScore)
+      : undefined;
   studyFeedbackUntil = undefined;
   if (newLap && listener) setFeedbackMessage("Listening for the next stroke");
   if (!newLap) {
@@ -1327,8 +1375,10 @@ function rebuildPass(changeSource?: () => void): void {
     : buildPassFromQueue(activeQueueItems, stage);
   events = pass.events;
   totalBeats = pass.totalBeats;
-  mic.setPolyphonic(!tuningOpen && events[0]?.kind === "chord");
-  mic.setStudy(!tuningOpen && mixedStudy);
+  mic.setPolyphonic(
+    !tuningOpen && !playlistChord && events[0]?.kind === "chord",
+  );
+  mic.setStudy(!tuningOpen && (mixedStudy || playlistChord));
   rollState.cameraX = null;
   history = [];
   loopStartBeat = loopEndBeat = null;
@@ -1357,6 +1407,7 @@ function loadPlaylistEntry(entry: PlaylistEntry): boolean {
     transport.setSpeed(speed / 100, now);
     transport.setLoopEnabled(loopEnabled, now);
     if (player?.clock !== transport.clock) configurePlayer();
+    freshStart = !isPlaying && segment.startBeat === 0;
     syncPosition(now);
     scheduleCues(now);
     return true;
@@ -1420,8 +1471,10 @@ function activateSessionSegment(segment: SessionSegment, entry: PlaylistEntry) {
   scenario = "off";
   events = segment.events.map(({ event }) => event);
   totalBeats = sessionTransport?.getTimeline().totalBeats ?? segment.endBeat;
-  mic.setPolyphonic(!tuningOpen && events[0]?.kind === "chord");
-  mic.setStudy(!tuningOpen && mixedStudy);
+  mic.setPolyphonic(
+    !tuningOpen && !playlistChord && events[0]?.kind === "chord",
+  );
+  mic.setStudy(!tuningOpen && (mixedStudy || playlistChord));
   clearResults();
   playheadBeat = currentBeatUi = segment.startBeat;
   setFeedbackMessage(segment.title);
@@ -1575,6 +1628,12 @@ function syncPosition(now = nowMs()) {
   if (!isPlaying || waitMode) return;
   if (sessionActive && sessionTransport) {
     const position = sessionTransport.sample(now);
+    if (position.absoluteBeat < 0) {
+      playheadBeat = position.absoluteBeat;
+      setFeedbackMessage(`Count-in · ${Math.ceil(-playheadBeat)}`);
+      return;
+    }
+    if (playheadBeat < 0) setFeedbackMessage("Play along");
     playheadBeat = position.beat;
     const segment = position.activeSegment;
     const wrapped = lap !== position.lap && position.lap > 0;
@@ -2235,6 +2294,56 @@ function publishStudy(frame: DspAnalysisMessage, beat: number, mode: string) {
       resumeStudy = false;
     }
   }
+  if (playlistChord) {
+    const offset = (result.attackBeat - result.group.beat) * quarter;
+    const timed =
+      mode === "score" && Math.abs(offset) <= TIMING_WINDOW_BEATS * quarter;
+    const delivered = nowMs();
+    const onsetMs =
+      audio && frame.attackSample !== null
+        ? (frame.attackSample * 1000) / audio.sampleRate
+        : delivered - (beat - result.attackBeat) * quarter;
+    const attempt = trace?.attempt(onsetMs, monitorLabel, quarter, {
+      ...frame,
+      deliveredMs: delivered,
+    });
+    if (attempt) {
+      attempt.target = 0;
+      attempt.attackBeat = result.attackBeat;
+      attempt.offsetMs = Math.round(offset);
+      attempt.heard = result.text;
+      attempt.decision = outside
+        ? "outside window"
+        : !result.match
+          ? result.alternative
+            ? "wrong pitch"
+            : "unclear"
+          : timed
+            ? "scored"
+            : "monitor";
+    }
+    if (!outside && result.match) {
+      if (timed) scoreEvent(0, "mic", result.attackBeat);
+      else displayHit(0, result.attackBeat, false, nowMs());
+    } else if (result.alternative) markNote(0, "missed");
+    if (!outside && progress?.mark === "hit" && !result.match) {
+      for (const id of result.group.ids)
+        highwayMarks = recordHighwayMark(
+          highwayMarks,
+          lap,
+          id,
+          "hit",
+          performance.now(),
+        );
+    }
+    studyCue(
+      result.group,
+      progress?.text ?? result.text,
+      progress?.brief ?? "Heard",
+      result.match,
+    );
+    return;
+  }
   if (outside) return;
   const mark = progress ? progress.mark : result.match ? "hit" : undefined;
   if (mark) {
@@ -2259,7 +2368,7 @@ function publishStudy(frame: DspAnalysisMessage, beat: number, mode: string) {
 }
 
 function handleMicAnalysis(snapshot: MicAnalysisSnapshot): void {
-  if (tuningOpen || mixedStudy) return;
+  if (tuningOpen || mixedStudy || playlistChord) return;
   if (
     !isPlaying ||
     !audio ||
@@ -2454,6 +2563,8 @@ function applyMicAnalysis(
       displayHit(nearest, beat, input.mode === "score", at);
     else if (!matched && observation.tone === "wrong" && event.beat <= beat)
       markNote(nearest, "missed");
+    if (!matched && observation.tone === "neutral")
+      setFeedbackMessage(observation.text);
     showCue(observation);
     return;
   }
@@ -2662,7 +2773,11 @@ function scheduleCues(anchorMs = nowMs()) {
     const clock = transport.clock;
     const start = clock.getLoopStart();
     const pulses = labPulses(songRhythmChart(sessionScore))
-      .filter((pulse) => pulse.beat >= start && pulse.beat < clock.getLoopEnd())
+      .filter(
+        (pulse) =>
+          (pulse.beat >= start || (start === 0 && pulse.beat < 0)) &&
+          pulse.beat < clock.getLoopEnd(),
+      )
       .map((pulse) => ({ ...pulse, beat: pulse.beat - start }));
     stopCues = backing.run(
       clock,
@@ -2763,6 +2878,11 @@ function toggleWait() {
   if (mixedStudy) return;
   resetPass();
   waitMode = !waitMode;
+  if (sessionSegment?.kind === "chord" && sessionActive) {
+    mic.setPolyphonic(waitMode);
+    mic.setStudy(playlistChord);
+    clearResults();
+  }
   setFeedbackMessage(waitMode ? "Wait mode · no timing score" : "Play along");
 }
 
@@ -2798,6 +2918,7 @@ async function togglePlayback(
   }
   if (!sessionActive && freshStart && !results.includes(1))
     configurePlayer(0, true);
+  const lead = freshStart && countIn && !waitMode && playheadBeat === 0;
   freshStart = false;
   segmentStart = nowMs();
   lastUiUpdateMs = Number.NEGATIVE_INFINITY;
@@ -2806,7 +2927,7 @@ async function togglePlayback(
     playheadBeat = currentBeatUi = events[nextPending()]?.beat ?? player.start;
     seekWaitPosition(playheadBeat, segmentStart);
   } else if (sessionActive && sessionTransport) {
-    sessionTransport.play(segmentStart);
+    sessionTransport.play(segmentStart, lead);
   } else player.clock.setPlaying(true, segmentStart);
   isPlaying = true;
   if (
@@ -2888,6 +3009,7 @@ function resetPass(): void {
   if (sessionActive && sessionTransport) {
     const at = nowMs();
     sessionTransport.stop(at);
+    freshStart = true;
     const segment = sessionTransport.sample(at).activeSegment;
     const entry = playlistState.entries.find(
       (item) => item.id === segment?.entryId,
@@ -3274,12 +3396,12 @@ function openTuner() {
 
 function finishTuner() {
   mic.setTuning(false);
-  mic.setStudy(mixedStudy);
+  mic.setStudy(mixedStudy || playlistChord);
   tuningOpen = false;
   if (startedForTuner && (mic.isActive() || micStatus === "calibrating")) {
     void toggleMic();
   } else {
-    mic.setPolyphonic(events[0]?.kind === "chord");
+    mic.setPolyphonic(!playlistChord && events[0]?.kind === "chord");
     updateMicFloor();
   }
   startedForTuner = false;
@@ -3300,43 +3422,52 @@ async function toggleMic(): Promise<void> {
     if (request !== pendingMic || disposed) return;
     audio = context;
     lastAttack = -1;
-    await mic.start(context, !tuningOpen && events[0]?.kind === "chord", {
-      onStatus: handleMicStatus,
-      onAnalysis: handleMicAnalysis,
-      onInputFrame: (frame) => {
-        if (mixedStudy && !tuningOpen) {
-          if (!isPlaying && learning) collectChord(frame);
-          else observeStudy(frame, context);
-          return;
-        }
-        if (!trace && (!tuningOpen || micStatus !== "listening")) return;
-        const ms = (frame.endFrame * 1000) / context.sampleRate;
-        if (trace) {
-          const pos = player.at(ms);
-          if (ms >= segmentStart && pos.lap === lap)
-            trace.frame(
-              frame,
-              waitMode ? playheadBeat : pos.beat,
-              requestedFloor,
-              floorString,
-              calibratedFloor,
-            );
-          return;
-        }
-        if (
-          ms >
-          Math.max(maskedUntil, guitarMaskedUntil, referenceUntil, reviewUntil)
-        )
-          tuner?.observe(frame, ms);
+    await mic.start(
+      context,
+      !tuningOpen && !playlistChord && events[0]?.kind === "chord",
+      {
+        onStatus: handleMicStatus,
+        onAnalysis: handleMicAnalysis,
+        onInputFrame: (frame) => {
+          if ((mixedStudy || playlistChord) && !tuningOpen) {
+            if (!isPlaying && learning) collectChord(frame);
+            else observeStudy(frame, context);
+            if (!playlistChord) return;
+          }
+          if (!trace && (!tuningOpen || micStatus !== "listening")) return;
+          const ms = (frame.endFrame * 1000) / context.sampleRate;
+          if (trace) {
+            const pos = player.at(ms);
+            if (ms >= segmentStart && pos.lap === lap)
+              trace.frame(
+                frame,
+                waitMode ? playheadBeat : pos.beat,
+                requestedFloor,
+                floorString,
+                calibratedFloor,
+              );
+            return;
+          }
+          if (
+            ms >
+            Math.max(
+              maskedUntil,
+              guitarMaskedUntil,
+              referenceUntil,
+              reviewUntil,
+            )
+          )
+            tuner?.observe(frame, ms);
+        },
+        onSignal: handleMicSignal,
+        onCalibrated: (threshold) => {
+          learnChord();
+          void tuner?.inputChanged(mic.inputId());
+          saved = { ...saved, micThreshold: threshold };
+          persist();
+        },
       },
-      onSignal: handleMicSignal,
-      onCalibrated: (threshold) => {
-        learnChord();
-        void tuner?.inputChanged(mic.inputId());
-        saved = { ...saved, micThreshold: threshold };
-        persist();
-      },
-    });
+    );
   } catch {
     if (request === pendingMic && !disposed)
       handleMicStatus("error", "Input unavailable. Tap to practise.");
@@ -3813,7 +3944,7 @@ $effect(() => {
 
         <div class="settings-pane" id="settings-panel-practice" role="tabpanel" aria-labelledby="settings-tab-practice" hidden={settingsCategory !== "practice"} tabindex="0">
           {#if lab && visible("feedback")}
-            {@const chordPractice = mixedStudy && song?.notes.some(n=>n.strum)}
+            {@const chordPractice = playlistChord || (mixedStudy && song?.notes.some(n=>n.strum))}
             <SettingsGroup title="Practice focus" description="Set the goal and tolerance used for live feedback.">
               <SettingsRow label="Chord goal" forId="settings-chord-goal" dataPart="Settings.StudyGoal">
                 <Select id="settings-chord-goal" label="Chord goal" hideLabel value={goal} disabled={!chordPractice||isPlaying||!appStateHydrated||!enabled("feedback")||simulating} onchange={(value)=>setStudyGoal(value)} options={[

@@ -588,3 +588,23 @@ describe("SessionTransport & SessionAudioScheduler (P3.1–P3.5 · ADR-015)", ()
     expect(transport.clock.beatAt(3000)).toBeCloseTo(5, 6);
   });
 });
+
+it("counts in once before beat zero and resumes without a second lead", () => {
+  const transport = new SessionTransport({
+    playlist: createPlaylistState([
+      createPlaylistEntry(scaleArtifact),
+      createPlaylistEntry(chordArtifact),
+    ]),
+    bpm: 120,
+  });
+  transport.play(0, true);
+  expect(transport.sample(0).absoluteBeat).toBe(-4);
+  transport.pause(500);
+  transport.play(1500, true);
+  expect(transport.sample(1500).absoluteBeat).toBe(-3);
+  expect(transport.sample(3000).absoluteBeat).toBe(0);
+  const boundary = transport.getTimeline().segments[1]?.startBeat ?? 0;
+  expect(transport.sample(3000 + boundary * 500).activeSegment?.kind).toBe(
+    "chord",
+  );
+});

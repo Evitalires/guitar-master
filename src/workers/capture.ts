@@ -277,7 +277,8 @@ export class CaptureAnalyzer {
           const result = this.analysis(rms, null);
           // Wait for the transient to settle without shifting the onset.
           if (
-            this.nextFrame - onset < this.rate * 0.115 &&
+            this.nextFrame - onset <
+              this.rate * (this.study ? 0.115 : REARM_SECONDS) &&
             (!result.reading ||
               result.clarity < 0.9 ||
               Math.abs(result.reading.cents) > 35)

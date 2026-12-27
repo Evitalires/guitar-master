@@ -254,12 +254,23 @@ export class SessionTransport {
     return result;
   }
 
-  play(nowMs: number): void {
+  play(nowMs: number, countIn = false): void {
     if (this.timeline.totalBeats <= 0 && !this.detachedSegment) return;
     if (this.finished) {
       this.finished = false;
       this.stopAfterLap = 0;
       this.clock.seek(this.clock.getLoopStart(), nowMs);
+    }
+    if (
+      countIn &&
+      this.clock.getLoopStart() === 0 &&
+      this.clock.loopAt(nowMs).absoluteBeat === 0
+    ) {
+      const meter = findSegmentAtBeat(this.timeline, 0)?.meter;
+      this.clock.restart(
+        nowMs,
+        (meter?.beatsPerBar ?? 4) - (meter?.pickupBeats ?? 0),
+      );
     }
     this.clock.setPlaying(true, nowMs);
     this.bumpEpoch({ kind: "none" });

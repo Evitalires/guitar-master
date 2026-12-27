@@ -141,6 +141,7 @@ export class MicController {
   }
 
   setPolyphonic(polyphonic: boolean) {
+    if (this.polyphonic === polyphonic) return;
     this.polyphonic = polyphonic;
     this.worker?.postMessage({
       type: "set-mode",
