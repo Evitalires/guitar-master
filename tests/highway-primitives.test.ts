@@ -58,12 +58,14 @@ describe("hit press animation", () => {
   });
 
   it("keeps misses unpressed, accepts a correction and resets on wrap", () => {
-    const missed = recordHighwayMark(undefined, 0, "a", "missed", 10);
+    const missed = recordHighwayMark(undefined, 0, "a", "missed", 10, "Wrong");
+    expect(missed.events.get("a")?.label).toBe("Wrong");
     expect(highwayMark(missed, "a", 0, 100, false)).toEqual({
       state: "missed",
       press: undefined,
     });
-    const fixed = recordHighwayMark(missed, 0, "a", "hit", 120);
+    const fixed = recordHighwayMark(missed, 0, "a", "hit", 120, "Correct!");
+    expect(fixed.events.get("a")?.label).toBe("Correct!");
     expect(highwayMark(fixed, "a", 0, 210, false)?.press).toBe(1);
     const next = recordHighwayMark(fixed, 1, "b", "missed", 300);
     expect(highwayMark(next, "a", 1, 310, false)).toBeUndefined();

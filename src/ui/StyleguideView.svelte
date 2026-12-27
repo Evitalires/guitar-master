@@ -21,10 +21,15 @@ import {
   type SlabSpecimen,
   type SlabState,
   type TimingFeedbackTone,
+  drawHighwayScene,
+  recordHighwayMark,
 } from "../renderer/highway-primitives";
 import {
   type CameraMove,
+  HIGHWAY_HIT_LATERAL,
+  HIGHWAY_TRAVEL_SPAN,
   MAX_EXTRUSION,
+  SONG_GUTTER,
   cameraAt,
 } from "../renderer/highway-projection";
 import {
@@ -510,6 +515,39 @@ let tempoBall = $state(true);
 let mirror = $state(false);
 let follow = $state<"notes" | "beat">("notes");
 let highwayExtrusion = $state(7);
+function performanceSpecimen(canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const scene = songHighwayScene(EM_STUDY);
+  const length = EM_STUDY.loopBeats;
+  let marks: ReturnType<typeof recordHighwayMark> | undefined;
+  for (const [index, label] of [
+    [12, "Early"],
+    [14, "Late"],
+    [16, "Wrong"],
+    [25, "Correct!"],
+  ] as const) {
+    marks = recordHighwayMark(
+      marks,
+      0,
+      `ember-${index}`,
+      label === "Wrong" ? "missed" : "hit",
+      0,
+      label,
+    );
+  }
+  if (!marks) return;
+  drawHighwayScene(ctx, {
+    width: canvas.width,
+    height: canvas.height,
+    mode: "scene",
+    scene,
+    songLoopBeats: length,
+    songStartX: SONG_GUTTER + 80,
+    scroll: (8 * HIGHWAY_TRAVEL_SPAN) / length - HIGHWAY_HIT_LATERAL,
+    performanceFrame: { marks, lap: 0, now: 100, reduced: true },
+  });
+}
 let highwayPlaying = $state(false);
 let restartCount = $state(0);
 let fixedRoot = $state(false);
@@ -3130,6 +3168,8 @@ function report(action: string, title: string): void {
             />
           </div>
 
+          <h3 id="sg-performance-labels" class="sg-subhead">Note and chord feedback · simulation</h3>
+          <canvas use:performanceSpecimen width="820" height="320" style="max-width:100%;height:auto" aria-label="Simulated Early, Late, Wrong and Correct! labels above notes and chords"></canvas>
           <h3 class="sg-subhead">Assembled sandbox</h3>
           <a href="/practice-lab">Open Practice Lab</a>
           <div id="sg-playlist-loop-scope" class="sg-mock-toolbar">

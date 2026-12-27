@@ -226,10 +226,43 @@ export interface NotePillOptions {
 }
 
 export type AttackState = "hit" | "missed" | "ghost";
+export type PerformanceLabel = "Early" | "Late" | "Wrong" | "Correct!";
+export function drawPerformanceLabel(
+  ctx: CanvasRenderingContext2D,
+  label: PerformanceLabel,
+  x: number,
+  bottom: number,
+) {
+  const tone =
+    label === "Correct!"
+      ? PALETTE.colorSecondary
+      : label === "Wrong"
+        ? PALETTE.colorDanger
+        : PALETTE.colorPrimary;
+  ctx.save();
+  ctx.font = "700 12px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const width = Math.ceil(ctx.measureText(label).width) + 14;
+  const y = Math.max(11, bottom - 10);
+  ctx.beginPath();
+  ctx.roundRect(x - width / 2, y - 9, width, 18, 6);
+  ctx.fillStyle = PALETTE.bgCanvas;
+  ctx.fill();
+  ctx.strokeStyle = tone;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = tone;
+  ctx.fillText(label, x, y + 0.5);
+  ctx.restore();
+}
 const GHOST_FADE_MS = 180;
 export interface HighwayMarks {
   readonly lap: number;
-  readonly events: ReadonlyMap<string, { state: AttackState; start: number }>;
+  readonly events: ReadonlyMap<
+    string,
+    { state: AttackState; start: number; label?: PerformanceLabel }
+  >;
   readonly animateUntil: number;
 }
 
@@ -239,6 +272,7 @@ export function recordHighwayMark(
   id: string,
   state: AttackState,
   now: number,
+  label?: PerformanceLabel,
 ): HighwayMarks {
   const current = previous?.lap === lap ? previous : undefined;
   const prior = current?.events.get(id);
@@ -250,7 +284,11 @@ export function recordHighwayMark(
   )
     return current;
   const events = new Map(current?.events);
-  events.set(id, { state, start: now });
+  events.set(id, {
+    state,
+    start: now,
+    ...(label && state !== "ghost" ? { label } : {}),
+  });
   return {
     lap,
     events,
@@ -1834,6 +1872,39 @@ export function drawHighwayScene(
     ? songPillSize(projection, options.extrusion ?? 7, Boolean(notes[0]?.above))
     : undefined;
   const laps = length ? previewLaps(length) : [0];
+  const verdicts: { x: number; bottom: number; label: PerformanceLabel }[] = [];
+  function queueVerdict(
+    id: string,
+    lap: number,
+    x: number,
+    span: number,
+    z: number,
+    slab = false,
+  ) {
+    if (!frame || frame.lap + lap !== frame.marks.lap) return;
+    const label = frame.marks.events.get(id)?.label;
+    if (!label || x + span < 0 || x >= width) return;
+    const row = projectFretboardRow(z, projection);
+    const clearance = slab
+      ? Math.max(18, options.extrusion ?? 7)
+      : (((size?.height ?? 30) + (size?.extrusion ?? 7)) * row.scale) / 2;
+    const center = Math.max(
+      33,
+      Math.min(width - 33, x + Math.min(span / 2, slab ? 72 : 40)),
+    );
+    let bottom = Math.max(21, row.y - clearance - 4);
+    while (
+      verdicts.some(
+        (prior) =>
+          Math.abs(prior.x - center) < 68 &&
+          Math.abs(prior.bottom - bottom) < 21,
+      )
+    ) {
+      bottom -= 22;
+      if (bottom < 21) return;
+    }
+    verdicts.push({ x: center, bottom, label });
+  }
   if (length && options.scene) {
     for (const [index, chord] of options.scene.chords.entries()) {
       if (!chord.strum || !chord.duration) continue;
@@ -1848,6 +1919,15 @@ export function drawHighwayScene(
           projection.songStartX,
         );
         if (screenX + durationWidth < 0 || screenX >= width) continue;
+        if (frame)
+          queueVerdict(
+            chord.id,
+            lap,
+            screenX,
+            durationWidth,
+            slabDepth(chord.strum).farZ,
+            true,
+          );
         const delta =
           (projection.songStartX ?? SONG_START_X) - SONG_GUTTER - screenX;
         const result =
@@ -1902,7 +1982,7 @@ export function drawHighwayScene(
     }
   }
   for (const note of sortFarToNear(notes)) {
-    if (note.slabId || (note.gestureId && options.overlayGestures)) continue;
+    if (note.slabId) continue;
     for (const lap of laps) {
       const screenX = length
         ? songPillX(note.x, scroll, length, lap, projection.songStartX)
@@ -1916,6 +1996,9 @@ export function drawHighwayScene(
         (screenX + (durationWidth ?? 32) < -1 || screenX > width + 32)
       )
         continue;
+      if (frame && screenX !== undefined)
+        queueVerdict(note.id, lap, screenX, durationWidth ?? 32, note.z);
+      if (note.gestureId && options.overlayGestures) continue;
       const mark =
         frame &&
         highwayMark(
@@ -1959,6 +2042,8 @@ export function drawHighwayScene(
   const front = options.foreground ?? ctx;
   if (front !== ctx) front.clearRect(0, 0, width, height);
   if (length && showHitLine) drawHitLine(front, projection);
+  for (const { x, bottom, label } of verdicts)
+    drawPerformanceLabel(front, label, x, bottom);
   const ball = options.ball;
   if (ball && length && size) {
     const point = ballAt(

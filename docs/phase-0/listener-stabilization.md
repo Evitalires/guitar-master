@@ -99,6 +99,14 @@ Al buscar o cambiar de entrada manualmente se cierra el tramo anterior y se inic
 
 Usar auriculares, desactivar guitarra de referencia, batería y bucle. Para evaluar tiempo, medir primero el retardo y desactivar el clic. Sin calibración solo se evalúa altura. Esperar a que el micrófono esté listo, iniciar en Settings → Diagnostics → Start diagnostic pass y guardar el JSON al final. La grabación de pantalla con sonido es independiente. Una toma exploratoria ayuda a depurar sin sustituir los mínimos de validación controlada.
 
+### LS.8 · Toma exploratoria y preparación
+
+En la toma de P3 Playlist Test sin calibración, el vídeo muestra La2 y Si2 en el medidor con rechazo previo (2:45 y 2:48). El informe registra primero Si♭3 y Si3 y después altura esperada en 74/75 y 34/38 cuadros. El medidor sigue actualizándose tras juzgar el ataque. La diferencia de entrega entre notas y acordes no mide el desfase de quien toca.
+
+El analizador monofónico espera dentro del límite existente de 105 ms si el posible quinto armónico acompaña a una segunda armónica dominante. Conserva la muestra de ataque y exige resolver la altura sin consultar el objetivo. Pruebas sintéticas de Mi2, La2 y Si2 a 44,1 y 48 kHz con y sin fundamental tardía. Pendiente repetir con guitarra física y medir latencia.
+
+Playlist → Library → Warm-ups → Guitar Validation añade la misma rutina a la cola. Para una toma aislada, guardar y vaciar la cola antes. Chrome de escritorio verificó la carga de 292 negras, corrección de entrada simulada, exportación, nueve transiciones, Mock Loop y práctica independiente. Las etiquetas Early, Late, Wrong y Correct! están en /uistyleguide#sg-performance-labels para aprobación visual.
+
 ## Ejecución y criterios de salida
 
 Cada paso depende del anterior. Antes de corregir, reproducir el fallo en una prueba. Verificar el contrato en producción, documentar resultados y conservar un commit local recuperable por paso. Detenerse ante cambios de ADR, fallos sin resolución clara o necesidad de adelantar P5–P7.
