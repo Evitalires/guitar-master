@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onMount, untrack } from "svelte";
+import listenerGuitar from "../tests/visual/listener-guitar.json";
 import p3TransitionMatrix from "../tests/visual/p3-transition-matrix.json";
 import {
   type GuitarInstrument,
@@ -1169,8 +1170,18 @@ const p3Warmup = {
 const p3WarmupPlaylist = parseImportedPlaylistJson(
   JSON.stringify(p3TransitionMatrix),
 );
+const guitarWarmup = {
+  id: "listener-guitar",
+  category: "warmup",
+  title: "Guitar Validation",
+  meta: "9 entries covering all six strings, upper frets, chords and simultaneous notes",
+} as const;
+const guitarPlaylist = parseImportedPlaylistJson(
+  JSON.stringify(listenerGuitar),
+);
 // `library` also holds the player's own songs.
 const libraryCatalog: readonly CatalogItem[] = $derived([
+  guitarWarmup,
   p3Warmup,
   chordWarmup,
   ...chordRootWarmups,
@@ -1240,11 +1251,18 @@ function addFromLibrary(id: string): void {
       additions = qualities.map((quality) =>
         createPlaylistEntry({ category: "chord", root: selectedRoot, quality }),
       );
-    } else if (id === p3Warmup.id && p3WarmupPlaylist) {
-      additions = p3WarmupPlaylist.entries.map(({ artifact }) =>
+    } else {
+      const playlist =
+        id === guitarWarmup.id
+          ? guitarPlaylist
+          : id === p3Warmup.id
+            ? p3WarmupPlaylist
+            : null;
+      if (!playlist) return;
+      additions = playlist.entries.map(({ artifact }) =>
         createPlaylistEntry(artifact),
       );
-    } else return;
+    }
     if (!appStateHydrated) queueTouchedBeforeHydration = true;
     playlistState = appendPlaylistEntries(playlistState, additions);
     syncSessionTransportPlaylist();

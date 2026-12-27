@@ -383,6 +383,11 @@ export class CaptureAnalyzer {
     const strong = (offset: number, min: number) =>
       peaks.some((p) => p.midi === midi + offset && p.strength >= min);
     if (!strong(0, 0.1) && strong(12, 0.45)) return true;
+    // A dominant second harmonic can arrive before the bass fundamental.
+    // Its fifth harmonic lies ~16 semitones above the apparent pitch.
+    // Only defer the decision. MPM still has to resolve the actual pitch.
+    if (midi >= 52 && midi <= 64 && (strong(16, 0.08) || strong(15, 0.08)))
+      return true;
     return (
       midi >= 52 &&
       strong(7, 0.15) &&

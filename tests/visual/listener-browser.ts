@@ -439,6 +439,29 @@ async function run() {
     "Guitar handover playlist import",
   );
   await report("Guitar playlist imported · 292 beats");
+  click(app, '[data-part="Playlist.Clear"]');
+  await sleep(100);
+  click(app, '[data-part="Routine.Open"]');
+  await sleep(100);
+  click(app, '[data-part="Routine.Browse"]');
+  await until(
+    () => app.querySelector('[data-part="Routine.Filter.warmup"]'),
+    "Warm-ups",
+  );
+  click(app, '[data-part="Routine.Filter.warmup"]');
+  await until(
+    () => app.querySelector('[aria-label="Add Guitar Validation"]'),
+    "Guitar Validation",
+  );
+  click(app, '[aria-label="Add Guitar Validation"]');
+  await until(
+    () =>
+      app
+        .querySelector('[data-part="Timeline.Seek"]')
+        ?.getAttribute("aria-valuemax") === "292",
+    "Guitar warm-up timeline",
+  );
+  await report("Guitar Validation added from Warm-ups · 292 beats");
   host.src = "/uistyleguide#sg-mock-loop";
   await until(
     () => host.contentDocument?.querySelector('[aria-label="Play mock loop"]'),
