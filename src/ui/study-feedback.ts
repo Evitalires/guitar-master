@@ -64,6 +64,7 @@ export type StudyResult = {
   attackBeat: number;
   rechecked?: boolean;
   alternative?: string;
+  wrongPitch?: boolean;
   initialPeaks?: readonly number[];
 };
 
@@ -1033,6 +1034,7 @@ export class StudyListener {
         group,
         match: false,
         text: `Expected ${pitchLabel(note.midi)}`,
+        wrongPitch: midi !== undefined,
         attackBeat: beat,
       };
     if (gesture?.targetFret !== undefined) {

@@ -79,6 +79,10 @@ En grupos independientes con separación de 12 o 24 semitonos se contrasta la am
 
 Se mantienen los contratos de técnica. Hammer-on y pull-off aportan cambios de altura sin demostrar digitación, slide y bend necesitan trayectoria, apagado solo aporta ritmo y sustain no crea otro ataque. Las voces de acordes rasgueados conservan su reevaluación propia. Pendientes ruido, resonancia real y distintos niveles relativos en LS.8.
 
+## LS.6 · Feedback de ejecución
+
+La interfaz conserva las opciones de detalle y el diseño. En modo temporal se usa On time, Early o Late con el desfase de ataque y la tolerancia del objetivo. En modo sin tiempo se usa Correct. Incorrect requiere altura incompatible fiable o alternativa de acorde confirmada. Foundation evalúa el ritmo del rasgueo. Las lecturas inciertas y ventanas sin entrada no generan veredicto negativo de micrófono. El medidor sigue mostrando la entrada. El informe conserva observaciones, rechazos y omisiones. La simulación y los taps conservan su tratamiento propio. Pruebas de bordes y ausencia de penalización en performance-cue.test.ts.
+
 ## Ejecución y criterios de salida
 
 Cada paso depende del anterior. Antes de corregir, reproducir el fallo en una prueba. Verificar el contrato en producción, documentar resultados y conservar un commit local recuperable por paso. Detenerse ante cambios de ADR, fallos sin resolución clara o necesidad de adelantar P5–P7.

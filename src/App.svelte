@@ -71,6 +71,7 @@ import {
   classifyInput,
   confidentMatch,
   measuredDelay,
+  performanceCue,
   pitchCue,
   pitchLabel,
 } from "./engine/practice-input";
@@ -206,7 +207,6 @@ import {
   StudyListener,
   type StudyResult,
   assess,
-  briefStudyCue,
   calibrationSample,
   chordCapability,
   chordPickup,
@@ -1333,6 +1333,10 @@ function markNote(
   hit?: Parameters<PracticeTrace["mark"]>[3],
 ) {
   if (!lab || !stageScore || mixedStudy || simulating) return;
+  if (state === "ghost" && micStatus === "listening") {
+    // An elapsed window is diagnostic evidence, not a wrong performance.
+    return;
+  }
   const id =
     events[index]?.kind === "chord"
       ? practiceNotes.at(-1)?.id
@@ -1351,26 +1355,10 @@ function markNote(
     if (
       highwayMarks !== before &&
       state !== "hit" &&
-      (state === "missed" ||
-        micStatus === "off" ||
-        micStatus === "error" ||
-        ((monitorLabel === "Timed" || monitorLabel === "Pitch only") &&
-          nowMs() >
-            Math.max(
-              maskedUntil,
-              guitarMaskedUntil,
-              referenceUntil,
-              reviewUntil,
-            )))
+      micStatus !== "listening"
     ) {
       showBadge(highwayBadge("miss"));
-      const note = practiceNotes[index];
-      if (note) {
-        const text = `${state === "ghost" ? (monitorLabel === "Pitch only" ? "No match" : "Missed") : "Expected"} · ${note.strum ? note.chord : note.noteName}`;
-        setFeedbackMessage(text, "miss");
-        if (state === "ghost" && micStatus === "listening")
-          showCue({ tone: "miss", text });
-      }
+      setFeedbackMessage("Missed", "miss");
     }
   }
 }
@@ -1845,26 +1833,12 @@ function syncPosition(now = nowMs()) {
       playheadBeat <
         expired.group.beat + (expired.group.notes[0]?.duration ?? 0)
     ) {
-      const id = expired.group.ids.at(-1);
-      if (id && !expired.weak)
-        highwayMarks = recordHighwayMark(
-          highwayMarks,
-          lap,
-          id,
-          "ghost",
-          performance.now(),
-        );
-      studyCue(
-        expired.group,
-        `${expired.group.notes[0]?.chord} · ${expired.text}`,
-        expired.warning
-          ? "Check mic"
-          : expired.between
-            ? "Between beats"
-            : expired.weak
-              ? "Unclear"
-              : "No strum",
-      );
+      if (trace || studyCapture)
+        listenerLog?.detail({
+          expired: expired.group.ids,
+          reason: expired.text,
+          decisionMs: now,
+        });
     }
   }
   if (simulationSection && scenario !== "off") {
@@ -2284,11 +2258,25 @@ function observeStudy(frame: DspAnalysisMessage, context: AudioContext) {
   } else if (targetLap === lap) apply();
 }
 let studyFeedbackUntil: number | undefined;
-function studyCue(group: Group, text: string, brief: string, matched = false) {
-  studyFeedbackUntil = group.beat + (group.notes[0]?.duration ?? 1);
-  setFeedbackMessage(text);
-  const tone = matched ? "match" : "neutral";
-  showCue({ tone, text, brief, chord: true });
+function presentPerformance(cue: LiveCue | undefined, group?: Group) {
+  if (!cue) return;
+  if (group) studyFeedbackUntil = group.beat + (group.notes[0]?.duration ?? 1);
+  if (group || cue.tone === "wrong") showBadge();
+  setFeedbackMessage(
+    cue.text,
+    cue.tone === "wrong"
+      ? "miss"
+      : cue.tone === "early" || cue.tone === "late"
+        ? cue.tone
+        : "neutral",
+  );
+  const chord = group?.notes[0]?.strum ? group.notes[0].chord : undefined;
+  showCue({
+    ...cue,
+    chord: !!chord,
+    brief: cue.text,
+    text: chord ? `${chord} · ${cue.text}` : cue.text,
+  });
 }
 
 function publishStudy(frame: DspAnalysisMessage, beat: number, mode: string) {
@@ -2325,7 +2313,6 @@ function publishStudy(frame: DspAnalysisMessage, beat: number, mode: string) {
     const message = outside ? "Strum after window" : "Strum heard";
     const text = `${group.notes[0]?.chord} · ${message}`;
     showBadge();
-    studyCue(group, text, outside ? "After window" : "Heard");
     if (outside) result = { group, attackBeat: beat, match: false, text };
   }
   if (!result) {
@@ -2349,6 +2336,20 @@ function publishStudy(frame: DspAnalysisMessage, beat: number, mode: string) {
   const progress = result.chordEvidence
     ? studyProgress(result, goal, offsetMs)
     : undefined;
+  const rhythmOnly = !!progress && goal === "foundation";
+  const verdict = performanceCue(
+    rhythmOnly
+      ? offsetMs === null
+        ? "neutral"
+        : "match"
+      : result.match
+        ? "match"
+        : result.alternative || result.wrongPitch
+          ? "wrong"
+          : "neutral",
+    offsetMs,
+    progress ? goalTolerance[goal] : ON_TIME_MS,
+  );
   if (
     studyCapture &&
     studyLog &&
@@ -2478,12 +2479,7 @@ function publishStudy(frame: DspAnalysisMessage, beat: number, mode: string) {
           performance.now(),
         );
     }
-    studyCue(
-      result.group,
-      progress?.text ?? result.text,
-      progress?.brief ?? "Heard",
-      result.match,
-    );
+    if (!outside) presentPerformance(verdict, result.group);
     return;
   }
   if (outside) return;
@@ -2493,20 +2489,7 @@ function publishStudy(frame: DspAnalysisMessage, beat: number, mode: string) {
     for (const id of result.group.ids)
       highwayMarks = recordHighwayMark(highwayMarks, lap, id, mark, stamp);
   }
-  if (progress) {
-    // Chord feedback already includes timing above the play line.
-    studyCue(result.group, progress.text, progress.brief, mark === "hit");
-    return;
-  }
-  if (result.match && offsetMs !== null) displayTiming(offsetMs);
-  else setFeedbackMessage(result.text);
-  studyFeedbackUntil =
-    result.group.beat + (result.group.notes[0]?.duration ?? 1);
-  showCue({
-    tone: result.match ? "match" : "neutral",
-    text: result.text,
-    brief: briefStudyCue(result),
-  });
+  presentPerformance(verdict, result.group);
 }
 
 function handleMicAnalysis(snapshot: MicAnalysisSnapshot): void {
@@ -2666,7 +2649,6 @@ function applyMicAnalysis(
     !event ||
     (!sequential && !waitMode && distance > TIMING_WINDOW_BEATS)
   ) {
-    showCue(pitchCue(undefined, snapshot));
     return;
   }
   const matched = confidentMatch(event, snapshot);
@@ -2705,26 +2687,27 @@ function applyMicAnalysis(
       displayHit(nearest, beat, input.mode === "score", at);
     else if (!matched && observation.tone === "wrong" && event.beat <= beat)
       markNote(nearest, "missed");
-    if (!matched && observation.tone === "neutral")
-      setFeedbackMessage(observation.text);
-    showCue(observation);
+    presentPerformance(
+      performanceCue(
+        observation.tone,
+        input.mode === "score" && !waitMode
+          ? (beat - event.beat) * player.clock.millisecondsPerQuarter()
+          : null,
+      ),
+    );
     return;
   }
   scoreEvent(nearest, "mic", beat, at);
   if (attempt && results[nearest] === 1)
     attempt.decision = waitMode ? "monitor" : "scored";
-  if (waitMode || results[nearest] !== 1) showCue(observation);
-  else
-    showCue({
-      tone:
-        lastFeedbackTone === "early" || lastFeedbackTone === "late"
-          ? lastFeedbackTone
-          : "match",
-      text:
-        snapshot.reading && event.kind === "note"
-          ? `${label ?? pitchLabel(snapshot.reading.nearestMidi)} · ${lastFeedback}`
-          : lastFeedback,
-    });
+  presentPerformance(
+    performanceCue(
+      observation.tone,
+      waitMode
+        ? null
+        : (beat - event.beat) * player.clock.millisecondsPerQuarter(),
+    ),
+  );
 }
 
 const monitorLabel = $derived(
@@ -4110,7 +4093,7 @@ $effect(() => {
               <SettingsGroup title="Live feedback" description="Tune how much guidance appears while a mixed study listens.">
                 <SettingsRow label="Live feedback" forId="settings-live-feedback" dataPart="Settings.StudyDetail">
                   <Select id="settings-live-feedback" label="Live feedback" hideLabel value={studyView.detail} disabled={!appStateHydrated||!enabled("feedback")||simulating} onchange={(value)=>setStudyDetail(value)} options={[
-                    { value: "detailed", label: "Detailed · tones and timing" },
+                    { value: "detailed", label: "Detailed · result and timing" },
                     { value: "brief", label: "Brief · short cues and marks" },
                     { value: "marks", label: "Marks only" },
                     { value: "off", label: "Off" },
@@ -4678,8 +4661,8 @@ $effect(() => {
 </canvas>
 {/if}
 {#if lab && studyView.cue && visible("feedback") && visible("microphone") && micStatus==="listening" && !simulating && !review}
-  {@const cue = liveCue ?? (!mixedStudy && studyView.timing && liveNote!==null ? {tone:"neutral",text:"Heard "+pitchLabel(liveNote)} : null)}
-  {#if cue && (mixedStudy || !(inHighway && (cue.tone==="early" || cue.tone==="late" || cue.tone==="miss" || (cue.tone==="match" && monitorLabel==="Timed"))))}
+  {@const cue = liveCue}
+  {#if cue && (mixedStudy || cue.chord || !inHighway || (cue.tone!=="early" && cue.tone!=="late"))}
     {@const aboveChord = liveCue?.chord && inHighway}
     <div class="live-cue" class:above-chord={aboveChord} class:below-staff={aboveChord && view==="staff-tab"} data-part="Stage.InputFeedback" data-tone={cue.tone}>{aboveChord || studyView.detail==="brief" ? liveCue?.brief??cue.text : cue.text}</div>
   {/if}

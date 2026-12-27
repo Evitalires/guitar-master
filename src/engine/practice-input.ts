@@ -1,4 +1,4 @@
-import { isChordChromaMatch } from "./grading";
+import { ON_TIME_MS, isChordChromaMatch } from "./grading";
 import { ROOT_NAMES, STANDARD_TUNING_MIDI } from "./theory";
 import { attackOffsetMs } from "./timing";
 import type { PitchReading, TimelineEvent } from "./types";
@@ -11,6 +11,22 @@ export type LiveCue = {
   tone: "match" | "wrong" | "neutral" | "early" | "late" | "miss";
   text: string;
 };
+
+/** Only conclusive observations produce a player verdict. Null means untimed. */
+export function performanceCue(
+  tone: LiveCue["tone"],
+  offsetMs: number | null,
+  tolerance = ON_TIME_MS,
+): LiveCue | undefined {
+  if (tone === "wrong") return { tone, text: "Incorrect" };
+  if (tone !== "match") return;
+  if (offsetMs === null) return { tone, text: "Correct" };
+  if (!Number.isFinite(offsetMs)) return;
+  if (Math.abs(offsetMs) <= tolerance) return { tone, text: "On time" };
+  return offsetMs < 0
+    ? { tone: "early", text: "Early" }
+    : { tone: "late", text: "Late" };
+}
 
 /** A display observation is never a score or evidence of an independent hit. */
 export function pitchCue(
