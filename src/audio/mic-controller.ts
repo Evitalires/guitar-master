@@ -34,6 +34,14 @@ export class MicController {
   private worklet?: AudioWorkletNode;
   private worker?: Worker;
   private tuning = false;
+  private diagnostics = false;
+  setDiagnostics(enabled: boolean) {
+    this.diagnostics = enabled;
+    this.worker?.postMessage({
+      type: "diagnostics",
+      enabled,
+    } satisfies DspWorkerInMessage);
+  }
   setTuning(enabled: boolean) {
     this.tuning = enabled;
     this.worker?.postMessage({
@@ -215,6 +223,7 @@ export class MicController {
       } satisfies DspWorkerInMessage);
       this.setStudy(this.study);
       this.setTuning(this.tuning);
+      if (this.diagnostics) this.setDiagnostics(true);
       if (sab) worklet.port.postMessage({ type: "init", sab });
       else
         worklet.port.onmessage = ({

@@ -27,6 +27,7 @@ import {
   computeStars,
   evaluateTimingFeedback,
 } from "./engine/grading";
+import { ListenerLog } from "./engine/listener-log";
 import {
   type PlaylistEntry,
   type PlaylistState,
@@ -607,6 +608,12 @@ let cueTimeout: ReturnType<typeof setTimeout> | undefined;
 
 function showCue(cue?: StageCue) {
   if (!lab) return;
+  if (cue && (trace || studyCapture))
+    listenerLog?.feedback({
+      cue,
+      dispatchedMs: nowMs(),
+      feedbackEnabled: visible("feedback"),
+    });
   clearTimeout(cueTimeout);
   liveCue = cue;
   if (cue && !cue.chord)
@@ -902,6 +909,70 @@ async function toggleGuitar() {
 }
 const nowMs = () => (audio ? audio.currentTime * 1000 : performance.now());
 let trace: PracticeTrace | undefined;
+let listenerLog: ListenerLog | undefined;
+function recordTargets(origin: number) {
+  if (!listenerLog || !practiceTitle) return;
+  const seg = sessionActive ? sessionSegment : undefined;
+  listenerLog.begin(
+    {
+      entryId: seg?.entryId ?? null,
+      segmentId: seg?.segmentId ?? null,
+      traversal: player.clock.getTraversal(),
+      lap,
+      title: practiceTitle,
+      start: Math.max(player.start, seg?.startBeat ?? player.start),
+      end: Math.min(player.end, seg?.endBeat ?? player.end),
+      fromMs: origin,
+      rate: audio?.sampleRate ?? null,
+      targets: practiceNotes.map(
+        ({ id, beat, string, fret, midi, chord }, i) => ({
+          id,
+          beat,
+          string,
+          fret,
+          midi,
+          chord,
+          practiceIndex: playlistChord ? 0 : i,
+          eventId: seg?.events[playlistChord ? 0 : i]?.id ?? id,
+        }),
+      ),
+    },
+    studyCapture && studyLog ? studyLog : completedLoops.length,
+  );
+}
+function beginDiagnostic(origin: number) {
+  if (mixedStudy && song) {
+    studyStart = Math.max(playheadBeat, player.start);
+    studyLog = {
+      song: song.id,
+      title: song.title,
+      pattern: song.id === COMMON_GROUND.id ? pattern : undefined,
+      startBpm: tempo,
+      startSpeed: speed,
+      changes: [
+        { lap, beat: playheadBeat, bpm: tempo, speed, unit: tempoUnit },
+      ],
+      lastLap: lap,
+      observations: [],
+    };
+    studyLoop = lap;
+    loopNumber = lap + 1;
+    studyCapture = true;
+  } else {
+    studyLog = undefined;
+    beginLoop(origin);
+    tracing = true;
+  }
+  recordTargets(origin);
+}
+function diagnosticExport() {
+  return {
+    listener: {
+      version: 1,
+      segments: listenerLog?.export(session?.loops ?? []),
+    },
+  };
+}
 let completedLoops: PracticeReport[] = [];
 let pausedTrace: PracticeTrace | undefined;
 let session = $state.raw<ReturnType<typeof sessionReport>>();
@@ -953,6 +1024,7 @@ let floorString: number | null = null;
 let calibratedFloor = false;
 function stageNow() {
   const now = nowMs();
+  if (trace || studyCapture) listenerLog?.stage(now);
   if (trace) trace.stage(now, player.at(now).beat);
   return now;
 }
@@ -969,6 +1041,7 @@ function finishTrace(reason: PracticeReport["reason"], now = nowMs()) {
   tracing = false;
 }
 function clearReport() {
+  listenerLog = undefined;
   studyLog = undefined;
   studyCapture = false;
   resumeStudy = false;
@@ -980,6 +1053,7 @@ function nextTrace(origin: number) {
   if (!trace) return;
   completedLoops.push(trace.finish("completed", origin));
   beginLoop(origin);
+  recordTargets(origin);
 }
 function startTrace() {
   if (
@@ -1002,7 +1076,9 @@ function startTrace() {
 function downloadTrace() {
   if (!session) return;
   const url = URL.createObjectURL(
-    new Blob([JSON.stringify(session)], { type: "application/json" }),
+    new Blob([JSON.stringify({ ...session, ...diagnosticExport() })], {
+      type: "application/json",
+    }),
   );
   const link = document.createElement("a");
   link.href = url;
@@ -1664,8 +1740,10 @@ function syncPosition(now = nowMs()) {
       // Finish the report against the outgoing targets before replacing them.
       const captured = trace
         ? [...completedLoops, trace.finish("completed", now)]
-        : undefined;
-      if (captured) {
+        : studyCapture
+          ? completedLoops
+          : undefined;
+      if (trace && captured) {
         trace = undefined;
         tracing = false;
         session = sessionReport(captured);
@@ -1692,10 +1770,9 @@ function syncPosition(now = nowMs()) {
         activateSessionSegment(segment, entry);
         playheadBeat = position.beat;
         lap = position.lap;
-        if (captured && !mixedStudy && practiceTitle) {
+        if (captured && practiceTitle && enabled("diagnostics")) {
           completedLoops = captured;
-          beginLoop(now);
-          tracing = true;
+          beginDiagnostic(now);
         }
         if (pickup?.lap === lap) pickup.apply();
         if (queuedStudy?.lap === lap)
@@ -1729,6 +1806,7 @@ function syncPosition(now = nowMs()) {
         studyStart = player.start;
         studyLog.lastLap = lap;
         loopNumber = lap + 1;
+        recordTargets(lapStart);
       }
       nextTrace(lapStart);
       const pickup = pendingPickup;
@@ -1873,6 +1951,13 @@ function setFeedbackMessage(
   tone: FeedbackTone = "neutral",
 ): void {
   lastFeedback = message;
+  if (trace || studyCapture)
+    listenerLog?.feedback({
+      message,
+      tone,
+      dispatchedMs: nowMs(),
+      feedbackEnabled: visible("feedback"),
+    });
   lastFeedbackTone = tone;
 }
 
@@ -1999,6 +2084,11 @@ function handleTap(event: MouseEvent): void {
 }
 
 let studyCapture = $state(false);
+$effect(() => {
+  mic.setDiagnostics(
+    (tracing || studyCapture) && isPlaying && enabled("diagnostics"),
+  );
+});
 let resumeStudy = false;
 type StudyObservation = {
   goal?: StudyGoal;
@@ -2060,9 +2150,19 @@ function downloadStudy() {
   if (!studyLog) return;
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
-    new Blob([JSON.stringify({ version: 2, ...studyLog })], {
-      type: "application/json",
-    }),
+    new Blob(
+      [
+        JSON.stringify({
+          version: 2,
+          ...studyLog,
+          practice: session,
+          ...diagnosticExport(),
+        }),
+      ],
+      {
+        type: "application/json",
+      },
+    ),
   );
   a.download = "guitar-master-study.json";
   a.click();
@@ -2132,7 +2232,20 @@ function observeStudy(frame: DspAnalysisMessage, context: AudioContext) {
       allowMonitor: true,
     },
   );
-  if (!input) return;
+  if (!input) {
+    if ((trace || studyCapture) && frame.attackSample !== null)
+      listenerLog?.detail({
+        decisionMs: nowMs(),
+        onset: frame.attackSample,
+        decision: "excluded by input policy",
+        segmentStart,
+        maskedUntil,
+        guitarMaskedUntil,
+        referenceUntil,
+        reviewUntil,
+      });
+    return;
+  }
   const pos = player.at(input.at);
   if (!studyScore) return;
   if (
@@ -2192,6 +2305,20 @@ function publishStudy(frame: DspAnalysisMessage, beat: number, mode: string) {
     goal,
   );
   const stroke = listener.stroke;
+  if (
+    (trace || studyCapture) &&
+    (result || frame.attackSample !== null || frame.sustain || frame.strum)
+  )
+    listenerLog?.detail({
+      decisionMs: nowMs(),
+      beat,
+      mode,
+      onset: frame.attackSample ?? frame.strum?.onset ?? frame.sustain?.onset,
+      ids: result?.group.ids,
+      matched: result?.match,
+      evidence: result?.chordEvidence,
+      decision: result?.text ?? (stroke ? "stroke" : "no decision"),
+    });
   const outside = stroke?.outside === true;
   if (stroke) {
     const { group } = stroke;
@@ -2957,27 +3084,8 @@ async function togglePlayback(
     enabled("diagnostics")
   ) {
     clearReport();
-    if (mixedStudy && song) {
-      studyStart = Math.max(playheadBeat, player.start);
-      studyLog = {
-        song: song.id,
-        title: song.title,
-        pattern: song.id === COMMON_GROUND.id ? pattern : undefined,
-        startBpm: tempo,
-        startSpeed: speed,
-        changes: [
-          { lap, beat: playheadBeat, bpm: tempo, speed, unit: tempoUnit },
-        ],
-        lastLap: lap,
-        observations: [],
-      };
-      studyLoop = lap;
-      loopNumber = lap + 1;
-      studyCapture = true;
-    } else {
-      beginLoop(segmentStart);
-      tracing = true;
-    }
+    listenerLog = new ListenerLog();
+    beginDiagnostic(segmentStart);
   } else if (
     resumeStudy &&
     studyLog &&
@@ -3448,6 +3556,20 @@ async function toggleMic(): Promise<void> {
         onStatus: handleMicStatus,
         onAnalysis: handleMicAnalysis,
         onInputFrame: (frame) => {
+          if (
+            listenerLog &&
+            (trace || studyCapture) &&
+            isPlaying &&
+            !tuningOpen &&
+            enabled("diagnostics")
+          ) {
+            const at = (frame.endFrame * 1000) / context.sampleRate;
+            listenerLog.frame(
+              frame,
+              waitMode ? playheadBeat : player.at(at).beat,
+              nowMs(),
+            );
+          }
           if ((mixedStudy || playlistChord) && !tuningOpen) {
             if (!isPlaying && learning) collectChord(frame);
             else observeStudy(frame, context);

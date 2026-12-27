@@ -12,6 +12,10 @@ import {
 } from "./dsp-core";
 
 export interface DspAnalysisMessage {
+  diagnostic?: {
+    peaks: SpectralPeak[];
+    harmonics?: ReturnType<typeof stringHarmonics>;
+  };
   type: "analysis";
   rms: number;
   frequency: number | null;
@@ -38,6 +42,10 @@ const CHORD_FLOOR = 0.012;
 /** Both paths use the original sample clock. Notes can re-arm on a new
  * attack over a ringing tail. Chords still require a quiet interval. */
 export class CaptureAnalyzer {
+  private diagnostics = false;
+  setDiagnostics(enabled: boolean) {
+    this.diagnostics = enabled;
+  }
   private readonly window = new Float32Array(WINDOW);
   private filled = 0;
   private nextFrame = -1;
@@ -134,6 +142,14 @@ export class CaptureAnalyzer {
       this.filled++;
       if (i + 1 === STEP) {
         const frame = this.analyze();
+        if (this.diagnostics && frame.attackSample !== null) {
+          frame.diagnostic = {
+            peaks: spectralPeaks(this.window, this.rate),
+            harmonics: frame.frequency
+              ? stringHarmonics(this.window, this.rate, frame.frequency)
+              : undefined,
+          };
+        }
         if (this.study && !this.polyphonic) {
           this.finishStrum(frame);
           this.sustain(frame);

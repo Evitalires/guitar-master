@@ -1,6 +1,6 @@
 # Listener Stabilization · UST
 
-Puerta obligatoria entre P4 y P5 de la [hoja de ruta](roadmap.md#iniciativa--practice-lab--unified-session-timeline). Se conserva ADR-015. LS.0 establece el protocolo y la referencia local. LS.1 queda pendiente. No hay cambios de producción en este checkpoint.
+Puerta obligatoria entre P4 y P5 de la [hoja de ruta](roadmap.md#iniciativa--practice-lab--unified-session-timeline). Se conserva ADR-015. LS.0 establece el protocolo y la referencia local. LS.1 implementado en la rama correctiva, pendiente de comprobación en navegador y con guitarra.
 
 ## LS.0 · Evidencia y límites
 
@@ -38,6 +38,16 @@ Mínimos operativos propuestos por configuración para evaluación independiente
 - Para latencia sincronizar señal y pantalla con un pulso de referencia al inicio y final. Medir hasta el primer cuadro visible y registrar resolución, deriva y casos sin respuesta. Calcular p95 por rango superior sobre respuestas observadas. El informe actual no permite esta medición. LS.1 debe correlacionar ataque, decisión y presentación. El límite de estabilización de 150 ms más el salto de 21,33 ms a 48 kHz pone en riesgo el objetivo de notas. No relajar el objetivo.
 
 Es viable medir localmente el reconocimiento aislado. Las tasas acústicas, falsos positivos representativos, latencia visible y cobertura total requieren LS.1, corpus etiquetado y pruebas físicas. Ningún umbral de aceptación acústica queda validado por este ensayo.
+
+## LS.1 · Diagnóstico en producción
+
+En Practice Lab, iniciar una pasada desde Diagnostics, pausar y descargar JSON. Ambos formatos v2 conservan sus campos y añaden `listener.segments` en orden. Si termina en estudio, las pasadas ordinarias previas aparecen en `practice`. Si termina en una pasada ordinaria, se conservan en `loops`. Sus totales siguen contando solo pasadas ordinarias. Para estudiar el recorrido completo usar los segmentos, sin sumar otra vez las observaciones de la vista anterior.
+
+- Cada segmento identifica entrada, segmento, recorrido, vuelta, frecuencia de muestreo y límites. Cada voz de `targets` incluye ID, altura, cuerda y traste escritos. `result` procede de la evaluación o explica la ausencia de resultado. `signalStatus` resume cuadros a ±0,45 pulsos del objetivo y no modifica la evaluación. Una cuerda esperada no identifica la cuerda tocada.
+- `evidence` conserva muestras de inicio y fin expresadas como índices, umbral, intensidad, claridad, picos, armónicos disponibles y reevaluaciones. Los tiempos en ms usan el reloj de la aplicación. `dispatchedMs` indica envío del mensaje y `stageSampleMs` la siguiente consulta de tiempo del Stage, sin demostrar pintura ni visibilidad física. El registro no guarda audio ni envía telemetría.
+- El detalle se limita a 20 000 registros por sesión. `dropped` informa omisiones por segmento. Sigue vigente el límite de 5000 observaciones por registro de estudio. Cualquier truncamiento invalida una prueba de cobertura completa.
+- `bun test tests/listener-log.test.ts` cubre captura voluntaria, invariancia de decisiones en la señal de control, acorde de cinco voces con StudyListener, separación de vueltas, transiciones de registros, señales débiles, silencio, calibración, exclusiones y tiempos del Stage.
+- Pendiente en navegador con el flujo real de App.svelte y micrófono físico. Probar escala → Ember Steps → escala, repetir con estudio al principio y al final, pausar y reanudar, descargar tras cada recorrido y comparar IDs y recuentos con la partitura. Verificar cero pérdidas y borrar la sesión. La batería local no acredita todavía el 100 % de trazabilidad en producción.
 
 ## Ejecución y criterios de salida
 

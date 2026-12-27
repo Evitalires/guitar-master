@@ -13,6 +13,7 @@ export type DspWorkerInMessage =
   | { type: "set-floor"; floor: number }
   | { type: "tuning"; enabled: boolean }
   | { type: "study"; enabled: boolean }
+  | { type: "diagnostics"; enabled: boolean }
   | { type: "probe"; start: number | null }
   | { type: "samples"; samples: Float32Array; firstFrame: number };
 
@@ -68,6 +69,8 @@ self.onmessage = (event: MessageEvent<DspWorkerInMessage>) => {
     probe = msg.start === null ? undefined : new LatencyProbe(rate, msg.start);
   } else if (msg.type === "tuning") {
     analyzer?.setTuning(msg.enabled);
+  } else if (msg.type === "diagnostics") {
+    analyzer?.setDiagnostics(msg.enabled);
   } else if (msg.type === "study") {
     analyzer?.setStudy(msg.enabled);
   } else if (msg.type === "set-floor") {
