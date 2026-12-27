@@ -18,8 +18,10 @@ export function capture(
   seconds: number,
   polyphonic: boolean,
   rate = RATE,
+  study = false,
 ) {
   const analyzer = new CaptureAnalyzer(rate, polyphonic);
+  if (study) analyzer.setStudy(true);
   const start = (Math.ceil((rate * 2) / STEP) + 2) * STEP;
   const messages: DspAnalysisMessage[] = [];
   analyzer.push(new Float32Array(start), 0, () => {});

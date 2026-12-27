@@ -49,6 +49,22 @@ En Practice Lab, iniciar una pasada desde Diagnostics, pausar y descargar JSON. 
 - `bun test tests/listener-log.test.ts` cubre captura voluntaria, invariancia de decisiones en la señal de control, acorde de cinco voces con StudyListener, separación de vueltas, transiciones de registros, señales débiles, silencio, calibración, exclusiones y tiempos del Stage.
 - Pendiente en navegador con el flujo real de App.svelte y micrófono físico. Probar escala → Ember Steps → escala, repetir con estudio al principio y al final, pausar y reanudar, descargar tras cada recorrido y comparar IDs y recuentos con la partitura. Verificar cero pérdidas y borrar la sesión. La batería local no acredita todavía el 100 % de trazabilidad en producción.
 
+## LS.2 · Corpus acústico v1
+
+`bun test tests/listener-corpus.test.ts tests/listener-baseline.test.ts` protege cada caso individual. `bun tests/listener-corpus.ts` emite JSON reproducible por fuente. Conservar junto al resultado el commit, la versión de Bun y la configuración de entrada. Los cambios de estímulos o etiquetas requieren otra versión. Comparar IDs y resultados por caso antes de aceptar mejoras agregadas.
+
+- Síntesis independiente a 48 kHz, seis cuerdas, posiciones 0–15 y cinco amplitudes. Cada uno de los 480 ataques con decaimiento y armónicos debe producir una sola detección con MIDI y feedback correctos. Controles separados de silencio, ruido débil determinista, octava incorrecta, sostenido, repetición y corrección tras error. Una captura continua recorre los cuatro cambios principales C, F, C y G5 de Touch & Tone con StudyListener. No cubre aún todos los voicings de LS.4.
+- Grabaciones de biblioteca en `recorded.steel`. Se conservan las dos discrepancias conocidas de LS.0. Una muestra completa se evalúa contra dos posiciones para comprobar feedback correcto e incorrecto. Los resultados corresponden a la lógica de feedback previa a la interfaz.
+- Tomas voluntarias en `recorded.voluntary`. Sin manifiesto el valor es nulo. Usar `bun tests/listener-corpus.ts ruta/tomas.json` con una carpeta privada fuera del repositorio. El archivo contiene una lista de etiquetas independientes y un WAV por ID en la misma carpeta. Por ejemplo, para `e2-01.wav` se puede usar la siguiente fila.
+
+```json
+[{"id":"e2-01","device":"direct-01","split":"evaluation","string":6,"fret":0,"expected":"match"}]
+```
+
+WAV mono PCM16 con cabecera canónica de 44 bytes, 44,1/48/96 kHz y 0,25–10 s, una pulsación por archivo o silencio. Cuerda 1 aguda, 6 grave. Etiquetas `match`, `wrong` o `silence`. El evaluador rechaza IDs o PCM duplicados dentro del manifiesto, separa `calibration` de `evaluation` y devuelve error si falla una toma de evaluación. No usar recortes de la misma toma en grupos distintos. La calibración de ruido del ensayo usa silencio sintético. No se graba ni se transmite audio.
+
+Quedan pendientes las tomas voluntarias con referencia independiente, el tamaño mínimo por dispositivo y las medidas físicas de LS.8. Un acierto sintético no sustituye estas pruebas.
+
 ## Ejecución y criterios de salida
 
 Cada paso depende del anterior. Antes de corregir, reproducir el fallo en una prueba. Verificar el contrato en producción, documentar resultados y conservar un commit local recuperable por paso. Detenerse ante cambios de ADR, fallos sin resolución clara o necesidad de adelantar P5–P7.
