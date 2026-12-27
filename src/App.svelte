@@ -1066,6 +1066,13 @@ const chordWarmup = {
   title: "Chord Quality Test",
   meta: "Every chord type on the root selected in the picker",
 } as const;
+const chordRootWarmups = Object.values(CHORD_TYPES).map(({ id, name }) => ({
+  id: `chord-roots-${id}`,
+  category: "warmup" as const,
+  quality: id,
+  title: `${name} Chords`,
+  meta: "All 12 roots, chromatically from C to B",
+}));
 const p3Warmup = {
   id: "p3-transition-warmup",
   category: "warmup",
@@ -1079,6 +1086,7 @@ const p3WarmupPlaylist = parseImportedPlaylistJson(
 const libraryCatalog: readonly CatalogItem[] = $derived([
   p3Warmup,
   chordWarmup,
+  ...chordRootWarmups,
   ...library.map((entry) => ({
     id: `song:${entry.id}`,
     category: "song" as const,
@@ -1130,19 +1138,26 @@ function addFromLibrary(id: string): void {
   const [kind, first, second] = id.split(":");
   const item = libraryCatalog.find((entry) => entry.id === id);
   if (!item) return;
-  if (id === chordWarmup.id || (id === p3Warmup.id && p3WarmupPlaylist)) {
-    const additions =
-      id === chordWarmup.id
-        ? qualities.map((quality) =>
-            createPlaylistEntry({
-              category: "chord",
-              root: selectedRoot,
-              quality,
-            }),
-          )
-        : (p3WarmupPlaylist?.entries ?? []).map(({ artifact }) =>
-            createPlaylistEntry(artifact),
-          );
+  if (item.category === "warmup") {
+    const routine = chordRootWarmups.find((entry) => entry.id === id);
+    let additions: PlaylistEntry[];
+    if (routine) {
+      additions = ROOT_NAMES.map((_, root) =>
+        createPlaylistEntry({
+          category: "chord",
+          root,
+          quality: routine.quality,
+        }),
+      );
+    } else if (id === chordWarmup.id) {
+      additions = qualities.map((quality) =>
+        createPlaylistEntry({ category: "chord", root: selectedRoot, quality }),
+      );
+    } else if (id === p3Warmup.id && p3WarmupPlaylist) {
+      additions = p3WarmupPlaylist.entries.map(({ artifact }) =>
+        createPlaylistEntry(artifact),
+      );
+    } else return;
     if (!appStateHydrated) queueTouchedBeforeHydration = true;
     playlistState = appendPlaylistEntries(playlistState, additions);
     syncSessionTransportPlaylist();
@@ -1263,7 +1278,7 @@ function markNote(
       (state === "missed" ||
         micStatus === "off" ||
         micStatus === "error" ||
-        (monitorLabel === "Timed" &&
+        ((monitorLabel === "Timed" || monitorLabel === "Pitch only") &&
           nowMs() >
             Math.max(
               maskedUntil,
@@ -1275,7 +1290,7 @@ function markNote(
       showBadge(highwayBadge("miss"));
       const note = practiceNotes[index];
       if (note) {
-        const text = `${state === "ghost" ? "Missed" : "Expected"} · ${note.strum ? note.chord : note.noteName}`;
+        const text = `${state === "ghost" ? (monitorLabel === "Pitch only" ? "No match" : "Missed") : "Expected"} · ${note.strum ? note.chord : note.noteName}`;
         setFeedbackMessage(text, "miss");
         if (state === "ghost" && micStatus === "listening")
           showCue({ tone: "miss", text });
@@ -2611,6 +2626,10 @@ function handleMicStatus(status: MicStatus, message: string): void {
     listener?.resetInput();
   }
   trace?.inputStatus(nowMs(), status, mic.getThreshold());
+  if (status === "calibrating" && micStatus === "listening") {
+    lastAttack = -1;
+    if (isPlaying) pausePlayback();
+  }
   if (status !== "listening") {
     cancelMeasurement();
     delayResult = "";
@@ -3438,7 +3457,11 @@ async function toggleMic(): Promise<void> {
           const ms = (frame.endFrame * 1000) / context.sampleRate;
           if (trace) {
             const pos = player.at(ms);
-            if (ms >= segmentStart && pos.lap === lap)
+            if (
+              ms >= segmentStart &&
+              pos.lap === lap &&
+              (waitMode || player.clock.positionAt(ms) >= 0)
+            )
               trace.frame(
                 frame,
                 waitMode ? playheadBeat : pos.beat,

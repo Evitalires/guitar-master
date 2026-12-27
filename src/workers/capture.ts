@@ -101,7 +101,13 @@ export class CaptureAnalyzer {
     firstFrame: number,
     emit: (data: DspAnalysisMessage) => void,
   ) {
-    if (firstFrame !== this.nextFrame) {
+    // A repeated worklet block belongs to the same capture clock. Consume
+    // only its new samples so playing cannot become the room measurement.
+    const overlap = this.nextFrame - firstFrame;
+    const skip =
+      firstFrame > 0 && overlap > 0 && overlap <= WINDOW ? overlap : 0;
+    if (skip >= samples.length) return;
+    if (firstFrame + skip !== this.nextFrame) {
       this.strumOnset = null;
       this.sustainOnset = null;
       this.filled = 0;
@@ -120,8 +126,8 @@ export class CaptureAnalyzer {
         this.olderRms = this.previousRms;
       }
     }
-    this.nextFrame = firstFrame;
-    for (const sample of samples) {
+    this.nextFrame = firstFrame + skip;
+    for (const sample of skip ? samples.subarray(skip) : samples) {
       const i = this.filled % STEP;
       this.window[WINDOW - STEP + i] = sample;
       this.nextFrame++;

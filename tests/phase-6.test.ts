@@ -14,8 +14,10 @@ import {
   createChordEvent,
   frequencyToPitchReading,
 } from "../src/engine/theory";
+import { recordHighwayMark } from "../src/renderer/highway-primitives";
 import { HIGHWAY_SONGS } from "../src/renderer/highway-songs";
 import { PracticePlayer, practiceSong } from "../src/renderer/practice-player";
+import { practiceTarget } from "../src/ui/practice";
 import {
   CaptureAnalyzer,
   type DspAnalysisMessage,
@@ -189,6 +191,64 @@ describe("Sample timing and conservative input", () => {
       expect(messages.at(-1)?.threshold).toBeCloseTo(0.015, 5);
       analyzer.push(new Float32Array(1024), 0, emit);
       expect(messages.at(-1)?.threshold).toBeNull();
+    }
+  });
+  it("retains soft note feedback when capture repeats frames at the count-in boundary", () => {
+    for (const blockSize of [128, 4096]) {
+      const analyzer = new CaptureAnalyzer(rate, false);
+      const origin = 100 * 1024;
+      analyzer.push(new Float32Array(origin), 0, () => {});
+      const player = new PracticePlayer({
+        ...settings,
+        song: recordedOde,
+        countIn: true,
+      });
+      player.clock.setPlaying(true, 0);
+      const events = practiceSong(recordedOde);
+      const messages: DspAnalysisMessage[] = [];
+      // A repeated tail followed by two seconds of guitar must never
+      // recalibrate room noise from the performance.
+      const audio = Float32Array.from({ length: origin + 256 }, (_, i) =>
+        i < 256
+          ? 0
+          : 0.032 * Math.cos((2 * Math.PI * 329.63 * (i - 256)) / rate),
+      );
+      for (let i = 0; i < audio.length; i += blockSize)
+        analyzer.push(audio.subarray(i, i + blockSize), origin - 256 + i, (m) =>
+          messages.push(m),
+        );
+      expect(messages.every((m) => m.threshold === 0.0025)).toBe(true);
+      const attacks = messages.filter((m) => m.attackSample !== null);
+      expect(attacks).toHaveLength(1);
+      const attack = attacks[0];
+      if (!attack || attack.attackSample === null)
+        throw Error("Missing first note");
+      const ms = ((attack.attackSample - origin) * 1000) / rate;
+      const leadMs =
+        -player.clock.positionAt(0) * player.clock.millisecondsPerQuarter();
+      expect(leadMs).toBeGreaterThan(0);
+      const position = player.at(leadMs + ms);
+      const index = practiceTarget(
+        recordedOde.notes,
+        player.start,
+        player.end,
+        position.beat,
+        new Map(),
+        ms,
+        attack.reading?.nearestMidi,
+      );
+      const event = events[index];
+      if (!event || !confidentMatch(event, attack))
+        throw Error("Unmatched opening E4");
+      expect(index).toBe(0);
+      const marks = recordHighwayMark(
+        undefined,
+        position.lap,
+        event.id,
+        "hit",
+        ms,
+      );
+      expect(marks.events.get(event.id)?.state).toBe("hit");
     }
   });
   it("keeps the opening E4 audible after a lost block during a loud passage", () => {
