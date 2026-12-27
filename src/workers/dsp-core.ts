@@ -192,30 +192,11 @@ export function computeChromaFft(
     return chroma;
   }
 
-  const real = new Float32Array(n);
-  const imag = new Float32Array(n);
-  const factor = (2 * Math.PI) / (n - 1);
-  for (let i = 0; i < n; i++) {
-    const hann = 0.5 * (1 - Math.cos(factor * i));
-    real[i] = (buffer[i] ?? 0) * hann;
-  }
-
-  fftInPlace(real, imag);
-
-  const half = n >> 1;
-  for (let bin = 1; bin < half; bin++) {
-    const freq = (bin * sampleRate) / n;
-    if (freq < 80 || freq > 1450) continue;
-
-    const midi = 69 + 12 * Math.log2(freq / 440);
-    const nearest = Math.round(midi);
-    if (Math.abs(midi - nearest) > 0.35) continue;
-
-    const re = real[bin] ?? 0;
-    const im = imag[bin] ?? 0;
-    const power = re * re + im * im;
-    const pc = ((nearest % 12) + 12) % 12;
-    chroma[pc] = (chroma[pc] ?? 0) + power;
+  // Interpolate local maxima before folding into pitch classes. A low
+  // guitar note spans several semitones per FFT bin at this window size.
+  for (const { midi, strength } of spectralPeaks(buffer, sampleRate)) {
+    const pc = midi % 12;
+    chroma[pc] = (chroma[pc] ?? 0) + strength * strength;
   }
 
   const total = chroma.reduce((acc, v) => acc + v, 0);

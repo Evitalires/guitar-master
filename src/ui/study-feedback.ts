@@ -516,6 +516,21 @@ export function sustainedChord(
     }
     const supported = notes.some((n) => {
       const fundamental = amplitude(n.midi);
+      // A quiet fourth class can distinguish a seventh from a triad.
+      // Require all other classes in this same sustained spectrum and
+      // exclude plausible harmonics and ringing from a different chord.
+      if (
+        classes.size === 4 &&
+        fundamental >= 0.12 &&
+        [12, 19, 24, 28].every((offset) => amplitude(n.midi - offset) < 0.12) &&
+        peaks.every((p) => p.strength < 0.12 || classes.has(p.midi % 12)) &&
+        [...classes].every(
+          (other) =>
+            other === pc ||
+            written.some((m) => m % 12 === other && amplitude(m) >= 0.2),
+        )
+      )
+        return true;
       const upper = amplitude(n.midi + 12);
       if (upper < 0.2 || fundamental < 0.04) return false;
       if (fundamental >= 0.08 || (fundamental >= 0.05 && upper >= 0.35))

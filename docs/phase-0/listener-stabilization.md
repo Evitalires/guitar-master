@@ -69,6 +69,10 @@ Quedan pendientes las tomas voluntarias con referencia independiente, el tamaño
 
 La primera lectura confundía 40→52 y 61→49 en la biblioteca steel. En modo de nota individual el worker contrasta el periodo MPM con picos relativos al candidato. Si predominan la octava superior sin fundamental o parciales impares de una fundamental inferior, vuelve a observar hasta 105 ms más la cuantización del bloque. Conserva el inicio y la calibración, sin consultar la respuesta esperada. El afinador y los estudios mantienen su ruta. Los 15 WAV deben acertar a la primera. Se conservan controles de octava aislada, repetición y recuperación. Pendiente verificar latencia y guitarra en LS.8.
 
+## LS.4 · Acordes
+
+La cromática FFT de práctica individual usa máximos interpolados antes de acumular energía por clase. Em abierto e invertido pasan a 44,1 y 48 kHz. El contrato independiente a 96 kHz sigue absteniéndose. En estudios y Playlist, una cuarta clase débil puede recuperarse en el espectro sostenido con tres clases fuertes, sin fuentes armónicas plausibles ni resonancias ajenas fuertes. La recuperación a 330 ms puede exceder el objetivo de latencia. Pendiente medir p95 real. La batería listener-chords recorre las 96 formas del selector, las 17 de Common Ground y séptimas débiles, ausentes y conflictivas. La evidencia es sintética y no certifica digitación.
+
 ## Ejecución y criterios de salida
 
 Cada paso depende del anterior. Antes de corregir, reproducir el fallo en una prueba. Verificar el contrato en producción, documentar resultados y conservar un commit local recuperable por paso. Detenerse ante cambios de ADR, fallos sin resolución clara o necesidad de adelantar P5–P7.
