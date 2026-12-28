@@ -128,6 +128,27 @@ Dos pasadas completas registraron 53/84 notas. Los aciertos por traste fueron 12
 - El JSON añade traste, cantidad de cuadros cercanos (±75 cents), desviación media firmada frente al objetivo y cantidad fuera de ±35 cents dentro de ese conjunto. No se ajusta la afinación automáticamente. Las 42 senoidales de referencia a 44,1 y 48 kHz dieron 0 cents redondeados. Pendiente comparar guitarra y afinador independiente.
 - Chrome con micrófono sintético verificó la corrección de una sola pulsación a Mi2, exportación, nueve transiciones, ambos calentamientos, Mock Loop y práctica independiente. La validación física sigue abierta.
 
+### LS.8 · Calibración y robustez con listener3
+
+Cuatro vueltas completas a 60 BPM y 1× en modo solo altura. Referencia previa al ajuste de escucha: 25, 27, 29 y 28 aciertos de 42 notas. Los 11 acordes confirmados de 24 coincidieron con el informe. La quinta vuelta incompleta queda excluida.
+
+**Medición de la grabación.** El [CSV de 168 objetivos](listener3-pitch.csv) contrasta el informe con un análisis espectral independiente del MPM. Audio mono a 12 kHz, primera nota a 10,6 s, separación de dos segundos y vueltas de 108 s. Para cada nota se buscaron los picos dominantes en tres ventanas Hann de 400 ms iniciadas a 120, 280 y 440 ms. FFT de 65536 puntos, bins 350–5999, RMS mínimo 0,001. Se requieren dos ventanas o más con dispersión menor de 35 cents. La mediana del pico se compara con la altura escrita (La4 = 440 Hz) y sus primeros seis parciales, con margen menor de 90 cents. Esta última inferencia depende de la nota esperada y no sirve para puntuar.
+
+| Cuerda · mediana en cents | 0 | 3 | 5 | 7 | 9 | 12 | 15 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mi grave | 3 | 15 | 19 | 34,5 | 39 | 51,5 | 39 |
+| La | −8 | 19 | 23,5 | 34 | 40 | 25,5 | 45 |
+| Re | 3 | 12 | 15 | 5 | 18 | 32,5 | 27,5 |
+| Sol | 0 | 19 | 28 | 34 | 36,5 | 43 | 44 |
+| Si | −2,5 | 9,5 | 16 | 14,5 | 22 | 22 | 28 |
+| Mi agudo | 1 | 20,5 | 24,5 | 29 | 35 | 41,5 | 41 |
+
+105 estimaciones directas, 49 por parcial superior y 14 sin estimación. Solo con el primer parcial se obtienen medianas de −2, +38 y +40,5 cents al aire y en trastes 12 y 15. La tendencia está en la señal capturada. Falta distinguir instrumento, presión y cadena de captura con un afinador físico. Se conserva ±35 cents sin compensación automática.
+
+**Regresión.** [Evidencia numérica](../../tests/listener3-evidence.json) y [pruebas](../../tests/listener3.test.ts). A 48 kHz se reprocesaron 1,3 s desde 250 ms antes de cada objetivo de las dos cuerdas graves con calibración de silencio. En los 13 primeros ataques con discrepancia de 11–13 semitonos, se conservan hasta 24 cuadros relativos al ataque (fin, inicio, MIDI, cents, claridad y RMS). Se recuperan 7/13 frente a 3/13 con el límite anterior. Para notas largas el plazo es el 40 % de la duración, limitado entre 260 y 520 ms. Se exigen tres lecturas estables y se conserva el inicio original.
+
+Con los espectros sostenidos de Lam7 y Rem7 del informe se recuperan tres Lam7 y un Rem7 adicionales como identidad armónica, sin confirmar el registro del bajo. Se exigen tres clases escritas independientes y evidencia de la raíz desplazada una octava en el mismo espectro. Se rechazan controles con raíz ausente, armonía competidora y posible fuente armónica inferior. El ensayo de Chrome con micrófono simulado confirma una pulsación y un registro para el Mi grave tardío. Estos ensayos de desarrollo no miden la tasa de aciertos en una toma nueva. LS.8 sigue abierta.
+
 ## Ejecución y criterios de salida
 
 Cada paso depende del anterior. Antes de corregir, reproducir el fallo en una prueba. Verificar el contrato en producción, documentar resultados y conservar un commit local recuperable por paso. Detenerse ante cambios de ADR, fallos sin resolución clara o necesidad de adelantar P5–P7.

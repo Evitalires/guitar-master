@@ -485,6 +485,50 @@ export function sustainedChord(
       (max, p) => (p.midi === m ? Math.max(max, p.strength) : max),
       0,
     );
+  // A seventh can be identifiable without establishing the bass register.
+  // Require three independent written classes and the displaced root in
+  // this spectrum alone. Never infer the root from a plausible lower source.
+  const bass = Math.min(...written);
+  const top = Math.max(...written);
+  const upperRoot = bass + 12;
+  const topPartial = (p: SpectralPeak) =>
+    p.midi === top + 19 &&
+    amplitude(top) >= 0.5 &&
+    p.strength < amplitude(top) / 2 &&
+    amplitude(p.midi - 12) < 0.2;
+  if (
+    classes.size === 4 &&
+    group.notes[0]?.chordRoot === bass % 12 &&
+    !written.includes(upperRoot) &&
+    amplitude(bass) < 0.04 &&
+    amplitude(upperRoot) >= 0.18 &&
+    [19, 24, 28].every((offset) => amplitude(upperRoot - offset) < 0.04) &&
+    [...classes].every(
+      (pc) =>
+        pc === bass % 12 ||
+        written.some(
+          (m) =>
+            m % 12 === pc &&
+            amplitude(m) >= 0.2 &&
+            !(written.includes(m - 19) && written.includes(m - 12)),
+        ),
+    ) &&
+    peaks.every(
+      (p) => p.strength < 0.12 || classes.has(p.midi % 12) || topPartial(p),
+    )
+  ) {
+    const tones = peaks
+      .filter((p) => p.strength >= 0.2 || p.midi === upperRoot)
+      .filter((p) => !topPartial(p))
+      .map((p) => p.midi);
+    const identity = assess(group, tones, attackBeat);
+    if (identity.match && identity.chordEvidence) {
+      identity.chordEvidence.source = "sustain";
+      identity.chordEvidence.voicing = "unconfirmed";
+      identity.chordEvidence.reason = "sustained-octave-root";
+      return identity;
+    }
+  }
   let assisted = false;
   let upperFifth = false;
   for (const pc of classes) {
@@ -547,23 +591,13 @@ export function sustainedChord(
   // A strong top string can contribute its third harmonic well above
   // the voicing. Keep all in-register contradictions and require independent
   // support for every chord class before discounting that isolated partial.
-  const top = Math.max(...written);
   const supportedTriad =
     classes.size === 3 &&
     [...classes].every((pc) =>
       written.some((m) => m % 12 === pc && amplitude(m) >= 0.2),
     );
   const confirmed = peaks
-    .filter(
-      (p) =>
-        !(
-          supportedTriad &&
-          p.midi === top + 19 &&
-          amplitude(top) >= 0.5 &&
-          p.strength < amplitude(top) / 2 &&
-          amplitude(p.midi - 12) < 0.2
-        ),
-    )
+    .filter((p) => !supportedTriad || !topPartial(p))
     .filter((p) => p.strength >= 0.2 || written.includes(p.midi))
     .map((p) => p.midi);
   const result = assess(group, confirmed, attackBeat);

@@ -2689,7 +2689,13 @@ function handleMicAnalysis(snapshot: MicAnalysisSnapshot): void {
     const note = practiceNotes[index];
     const check =
       event?.kind === "note" && note
-        ? bassRecheck(snapshot, note.midi, event.row, audio.sampleRate)
+        ? bassRecheck(
+            snapshot,
+            note.midi,
+            event.row,
+            audio.sampleRate,
+            note.duration * player.clock.millisecondsPerQuarter(),
+          )
         : undefined;
     if (check) {
       const start = segmentStart;

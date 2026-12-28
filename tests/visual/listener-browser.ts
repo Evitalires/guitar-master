@@ -48,7 +48,7 @@ function playBassFixture(source: AudioContext, stream: AudioNode) {
   for (let i = 0; i < samples.length; i++) {
     const t = i / source.sampleRate;
     const phase = 2 * Math.PI * 440 * 2 ** ((40 - 69) / 12) * t;
-    const mix = Math.min(1, Math.max(0, (t - 0.1) / 0.03));
+    const mix = Math.min(1, Math.max(0, (t - 0.3) / 0.03));
     samples[i] =
       0.1 * ((1 - mix) * Math.sin(phase * 2) + mix * Math.sin(phase));
   }
@@ -531,6 +531,7 @@ async function run() {
   await report("Fret & Chord Check · 108 beats at 60 BPM");
   click(app, '[data-part="Routine.Close"]');
   await sleep(100);
+  click(app, 'button[title="Set playback speed to 1×"]');
   await diagnostics();
   const bassPass =
     action(app, "Replace with new session") ??

@@ -10,6 +10,7 @@ export function bassRecheck(
   expected: number,
   row: number,
   rate: number,
+  durationMs = 0,
 ) {
   const initial = attack.reading?.nearestMidi;
   const onset = attack.attackSample;
@@ -21,6 +22,10 @@ export function bassRecheck(
     initial - expected > 13
   )
     return;
+  // Long notes can take several hundred milliseconds to settle. Keep
+  // the short-note deadline for fast passages and never cross a new attack.
+  const deadline =
+    onset + rate * Math.min(0.52, Math.max(0.26, durationMs * 0.0004));
   let last = attack.endFrame;
   let previous = attack.rms;
   let candidate: number | undefined;
@@ -29,7 +34,7 @@ export function bassRecheck(
     if (
       frame.attackSample !== null ||
       frame.endFrame - last !== 1024 ||
-      frame.endFrame - onset > rate * 0.26 ||
+      frame.endFrame > deadline ||
       frame.threshold === null ||
       frame.rms < frame.threshold ||
       frame.rms >= 0.95 ||
