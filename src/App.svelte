@@ -74,6 +74,11 @@ import {
   shouldReplaceStageOnBrowse,
 } from "./engine/playlist-playback";
 import {
+  bluesInA,
+  expandPreset,
+  presetCatalogItem,
+} from "./engine/playlist-presets";
+import {
   type LiveCue,
   bassEvidence,
   bassRecheck,
@@ -1222,6 +1227,7 @@ const warmupPlaylists = new Map<string, typeof guitarPlaylist>([
 ] as const);
 // `library` also holds the player's own songs.
 const libraryCatalog: readonly CatalogItem[] = $derived([
+  presetCatalogItem(bluesInA),
   fretWarmup,
   guitarWarmup,
   p3Warmup,
@@ -1281,7 +1287,9 @@ function addFromLibrary(id: string): void {
   if (item.category === "warmup") {
     const routine = chordRootWarmups.find((entry) => entry.id === id);
     let additions: PlaylistEntry[];
-    if (routine) {
+    if (id === bluesInA.id) {
+      additions = expandPreset(bluesInA);
+    } else if (routine) {
       additions = ROOT_NAMES.map((_, root) =>
         createPlaylistEntry({
           category: "chord",
@@ -1552,7 +1560,9 @@ function loadPlaylistEntry(entry: PlaylistEntry): boolean {
     if (!sessionActive) {
       pausePlayback();
       localTempo =
-        segment.score?.id === FRET_CHECK.id ? FRET_CHECK.bpm : undefined;
+        segment.score?.id === FRET_CHECK.id
+          ? FRET_CHECK.bpm
+          : entry.artifact.config?.bpm;
       waitMode = false;
     } else pendingPlay++;
     sessionTimeline = transport.getTimeline();

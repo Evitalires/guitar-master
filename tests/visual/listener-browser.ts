@@ -554,6 +554,33 @@ async function run() {
   );
   click(app, '[data-part="Routine.Filter.warmup"]');
   await until(
+    () => app.querySelector('[aria-label="Add 12-Bar Blues in A"]'),
+    "Blues preset",
+  );
+  click(app, '[aria-label="Add 12-Bar Blues in A"]');
+  await until(
+    () =>
+      app
+        .querySelector('[data-part="Timeline.Seek"]')
+        ?.getAttribute("aria-valuemax") === "48" &&
+      app.querySelector<HTMLInputElement>('[aria-label="Tempo"]')?.value ===
+        "90",
+    "Blues preset timeline and tempo",
+  );
+  await report("12-Bar Blues in A · 48 beats at 90 BPM");
+  click(app, '[data-part="Routine.Close"]');
+  await sleep(100);
+  click(app, '[data-part="Playlist.Clear"]');
+  await sleep(100);
+  click(app, '[data-part="Routine.Open"]');
+  await sleep(100);
+  click(app, '[data-part="Routine.Browse"]');
+  await until(
+    () => app.querySelector('[data-part="Routine.Filter.warmup"]'),
+    "Reopen warm-ups",
+  );
+  click(app, '[data-part="Routine.Filter.warmup"]');
+  await until(
     () => app.querySelector('[aria-label="Add Fret & Chord Check"]'),
     "Fret check warm-up",
   );

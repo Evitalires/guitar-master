@@ -1,6 +1,6 @@
 # Listener Stabilization · UST
 
-Puerta obligatoria entre P4 y P5 de la [hoja de ruta](roadmap.md#iniciativa--practice-lab--unified-session-timeline). Se conserva ADR-015. LS.0 establece el protocolo y la referencia local. LS.1–7 implementados en la rama correctiva y verificados con pruebas automatizadas y navegador. Pendiente LS.8 con guitarra.
+Puerta obligatoria antes de P6 de la [hoja de ruta](roadmap.md#iniciativa--practice-lab--unified-session-timeline). Se conserva ADR-015. LS.0 establece el protocolo y la referencia local. LS.1–7 implementados en la rama correctiva y verificados con pruebas automatizadas y navegador. Pendiente LS.8 con guitarra.
 
 ## LS.0 · Evidencia y límites
 
@@ -234,3 +234,7 @@ Cada paso depende del anterior. Antes de corregir, reproducir el fallo en una pr
 - Highway. Las etiquetas terminan cuando la cola cruza la línea. El texto se mantiene a la derecha de la línea y dentro del lienzo. Variante neutra Heard aprobada e integrada en práctica. Solo muestra una altura clara sin veredicto, no da crédito y se reemplaza al confirmar la nota.
 - Mim. La captura indicó una interrupción por ataque a 8192 muestras del inicio sin segundo ataque publicado. Un bloque puede cruzar los 150 ms aunque la subida ocurra antes. Se valida la muestra exacta y se conserva el historial al repetir el mismo modo. A 48 kHz el control sintético de 7168 muestras mantiene el sostenido y el de 7600 lo interrumpe. No se presupone que el acorde original fuera correcto.
 - Verificación focalizada, 82 pruebas. Chrome con entrada sintética confirmó corrección en pantalla y exportación, cuatro casos de graves, nueve transiciones y Mock Loop p95 8,4 ms. Referencias de acero 15/15 tras estabilizar y nailon 19/19, cero aciertos indebidos en 119 controles. Pendientes micrófono real independiente, guitarra ajustada, errores etiquetados y latencia física conforme a LS.0. LS.8 sigue abierta antes de P5.
+
+### Reprogramación aprobada · P5
+
+LS.8 queda abierta hasta disponer de la nueva guitarra. Se autoriza P5. Los bloqueos históricos de P5 pasan a P6 sin modificar los umbrales, las mediciones ni la aceptación requeridas.

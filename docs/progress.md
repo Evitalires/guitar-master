@@ -9,6 +9,12 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 ## Hitos y bloqueos recientes
 
+- **2026-12-28 · UST P5 · 12-Bar Blues in A**
+  - Cambios · Doce compases editables en Warm-ups. LS.8 aplazada por el usuario hasta la nueva guitarra, obligatoria antes de P6.
+  - Verificación · bun test tests/playlist-presets.test.ts pasó con 2 pruebas y 48 aserciones de timeline, repetición, edición, persistencia e intercambio.
+  - Visual · Stage aprobado. Chrome confirmó 48 pulsos a 90 BPM y retorno a 60 BPM. Una prueba sintética de graves agotó el tiempo y pasó al repetir sin cambios. Sigue pendiente la guitarra.
+  - Incidente · ninguno
+
 - **2026-12-27 · LS.8 · Cortafuegos de prueba de graves**
   - Cambios · Reanudación autorizada. Señal aislada en playBassFixture. Se revisaron graves, informes y reintentos de acordes.
   - Verificación · Tras las colisiones en start y data y después en samples (TS2451 y TS2339), bunx tsc --noEmit pasó. `bun test tests/listener-baseline.test.ts tests/study-feedback.test.ts tests/practice-report.test.ts` pasó con 58 pruebas, 515 aserciones y 0 fallos.
@@ -31,7 +37,9 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
   - Verificación · `bun run check` (0 errores, 0 avisos en 227 archivos), pruebas focalizadas (75 pass, 0 fail, 18 978 aserciones en 7 archivos), `bun test` (516 pass, 0 fail, 125 885 aserciones en 56 archivos) y `bun run build` (2,61 s).
   - Visual · sin cambios de UI; se conserva la interfaz heredada de `Routine` hasta `PL-P3`–`PL-P6`.
   - Incidente · ninguno
-- **2026-12-23 · PL-PLAYLIST · Fase 1 (Base de dominio)**
+### Archivo histórico
+
+- **PL-PLAYLIST · 2026-12-23 · Fase 1 (Base de dominio)**
   - Cambios · Creado `src/engine/playlist.ts` con estado unificado `PlaylistState`, identidad única estable por entrada (duplicados permitidos), unión discriminada para las 8 categorías (`song`, `scale`, `chord`, `technique`, `rhythm`, `genre`, `ear`, `warmup`), mutaciones puras (`createPlaylistEntry`, `appendPlaylistEntries`, `insertPlaylistEntry`, `duplicatePlaylistEntry`, `selectPlaylistEntry`, `removePlaylistEntry`, `reorderPlaylistEntries`, `movePlaylistEntry`, `updatePlaylistEntryConfig`, `clearPlaylist`, `replacePlaylistEntries`, `resolvePlaylistAfterHydration`), selectores, validación runtime y conversión bidireccional con `QueueItem`. Actualizado `src/storage/db.ts` con `CURRENT_PLAYLIST_VERSION = 2`, `migratePersistedPlaylist`, `parseImportedPlaylistJson` y soporte compatible en `exportSessionJson`/`loadAppState`, distinguiendo vacío por defecto de vacío intencional sin re-semblar ejercicios. Sin cambios en `App.svelte` ni reproducción (`PL-P2`).
 
 - **Archivo documental del 14 de diciembre de 2026 · [Conversación de diseño y Fase 0](archive/design-conversation/README.md). Se preservaron 33 mensajes, ocho citas y la imagen de referencia sin cambiar la fase activa.

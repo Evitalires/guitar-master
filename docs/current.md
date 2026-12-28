@@ -1,4 +1,4 @@
-# Estado actual — 2026-12-26
+# Estado actual — 2026-12-28
 
 [Fase 6](phase-6.md) abierta. Pendientes: acústica, rendimiento, dispositivos y visual.
 
@@ -9,7 +9,7 @@
 - [F2-01](phase-2.md) abierto. Chrome conserva foco a 667/844. [Pendientes](phase-2-6-validation.md): visual, móvil, glifos, técnicas y escucha.
 - Staff pitch: guitarra/concierto (ADR-012). [Progreso](progress.md), [modelos](model-routing.md).
 - [PL-PLAYLIST](phase-0/roadmap.md#iniciativa--practice-lab--unified-playlist-system-pl-playlist): PL-P3–P5 aprobados; PL-P6 implementado, falta aprobación visual.
-- UST P3 falta guitarra, P4 en revisión. [LS.8](phase-0/listener-stabilization.md) abierta. Listener 9. Falta guitarra independiente y latencia.
+- UST P3 falta guitarra. P4 aprobado visualmente. P5 en Warm-ups. [LS.8](phase-0/listener-stabilization.md) antes de P6 con nueva guitarra y latencia.
 - [Chromatic Ink — Deep Dark](phase-0/roadmap.md#iniciativa--chromatic-ink--deep-dark): V0 aprobado; V1 en worktree `feature/chromatic-ink-deep-dark`.
 
-Actualiza al cambiar fase o bloqueos. Máx. 1400 car.; historia en progress.md.
+Máx. 1400 caracteres.
