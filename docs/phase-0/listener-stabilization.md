@@ -187,3 +187,22 @@ Cada paso depende del anterior. Antes de corregir, reproducir el fallo en una pr
 - Falsos positivos ≤1 % de los casos negativos etiquetados. Medir por separado silencio, errores y armónicos. Latencia p95 desde ataque de referencia hasta feedback visible ≤150 ms en notas y ≤250 ms en acordes. Informar también la latencia de decisión.
 - Trazabilidad del 100 % de eventos con diagnóstico activo y 100 % de pruebas obligatorias aprobadas. Publicar recuentos por fuente, dispositivo, región y familia de acordes. Una media global no compensa una regresión de grupo.
 - En adelante, todo cambio de reproducción, programación, reconocimiento, evaluación o feedback debe repetir la batería aplicable y comparar con la referencia. Una regresión bloquea el avance salvo excepción explícita del usuario. Cualquier cambio de objetivos requiere revisión.
+### LS.8 · Generalización antes de P5
+
+1. Referencia local b7a1e78 con cambios de afinador preexistentes. Listener 6 sin compensación, siete vueltas, 225/294 notas y 34/42 acordes. Coincidencias de la app, sin etiqueta acústica independiente. Por cuerda de grave a aguda y trastes 0, 3, 5, 7, 9, 12 y 15, cada celda sobre siete.
+
+| Cuerda | 0 | 3 | 5 | 7 | 9 | 12 | 15 |
+|---|---|---|---|---|---|---|---|
+| E | 7 | 0 | 6 | 5 | 0 | 3 | 0 |
+| A | 6 | 7 | 7 | 7 | 3 | 5 | 0 |
+| D | 7 | 7 | 7 | 7 | 7 | 7 | 7 |
+| G | 7 | 7 | 7 | 7 | 2 | 1 | 0 |
+| B | 6 | 7 | 7 | 7 | 7 | 7 | 7 |
+| e | 7 | 7 | 7 | 7 | 7 | 5 | 1 |
+
+2. Auditoría. La detección MPM y los picos del worker desconocen el ejercicio. Ante octava superior MIDI 52–67 la alternativa grave exige parciales impares. Se añade la serie con cuarta dominante y fundamental presente. La aplicación limita la selección a cuerdas 5–6 y octava exacta. Siguen condicionados al objetivo el enrutamiento temporal, la espera de graves, la revisión de cuatro cuadros, el suelo calibrado por cuerda y los contrastes de voces de acordes. El umbral de séptimas débiles depende de voces independientes. Riesgo residual de favorecer la respuesta escrita y de confundir resonancias. Se conservan controles negativos.
+3. Banco local de [raíces CC0](../../src/audio/samples/README.md) con etiquetas SFZ externas, primer canal, Chrome a 48 kHz, 700 ms. Acero para desarrollo, nailon reservado hasta fijar reglas. Cada toma se confronta también con ±1 y ±12 semitonos dentro del rango. Evalúa captura y juicio aislado sin calibración. No representa posturas, latencia visible ni micrófono real.
+4. Además de la matriz anterior se prueban 78 señales reproducibles a dos frecuencias de muestreo con ruido, deriva, ganancia y mezcla de parciales. Series de 40 a 55 con ablación de cada pico y tono competidor. Sol y Sol5 aislados frente al acorde vecino. En la toma real ambos dieron 4/7. Do 7, Mim 6, Lam7 7 y Rem7 6 de siete.
+5. Separación. El filtro compartido de confianza conserva ±35 cents. La alternativa de octava conserva el cuadro original. Compensación personal voluntaria solo en modo altura, posterior a la captura, misma nota y máximo 25 cents. Sin perfiles globales. En Sol2 de Listener 6 pasan 4/7 espectros por la nueva regla frente a 0/7, con abstenciones por baja claridad, pico rival o fundamental ausente. Evidencia de desarrollo, sin equivalencia a aciertos físicos.
+6. Chrome observó acero 14/15 inicial antes y después, 15/15 tras estabilizar Re5. Nailon 19/19 desde el ataque. Cero aceptaciones ajenas sobre 52 y 67 controles respectivamente. Las muestras vistas quedan como regresión. Para futuras reglas reservar nuevas tomas ajenas a la afinación del algoritmo.
+7. Pendiente físico. En 55 de 69 omisiones hubo al menos diez cuadros próximos con media fuera de ±35 cents. Comparar afinador independiente y señal seca al aire y en los trastes afectados, sin compensación ni acompañamiento. Registrar las seis cuerdas, Sol y Sol5 con controles desafinados y notas erróneas. Separar intérprete, guitarra, entrada y sesión. Repetir en otro instrumento. Etiquetar antes de evaluar y medir latencia p95. Mantener los objetivos LS.0 y LS.8 abierta.

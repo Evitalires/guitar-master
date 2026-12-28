@@ -75,6 +75,7 @@ import {
 } from "./engine/playlist-playback";
 import {
   type LiveCue,
+  bassEvidence,
   bassRecheck,
   classifyInput,
   confidentMatch,
@@ -82,6 +83,7 @@ import {
   performanceCue,
   pitchCue,
   pitchLabel,
+  reliablePitch,
   sustainedRevision,
 } from "./engine/practice-input";
 import { createInitialSrsState, updateSrsAfterPass } from "./engine/srs";
@@ -90,7 +92,6 @@ import {
   ROOT_NAMES,
   SCALE_FORMULAS,
   buildPassFromQueue,
-  frequencyToPitchReading,
   makeRandomQueue,
 } from "./engine/theory";
 import { NOTE_FLOOR, TUNER_FLOOR } from "./engine/tuner";
@@ -2684,15 +2685,7 @@ function handleMicAnalysis(snapshot: MicAnalysisSnapshot): void {
   syncPosition();
   if (!isPlaying) return;
   const position = input ? player.at(input.at) : undefined;
-  const reliableMidi =
-    snapshot.reading &&
-    snapshot.clarity >= 0.9 &&
-    snapshot.clarity <= 1 &&
-    snapshot.rms > 0 &&
-    snapshot.rms < 0.95 &&
-    Math.abs(snapshot.reading.cents) <= 35
-      ? snapshot.reading.nearestMidi
-      : undefined;
+  const reliableMidi = reliablePitch(snapshot);
   const firstSegment =
     sessionActive &&
     loopEnabled &&
@@ -2785,17 +2778,13 @@ function handleMicAnalysis(snapshot: MicAnalysisSnapshot): void {
     );
     const event = events[index];
     const note = practiceNotes[index];
-    if (
-      event?.kind === "note" &&
-      event.row >= 4 &&
-      note &&
-      snapshot.bassCandidate === note.midi &&
-      reliableMidi === note.midi + 12 &&
-      snapshot.frequency
-    ) {
-      const frequency = snapshot.frequency / 2;
+    const bass =
+      event?.kind === "note" && note
+        ? bassEvidence(snapshot, event.row, note.midi)
+        : undefined;
+    if (bass && note) {
       applyMicAnalysis(
-        { ...snapshot, frequency, reading: frequencyToPitchReading(frequency) },
+        { ...snapshot, ...bass },
         rawMs,
         input,
         position,

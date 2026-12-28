@@ -1,8 +1,50 @@
 import type { DspAnalysisMessage } from "../workers/capture";
 import { ON_TIME_MS, isChordChromaMatch } from "./grading";
-import { ROOT_NAMES, STANDARD_TUNING_MIDI } from "./theory";
+import {
+  ROOT_NAMES,
+  STANDARD_TUNING_MIDI,
+  frequencyToPitchReading,
+} from "./theory";
 import { attackOffsetMs } from "./timing";
 import type { PitchReading, TimelineEvent } from "./types";
+
+/** Uncalibrated signal gate shared by routing and note assessment. */
+export function reliablePitch(
+  input: Pick<DspAnalysisMessage, "rms" | "clarity" | "reading">,
+) {
+  const p = input.reading;
+  return p &&
+    input.clarity >= 0.9 &&
+    input.clarity <= 1 &&
+    input.rms > 0 &&
+    input.rms < 0.95 &&
+    Math.abs(p.cents) <= 35
+    ? p.nearestMidi
+    : undefined;
+}
+
+/** Select a worker-supported alternative without altering the raw frame. */
+export function bassEvidence(
+  frame: Pick<
+    DspAnalysisMessage,
+    "rms" | "clarity" | "reading" | "frequency" | "bassCandidate"
+  >,
+  row: number,
+  expected: number,
+) {
+  if (
+    row < 4 ||
+    row > 5 ||
+    frame.bassCandidate !== expected ||
+    reliablePitch(frame) !== expected + 12 ||
+    !frame.frequency
+  )
+    return;
+  const frequency = frame.frequency / 2;
+  const reading = frequencyToPitchReading(frequency);
+  if (reading?.nearestMidi === expected && Math.abs(reading.cents) <= 35)
+    return { frequency, reading };
+}
 
 // Require three contiguous readings of a lower pitch, even if it is wrong.
 export function bassRecheck(
@@ -211,14 +253,7 @@ export function confidentMatch(
     );
   }
   const open = STANDARD_TUNING_MIDI[event.row];
-  return (
-    open !== undefined &&
-    input.clarity >= 0.9 &&
-    input.clarity <= 1 &&
-    input.reading !== null &&
-    Math.abs(input.reading.cents) <= 35 &&
-    input.reading.nearestMidi === open + event.fret
-  );
+  return open !== undefined && reliablePitch(input) === open + event.fret;
 }
 
 /** Preserve the scoring gate. A click can accompany an ungraded pitch

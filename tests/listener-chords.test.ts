@@ -75,3 +75,17 @@ test("all Common Ground shapes, including quiet sevenths and missing or conflict
     expect(play(COMMON_GROUND, g.beat, pitches, seventh)).toHaveLength(1);
   }
 }, 30000);
+test("Listener 6 G and G5 match in isolation and reject the adjacent chord", () => {
+  for (const quality of ["M", "5"] as const) {
+    const song = exerciseSong({ type: "chord", id: "g", quality, root: 7 }, 3);
+    const notes = song.notes.map((n) => n.midi);
+    expect(
+      play(
+        song,
+        0,
+        notes.map((m) => m + 1),
+      ),
+    ).toHaveLength(0);
+    expect(play(song, 0, notes)).toHaveLength(1);
+  }
+});

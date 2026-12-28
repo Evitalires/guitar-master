@@ -65,6 +65,20 @@ function playBassFixture(
 async function run() {
   if (!location.hash || !(await report("Checking disposable test origin")).ok)
     throw Error("Only run via listener-browser.mjs in an isolated profile");
+  const { recordedRoots } = await import("./recorded-roots");
+  for (const bank of ["steel", "nylon"] as const) {
+    const result = await recordedRoots(bank);
+    await report(JSON.stringify(result));
+    if (
+      result.settledMisses.length ||
+      result.misses.some((m) => bank !== "steel" || m !== 74) ||
+      result.total !== (bank === "steel" ? 15 : 19) ||
+      result.controls !== (bank === "steel" ? 52 : 67)
+    )
+      throw Error("Recorded root regression");
+    if (result.falsePositives.length)
+      throw Error("Recorded pitch false acceptance");
+  }
   const host = document.querySelector("iframe");
   if (!host) throw Error("Missing iframe");
   const viewport = new URLSearchParams(location.search).get("viewport");

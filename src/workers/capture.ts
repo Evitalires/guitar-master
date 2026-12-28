@@ -54,21 +54,26 @@ const CHORD_FLOOR = 0.012;
 
 export function supportedBass(upper: number, peaks: readonly SpectralPeak[]) {
   const bass = upper - 12;
-  const level = (midi: number) =>
-    peaks.some((p) => p.midi === midi && p.strength >= 0.08);
-  if (
-    bass < 40 ||
-    bass > 55 ||
-    !peaks.some((p) => p.midi === upper && p.strength >= 0.7)
-  )
-    return;
-  // The third, fifth and ninth are not partials of the octave above.
-  if (
-    !level(bass + 19) ||
-    !level(bass + 28) ||
-    !(level(bass + 38) || level(bass))
-  )
-    return;
+  if (bass < 40 || bass > 55) return;
+  const partial = (n: number, minimum = 0.08) =>
+    peaks.some(
+      (p) =>
+        p.midi === bass + Math.round(12 * Math.log2(n)) &&
+        p.strength >= minimum,
+    );
+  // Either the second or fourth partial can dominate a plucked string.
+  // Require a measured fundamental and three odd partials in the latter
+  // case. Even partials alone are consistent with a genuine upper octave.
+  const second =
+    partial(2, 0.7) && partial(3) && partial(5) && (partial(9) || partial(1));
+  const fourth =
+    partial(1) &&
+    partial(2, 0.5) &&
+    partial(4, 0.9) &&
+    partial(7) &&
+    partial(9) &&
+    partial(11);
+  if (!second && !fourth) return;
   if (
     peaks.some(
       (p) =>
