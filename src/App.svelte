@@ -2501,7 +2501,7 @@ function publishStudy(frame: DspAnalysisMessage, beat: number, mode: string) {
   const offsetMs =
     mode === "score" ? (result.attackBeat - result.group.beat) * quarter : null;
   const progress = result.chordEvidence
-    ? studyProgress(result, goal, offsetMs)
+    ? studyProgress(result, goal, offsetMs, playlistChord)
     : undefined;
   const rhythmOnly = !!progress && goal === "foundation";
   const verdict = performanceCue(
@@ -2762,8 +2762,8 @@ function handleMicAnalysis(snapshot: MicAnalysisSnapshot): void {
     !waitMode &&
     input &&
     position?.lap === lap &&
-    snapshot.reading &&
-    snapshot.clarity >= 0.9 &&
+    snapshot.threshold !== null &&
+    snapshot.rms >= snapshot.threshold &&
     snapshot.rms < 0.95 &&
     stageScore
   ) {

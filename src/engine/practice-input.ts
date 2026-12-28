@@ -36,6 +36,7 @@ export function noteEvidence(input: SignalReading, expected: number) {
     input.bassAmbiguity === expected && p.nearestMidi === expected + 12;
   return {
     identity: p.nearestMidi === expected,
+    targetCents: (p.nearestMidi - expected) * 100 + p.cents,
     inTune: Math.abs(p.cents) <= 35,
     octaveUnclear,
   };

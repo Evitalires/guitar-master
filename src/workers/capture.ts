@@ -384,7 +384,7 @@ export class CaptureAnalyzer {
         this.rate >= 40000 &&
         this.rate <= 96000
       )
-        this.earlier = spectralPeaks(this.history, this.rate, 40, 0.0016);
+        this.earlier = spectralPeaks(this.history, this.rate, 40, 0.0016, true);
       return;
     }
     this.sustainOnset = null;
@@ -399,7 +399,7 @@ export class CaptureAnalyzer {
     frame.sustain = {
       onset,
       earlier: this.earlier,
-      peaks: spectralPeaks(this.history, this.rate, 40, 0.0016),
+      peaks: spectralPeaks(this.history, this.rate, 40, 0.0016, true),
     };
   }
 

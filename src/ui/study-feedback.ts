@@ -103,6 +103,7 @@ export function studyProgress(
   result: StudyResult,
   goal: StudyGoal,
   offsetMs: number | null,
+  playlist = false,
 ) {
   const e = result.chordEvidence;
   const name = result.group.notes[0]?.chord ?? "Stroke";
@@ -129,7 +130,10 @@ export function studyProgress(
       signal: "heard",
       text: `${name} · strum heard · ${timing}`,
       brief: direction || (timed ? "On time" : "Heard"),
-      mark: goal === "foundation" && (!timed || onTime) ? "hit" : undefined,
+      mark:
+        goal === "foundation" && (onTime || (!playlist && !timed))
+          ? "hit"
+          : undefined,
     } as const;
   }
   if (!e)
@@ -183,7 +187,7 @@ export function studyProgress(
       );
   const mark = result.alternative
     ? "missed"
-    : met || (result.match && !timed)
+    : (met && (!playlist || result.match)) || (result.match && !timed)
       ? "hit"
       : undefined;
   return { met, signal, text, brief, mark } as const;
@@ -465,6 +469,41 @@ export function assess(
       `${missing.join("/")} unclear`,
     );
   return result("uncertain", "low", "weak-evidence", "unclear chord");
+}
+
+// A weak fifth harmonic can look like a foreign major third. Require
+// the same strong parent and measured 5:1 ratio in both windows. Never
+// discount a written pitch, a nearby independent voice or a strong peak.
+function fifthPartial(
+  group: Group,
+  earlier: readonly SpectralPeak[],
+  late: readonly SpectralPeak[],
+) {
+  const written = group.notes.map((n) => n.midi);
+  const top = Math.max(...written);
+  for (const parent of written) {
+    const high = parent + 28;
+    if (high <= top + 12 || written.some((m) => m % 12 === high % 12)) continue;
+    const supported = [earlier, late].every((peaks) => {
+      const source = peaks.find((p) => p.midi === parent && p.strength >= 0.75);
+      const candidates = peaks.filter((p) => p.midi === high);
+      const peak = candidates[0];
+      if (
+        !source?.hz ||
+        !peak?.hz ||
+        candidates.length !== 1 ||
+        peak.strength < 0.12 ||
+        peak.strength > source.strength * 0.22 ||
+        peaks.some(
+          (p) =>
+            p.midi < high && p.midi % 12 === high % 12 && p.strength >= 0.08,
+        )
+      )
+        return false;
+      return Math.abs(1200 * Math.log2(peak.hz / (5 * source.hz))) <= 10;
+    });
+    if (supported) return high;
+  }
 }
 
 // The sustained spectrum has twice the resolution. Quiet components need
@@ -922,13 +961,34 @@ export class StudyListener {
           p.strength >= 0.5 &&
           !group.notes.some((n) => n.midi % 12 === p.midi % 12),
       );
-      const recovered =
+      let recovered =
         late ??
         (!competing && frame.sustain.earlier
           ? sustainedChord(group, frame.sustain.earlier, attackBeat, response)
           : undefined);
       if (!late && recovered?.chordEvidence)
         recovered.chordEvidence.reason = "earlier-sustain";
+      if (!recovered && !competing && frame.sustain.earlier) {
+        const high = fifthPartial(
+          group,
+          frame.sustain.earlier,
+          frame.sustain.peaks,
+        );
+        if (high !== undefined) {
+          for (const window of [frame.sustain.earlier, frame.sustain.peaks]) {
+            recovered = sustainedChord(
+              group,
+              window.filter((p) => p.midi !== high),
+              attackBeat,
+              response,
+            );
+            if (recovered?.chordEvidence) {
+              recovered.chordEvidence.reason = "verified-fifth-partial";
+              break;
+            }
+          }
+        }
+      }
       if (recovered) this.heard.add(group);
       return recovered;
     }

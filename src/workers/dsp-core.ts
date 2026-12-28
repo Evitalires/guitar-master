@@ -142,12 +142,13 @@ export function studyPitches(
   return spectralPeaks(buffer, rate, toleranceCents, 0.04).map((p) => p.midi);
 }
 
-export type SpectralPeak = { midi: number; strength: number };
+export type SpectralPeak = { midi: number; strength: number; hz?: number };
 export function spectralPeaks(
   buffer: Float32Array,
   rate: number,
   toleranceCents = 35,
   minPower = 0.0025,
+  retainFrequency = false,
 ): SpectralPeak[] {
   const n = buffer.length * 2;
   const real = new Float32Array(n);
@@ -174,7 +175,11 @@ export function spectralPeaks(
     if (hz < 70) continue;
     const midi = 69 + 12 * Math.log2(hz / 440);
     if (Math.abs(midi - Math.round(midi)) <= toleranceCents / 100)
-      pitches.push({ midi: Math.round(midi), strength: Math.sqrt(b / peak) });
+      pitches.push({
+        midi: Math.round(midi),
+        strength: Math.sqrt(b / peak),
+        ...(retainFrequency ? { hz } : {}),
+      });
   }
   return pitches;
 }

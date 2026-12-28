@@ -49,9 +49,17 @@ function playBassFixture(
     source.sampleRate,
   );
   const samples = buffer.getChannelData(0);
+  let seed = 17;
   for (let i = 0; i < samples.length; i++) {
     const t = i / source.sampleRate;
     const phase = 2 * Math.PI * 440 * 2 ** ((40 - 69) / 12) * t;
+    if (delay === 0.2) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const noise = Math.min(1, Math.max(0, (delay - t) / 0.04));
+      samples[i] =
+        0.08 * Math.sin(phase) + noise * 0.16 * (seed / 2 ** 32 - 0.5);
+      continue;
+    }
     if (delay === 0) {
       samples[i] =
         0.1 *
@@ -561,7 +569,7 @@ async function run() {
   await sleep(100);
   click(app, 'button[title="Set playback speed to 1×"]');
   await diagnostics();
-  for (const delay of [0.3, 0.7, 0]) {
+  for (const delay of [0.3, 0.7, 0, 0.2]) {
     const bassPass =
       action(app, "Replace with new session") ??
       action(app, "Start diagnostic pass");
@@ -588,13 +596,16 @@ async function run() {
       bassReport.notes[0].fret !== 0 ||
       bassReport.attempts[0]?.heard !== "E2" ||
       (delay > 0.52 && bassReport.attempts[0].revisedFrom !== "E3") ||
+      (delay === 0.2 && !("revisedFrom" in bassReport.attempts[0])) ||
       bassReport.attempts.length !== 1
     )
       throw Error("Bass report disagrees with corrected pluck");
     await report(
-      delay === 0
-        ? "Fourth harmonic dominant · one confirmed E2 entry"
-        : `One bass pluck · upper octave → E2 after ${delay}s · one confirmed report entry`,
+      delay === 0.2
+        ? "Low clarity attack → stable E2 · single corrected attempt"
+        : delay === 0
+          ? "Fourth harmonic dominant · one confirmed E2 entry"
+          : `One bass pluck · upper octave → E2 after ${delay}s · one confirmed report entry`,
     );
   }
   await source.close();

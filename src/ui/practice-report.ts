@@ -60,6 +60,7 @@ type Attempt = {
   intonationOffset?: number;
   pitchEvidence?: {
     identity: boolean;
+    targetCents: number;
     inTune: boolean;
     octaveUnclear: boolean;
   };

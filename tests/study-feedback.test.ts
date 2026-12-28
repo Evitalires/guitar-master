@@ -730,6 +730,10 @@ test("goals separate hearing a strum, chord progress and timed mastery", () => {
   expect(studyProgress(complete, "mastery", 101).brief).toBe("Late ›");
   expect(studyProgress(complete, "developing", 1).brief).toBe("Hit");
   expect(studyProgress(partial, "developing", null).brief).toBe("Partial");
+  expect(studyProgress(partial, "developing", null, true).mark).toBeUndefined();
+  expect(studyProgress(partial, "foundation", null, true).mark).toBeUndefined();
+  expect(studyProgress(partial, "foundation", 50, true).mark).toBe("hit");
+  expect(studyProgress(complete, "developing", null, true).mark).toBe("hit");
   expect(studyGoal("invalid")).toBe("developing");
   expect(studyProgress(wrong, "foundation", 100)).toMatchObject({
     met: true,

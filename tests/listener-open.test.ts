@@ -217,6 +217,12 @@ test("calibration requires independent unassisted passes and keeps adjacent pitc
   const profile = learnIntonation([...two, pass(39)], FRET_CHECK.title);
   const read = (m: number) => frequencyToPitchReading(midiToFrequency(m));
   expect(compensatedPitch(profile, 5, 12, 52, read(52.4))?.cents).toBe(15);
+  for (const midi of [51, 53])
+    for (let cents = -49; cents <= 49; cents++) {
+      expect(
+        compensatedPitch(profile, 5, 12, 52, read(midi + cents / 100)),
+      ).toBeUndefined();
+    }
   expect(compensatedPitch(profile, 5, 12, 52, read(52.6))).toBeUndefined();
   expect(compensatedPitch(profile, 4, 12, 52, read(52.4))).toBeUndefined();
 });
