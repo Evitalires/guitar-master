@@ -3,14 +3,60 @@ import {
   CHORD_CHEVRON_CYCLE_MS,
   chordChevronDirection,
   chordChevronPhase,
+  drawPerformanceLabel,
   highwayBadge,
   highwayMark,
   hitLinePress,
   hitPressAmount,
+  performanceText,
   recordHighwayMark,
   recordVerdict,
 } from "../src/renderer/highway-primitives";
 import { HIGHWAY_HIT_LATERAL } from "../src/renderer/highway-projection";
+
+describe("detected pitch feedback", () => {
+  it("updates the pitch with its verdict and clears it on a new lap or tap", () => {
+    const wrong = recordVerdict(undefined, 0, ["n"], "Wrong", "G4");
+    expect(wrong.heardPitches?.get("n")).toBe("G4");
+    const hit = recordHighwayMark(wrong, 0, "n", "hit", 10);
+    const corrected = recordVerdict(hit, 0, ["n"], "Correct!", "G3");
+    expect(
+      recordVerdict(corrected, 0, ["n"], "Wrong", "A3").heardPitches?.get("n"),
+    ).toBe("G3");
+    expect(recordVerdict(corrected, 1, ["n"], "Late").heardPitches?.size).toBe(
+      0,
+    );
+    expect(
+      recordHighwayMark(wrong, 0, "n", "hit", 10, "Correct!").heardPitches
+        ?.size,
+    ).toBe(0);
+  });
+  it("keeps the octave and leaves chords without an inferred pitch", () => {
+    expect(performanceText("Correct!", "G3")).toBe("Correct! · G3");
+    expect(performanceText("Wrong", "G4")).toBe("Wrong · G4");
+    expect(performanceText("Early")).toBe("Early");
+  });
+  it("draws only larger text without a box, outline or fill behind it", () => {
+    const calls: string[] = [];
+    const canvas = {
+      font: "",
+      save() {},
+      restore() {},
+      fillText(value: string) {
+        calls.push(value);
+      },
+    };
+    drawPerformanceLabel(
+      canvas as unknown as CanvasRenderingContext2D,
+      "Wrong",
+      60,
+      45,
+      "C4",
+    );
+    expect(canvas.font).toContain("15.6px");
+    expect(calls).toEqual(["Wrong · C4"]);
+  });
+});
 
 describe("hit press animation", () => {
   it("labels a chord together without creating hits or carrying verdicts across laps", () => {

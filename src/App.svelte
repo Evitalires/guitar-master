@@ -2419,13 +2419,20 @@ function presentPerformance(
   cue: LiveCue | undefined,
   group?: Group,
   index?: number,
+  heardMidi?: number,
 ) {
   if (!cue) return;
   const label = labelForCue(cue);
   const noteId = index === undefined ? undefined : practiceNotes[index]?.id;
   const ids = group?.ids ?? (noteId ? [noteId] : []);
   if (lab && stageScore && !simulating && label && ids.length)
-    highwayMarks = recordVerdict(highwayMarks, lap, ids, label);
+    highwayMarks = recordVerdict(
+      highwayMarks,
+      lap,
+      ids,
+      label,
+      heardMidi === undefined ? undefined : pitchLabel(heardMidi),
+    );
   if (group) studyFeedbackUntil = group.beat + (group.notes[0]?.duration ?? 1);
   if (group || cue.tone === "wrong") showBadge();
   setFeedbackMessage(
@@ -2656,7 +2663,14 @@ function publishStudy(frame: DspAnalysisMessage, beat: number, mode: string) {
     for (const id of result.group.ids)
       highwayMarks = recordHighwayMark(highwayMarks, lap, id, mark, stamp);
   }
-  presentPerformance(verdict, result.group);
+  presentPerformance(
+    verdict,
+    result.group,
+    undefined,
+    result.group.notes.length === 1 && !result.group.notes[0]?.strum
+      ? reliablePitch(frame)
+      : undefined,
+  );
 }
 
 let pendingBass: ((frame: DspAnalysisMessage) => void) | undefined;
@@ -2997,6 +3011,8 @@ function applyMicAnalysis(
     attempt.intonationOffset = snapshot.reading.cents - adjusted.cents;
   const written = matched ? practiceNotes[nearest] : undefined;
   const label = written ? `${written.noteName}${written.octave}` : undefined;
+  const heardMidi =
+    event.kind === "note" ? snapshot.reading?.nearestMidi : undefined;
   const observation: LiveCue =
     matched && event.kind === "chord"
       ? { tone: "match", text: "Chord match" }
@@ -3039,6 +3055,7 @@ function applyMicAnalysis(
       ),
       undefined,
       nearest,
+      heardMidi,
     );
     return;
   }
@@ -3054,6 +3071,7 @@ function applyMicAnalysis(
     ),
     undefined,
     nearest,
+    heardMidi,
   );
 }
 

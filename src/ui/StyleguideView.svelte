@@ -518,14 +518,38 @@ let highwayExtrusion = $state(7);
 function performanceSpecimen(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  const scene = songHighwayScene(EM_STUDY);
+  const scene = songHighwayScene(
+    {
+      ...EM_STUDY,
+      notes: EM_STUDY.notes.map((n) =>
+        n.id === "ember-12"
+          ? {
+              ...n,
+              fret: 15,
+              midi: 55,
+              pitchClass: 7,
+              noteName: "G",
+              octave: 3,
+              degree: "3",
+              interval: "third",
+            }
+          : n,
+      ),
+    },
+    "fret-note",
+  );
+  const heardPitches = new Map([
+    ["ember-12", "G3"],
+    ["ember-14", "E3"],
+    ["ember-16", "C4"],
+  ]);
   const length = EM_STUDY.loopBeats;
   let marks: ReturnType<typeof recordHighwayMark> | undefined;
   for (const [index, label] of [
-    [12, "Early"],
+    [12, "Correct!"],
     [14, "Late"],
     [16, "Wrong"],
-    [25, "Correct!"],
+    [25, "Early"],
   ] as const) {
     marks = recordHighwayMark(
       marks,
@@ -544,8 +568,14 @@ function performanceSpecimen(canvas: HTMLCanvasElement) {
     scene,
     songLoopBeats: length,
     songStartX: SONG_GUTTER + 80,
-    scroll: (8 * HIGHWAY_TRAVEL_SPAN) / length - HIGHWAY_HIT_LATERAL,
-    performanceFrame: { marks, lap: 0, now: 100, reduced: true },
+    showTimingBadge: false,
+    scroll: (7.5 * HIGHWAY_TRAVEL_SPAN) / length - HIGHWAY_HIT_LATERAL,
+    performanceFrame: {
+      marks: { ...marks, heardPitches },
+      lap: 0,
+      now: 100,
+      reduced: true,
+    },
   });
 }
 let highwayPlaying = $state(false);
@@ -3169,7 +3199,7 @@ function report(action: string, title: string): void {
           </div>
 
           <h3 id="sg-performance-labels" class="sg-subhead">Note and chord feedback · simulation</h3>
-          <canvas use:performanceSpecimen width="820" height="320" style="max-width:100%;height:auto" aria-label="Simulated Early, Late, Wrong and Correct! labels above notes and chords"></canvas>
+          <canvas use:performanceSpecimen width="820" height="320" style="max-width:100%;height:auto" aria-label="Simulated verdicts and detected pitches above notes, with timing above a chord"></canvas>
           <h3 class="sg-subhead">Assembled sandbox</h3>
           <a href="/practice-lab">Open Practice Lab</a>
           <div id="sg-playlist-loop-scope" class="sg-mock-toolbar">
