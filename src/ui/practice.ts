@@ -240,6 +240,25 @@ export function loopPickup(
   return { index, beat: start - early };
 }
 
+/** A mixed playlist may wrap into a different score. Keep the signed
+ * attack offset but bind it to the incoming segment's local index. */
+export function sessionNotePickup(
+  notes: readonly (WrittenNote & { strum?: unknown; gesture?: unknown })[],
+  start: number,
+  end: number,
+  beat: number,
+  midi: number | undefined,
+  quarterMs: number,
+) {
+  if ((end - beat) * quarterMs > ON_TIME_MS) return;
+  const first = notes.findIndex((n) => n.beat === start);
+  const note = notes[first];
+  if (!note || note.strum || note.gesture || notes[first + 1]?.beat === start)
+    return;
+  const pickup = loopPickup(notes, start, end, beat, midi);
+  if (pickup?.index === first) return { ...pickup, index: 0 };
+}
+
 export function practiceTarget(
   notes: readonly WrittenNote[],
   start: number,
@@ -270,6 +289,23 @@ export function practiceTarget(
     index--;
   const current = notes[index];
   if (!current || current.beat < start) return -1;
+  // Within the on-time lead, even a mistaken pitch belongs to the
+  // impending target. Do not steal a closer attack or a repeated pluck.
+  const upcoming = notes[index + 1];
+  if (
+    upcoming &&
+    quarterMs !== undefined &&
+    quarterMs > 0 &&
+    upcoming.beat < end &&
+    !matchedAt.has(index + 1) &&
+    upcoming.beat - beat < beat - current.beat &&
+    upcoming.beat - beat <= TIMING_WINDOW_BEATS &&
+    (upcoming.beat - beat) * quarterMs <= ON_TIME_MS &&
+    reliableMidi !== current.midi &&
+    attackMs - (matchedAt.get(index) ?? Number.NEGATIVE_INFINITY) >=
+      REPEAT_GAP_MS
+  )
+    return index + 1;
   // A fresh, reliable attack may belong to the next note even if the
   // previous one was lost. Taps and uncertain readings stay sequential.
   if (reliableMidi !== undefined) {

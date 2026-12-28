@@ -8,6 +8,7 @@ import type { DspAnalysisMessage } from "../workers/capture";
 import { REPEAT_GAP_MS } from "./practice";
 
 type Settings = {
+  intonationAssisted?: boolean;
   song: string;
   view: string;
   lap: number;
@@ -56,6 +57,8 @@ type Decision =
   | "ignored";
 type Source = "mic" | "tap";
 type Attempt = {
+  intonationOffset?: number;
+  revisedFrom?: string | null;
   source: Source;
   atMs: number;
   deliveryLagMs: number | null;
@@ -228,6 +231,7 @@ export class PracticeTrace {
     mode: string,
     quarterMs: number,
     input?: DspAnalysisMessage & { deliveredMs: number },
+    revisionIndex?: number,
   ) {
     const a: Attempt = {
       source: input ? "mic" : "tap",
@@ -253,6 +257,15 @@ export class PracticeTrace {
           ? null
           : round((input?.deliveredMs ?? at) - this.stageTime),
     };
+    const prior = this.attempts.at(-1);
+    if (
+      revisionIndex !== undefined &&
+      prior?.target === revisionIndex &&
+      prior.atMs === a.atMs &&
+      prior.source === "mic"
+    ) {
+      return Object.assign(prior, a, { revisedFrom: prior.heard });
+    }
     if (this.attempts.length < 1024) this.attempts.push(a);
     else this.dropped++;
     return a;

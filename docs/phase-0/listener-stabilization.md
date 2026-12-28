@@ -149,6 +149,23 @@ Cuatro vueltas completas a 60 BPM y 1× en modo solo altura. Referencia previa a
 
 Con los espectros sostenidos de Lam7 y Rem7 del informe se recuperan tres Lam7 y un Rem7 adicionales como identidad armónica, sin confirmar el registro del bajo. Se exigen tres clases escritas independientes y evidencia de la raíz desplazada una octava en el mismo espectro. Se rechazan controles con raíz ausente, armonía competidora y posible fuente armónica inferior. El ensayo de Chrome con micrófono simulado confirma una pulsación y un registro para el Mi grave tardío. Estos ensayos de desarrollo no miden la tasa de aciertos en una toma nueva. LS.8 sigue abierta.
 
+### LS.8 · Cuerdas al aire y calibración opcional
+
+| Toma previa | Vueltas completas | Notas | Al aire | Acordes | Clic |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Listener 2 | 2 | 53/84 | 12/12 | 8/12 confirmados, 7 exportados | No |
+| Listener 3 | 4 | 109/168 | 23/24 | 11/24 | No |
+| Listener 4 | 4 | 97/168 | 18/24 | 21/24 | Sí |
+| Listener 5 | 3 | 69/126 | 12/18 | 13/18 | No |
+
+La cuerda La al aire pasó de 3/4 en Listener 3 a 0/4 y 0/3. En las cuerdas quinta y sexta, una lectura una octava alta se reconsidera si el segundo parcial domina y el espectro contiene tercero, quinto y noveno o fundamental corroborante. Se mantiene la tolerancia de 35 cents. Una lectura errónea puede corregirse con cuatro cuadros consecutivos de la altura escrita antes de terminar el objetivo. Se conserva el ataque y se actualiza el mismo intento con la lectura inicial en `revisedFrom`. Se cancela ante huecos, nueva pulsación, señal interrumpida, saturación, cambio de vuelta o de segmento.
+
+Un ataque hasta 100 ms antes de la nota siguiente puede pertenecer a ella aunque se haya perdido la anterior. La vuelta de un acorde a una nota admite una anticipación fiable del inicio. Un rasgueo anticipado se conserva para el acorde contiguo dentro de la ventana de su objetivo. En Rem7 se detectaron interrupciones, evidencia débil y un ataque anterior al cambio de entrada. La causa de la ausencia de espectro en la primera vuelta sigue sin determinar. Ahora se registra `sustainInterrupted` y se permite una voz escrita débil con raíz desplazada fuerte, tres clases de apoyo y sin evidencia contradictoria.
+
+**Protocolo voluntario.** Afinar primero. Con un único instrumento y la misma entrada, grabar desde Diagnostics tres o más vueltas completas de Fret & Chord Check a 60 BPM, 1×, solo altura y sin clic ni acompañamiento. Pausar y seleccionar “Use this guitar’s intonation” si hay posiciones estables. Se requieren al menos diez cuadros próximos por posición, 60 % de los cuadros claros y una dispersión entre tomas de hasta 12 cents. Solo se compensa la misma nota en la misma cuerda y traste hasta 25 cents. No se modifica la puntuación temporal ni se acredita un semitono vecino. Abrir Tuner, desconectar o elegir “Clear intonation” borra la ayuda en memoria. Cambiar de instrumento requiere borrarla. Comparar con una toma nueva y separar las pasadas con `intonationAssisted` y los intentos con `intonationOffset`.
+
+**Alcance.** [Regresiones](../../tests/listener-open.test.ts) y [espectros](../../tests/listener-open.json). Se conserva Listener 2 mediante casos históricos y sintéticos porque su JSON ya no estaba disponible. En los espectros guardados de La al aire, la regla armónica encuentra apoyo adicional en 1, 2 y 3 ataques de Listener 3, 4 y 5 respectivamente. No son nuevos porcentajes de interpretación. Chrome comprobó una sola entrada exportada al estabilizarse Mi2 a los 300 y 700 ms. Pendientes guitarra física, latencia y falsos positivos en nuevas tomas, especialmente en La al aire y Rem7.
+
 ## Ejecución y criterios de salida
 
 Cada paso depende del anterior. Antes de corregir, reproducir el fallo en una prueba. Verificar el contrato en producción, documentar resultados y conservar un commit local recuperable por paso. Detenerse ante cambios de ADR, fallos sin resolución clara o necesidad de adelantar P5–P7.

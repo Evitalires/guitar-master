@@ -36,19 +36,23 @@ function action(doc: Document, text: string) {
     (b) => b.textContent?.trim() === text,
   );
 }
-function playBassFixture(source: AudioContext, stream: AudioNode) {
+function playBassFixture(
+  source: AudioContext,
+  stream: AudioNode,
+  delay: number,
+) {
   // One continuous pluck, initially dominated by the upper octave.
   const bassStart = source.currentTime + 0.04;
   const buffer = source.createBuffer(
     1,
-    Math.floor(source.sampleRate * 0.45),
+    Math.floor(source.sampleRate * (delay + 0.3)),
     source.sampleRate,
   );
   const samples = buffer.getChannelData(0);
   for (let i = 0; i < samples.length; i++) {
     const t = i / source.sampleRate;
     const phase = 2 * Math.PI * 440 * 2 ** ((40 - 69) / 12) * t;
-    const mix = Math.min(1, Math.max(0, (t - 0.3) / 0.03));
+    const mix = Math.min(1, Math.max(0, (t - delay) / 0.03));
     samples[i] =
       0.1 * ((1 - mix) * Math.sin(phase * 2) + mix * Math.sin(phase));
   }
@@ -533,31 +537,40 @@ async function run() {
   await sleep(100);
   click(app, 'button[title="Set playback speed to 1×"]');
   await diagnostics();
-  const bassPass =
-    action(app, "Replace with new session") ??
-    action(app, "Start diagnostic pass");
-  if (!bassPass) throw Error("Missing bass diagnostic pass");
-  bassPass.click();
-  await until(() => app.querySelector(pause), "Bass diagnostic playback");
-  await sleep(200);
-  playBassFixture(source, stream);
-  await until(() => cue() === "Correct", "Bass correction", 1500);
-  click(app, play);
-  await diagnostics();
-  const bassExport = action(app, "Download JSON");
-  if (!bassExport) throw Error("Missing bass report");
-  bassExport.click();
-  const bassReport = JSON.parse(await exported.text()).loops[0];
-  if (
-    bassReport.notes[0]?.outcome !== "pitch only" ||
-    bassReport.notes[0].fret !== 0 ||
-    bassReport.attempts[0]?.heard !== "E2" ||
-    bassReport.attempts.length !== 1
-  )
-    throw Error("Bass report disagrees with corrected pluck");
-  await report(
-    "One bass pluck · upper octave → E2 · one confirmed report entry",
-  );
+  for (const delay of [0.3, 0.7]) {
+    const bassPass =
+      action(app, "Replace with new session") ??
+      action(app, "Start diagnostic pass");
+    if (!bassPass) throw Error("Missing bass diagnostic pass");
+    bassPass.click();
+    await until(() => app.querySelector(pause), "Bass diagnostic playback");
+    await sleep(200);
+    playBassFixture(source, stream, delay);
+    if (delay > 0.52)
+      await until(
+        () => cue() === "Incorrect",
+        "Provisional octave rejection",
+        1200,
+      );
+    await until(() => cue() === "Correct", "Bass correction", 1500);
+    click(app, play);
+    await diagnostics();
+    const bassExport = action(app, "Download JSON");
+    if (!bassExport) throw Error("Missing bass report");
+    bassExport.click();
+    const bassReport = JSON.parse(await exported.text()).loops[0];
+    if (
+      bassReport.notes[0]?.outcome !== "pitch only" ||
+      bassReport.notes[0].fret !== 0 ||
+      bassReport.attempts[0]?.heard !== "E2" ||
+      (delay > 0.52 && bassReport.attempts[0].revisedFrom !== "E3") ||
+      bassReport.attempts.length !== 1
+    )
+      throw Error("Bass report disagrees with corrected pluck");
+    await report(
+      `One bass pluck · upper octave → E2 after ${delay}s · one confirmed report entry`,
+    );
+  }
   await source.close();
   host.src = "/uistyleguide#sg-mock-loop";
   await until(

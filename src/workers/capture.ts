@@ -12,6 +12,12 @@ import {
 } from "./dsp-core";
 
 export interface DspAnalysisMessage {
+  sustainInterrupted?: {
+    onset: number;
+    reason: "below gate" | "clipped" | "new attack" | "short history";
+  };
+  /** Octave candidate supported by independent odd partials of a bass note. */
+  bassCandidate?: number;
   diagnostic?: {
     peaks: SpectralPeak[];
     harmonics?: ReturnType<typeof stringHarmonics>;
@@ -45,6 +51,34 @@ const STEP = 1024;
 const WINDOW = 4096;
 const ONSET_RUN = 8;
 const CHORD_FLOOR = 0.012;
+
+export function supportedBass(upper: number, peaks: readonly SpectralPeak[]) {
+  const bass = upper - 12;
+  const level = (midi: number) =>
+    peaks.some((p) => p.midi === midi && p.strength >= 0.08);
+  if (
+    bass < 40 ||
+    bass > 55 ||
+    !peaks.some((p) => p.midi === upper && p.strength >= 0.7)
+  )
+    return;
+  // The third, fifth and ninth are not partials of the octave above.
+  if (
+    !level(bass + 19) ||
+    !level(bass + 28) ||
+    !(level(bass + 38) || level(bass))
+  )
+    return;
+  if (
+    peaks.some(
+      (p) =>
+        p.strength >= 0.35 &&
+        ![0, 12, 19, 24, 28, 31, 34, 36, 38].includes(p.midi - bass),
+    )
+  )
+    return;
+  return bass;
+}
 
 /** Both paths use the original sample clock. Notes can re-arm on a new
  * attack over a ringing tail. Chords still require a quiet interval. */
@@ -149,13 +183,24 @@ export class CaptureAnalyzer {
       this.filled++;
       if (i + 1 === STEP) {
         const frame = this.analyze();
-        if (this.diagnostics && frame.attackSample !== null) {
-          frame.diagnostic = {
-            peaks: spectralPeaks(this.window, this.rate),
-            harmonics: frame.frequency
-              ? stringHarmonics(this.window, this.rate, frame.frequency)
-              : undefined,
-          };
+        const upper = frame.reading?.nearestMidi;
+        const inspectBass =
+          !this.study &&
+          !this.tuning &&
+          !this.polyphonic &&
+          upper !== undefined &&
+          upper >= 52 &&
+          upper <= 67;
+        if ((this.diagnostics || inspectBass) && frame.attackSample !== null) {
+          const peaks = spectralPeaks(this.window, this.rate);
+          if (inspectBass) frame.bassCandidate = supportedBass(upper, peaks);
+          if (this.diagnostics)
+            frame.diagnostic = {
+              peaks,
+              harmonics: frame.frequency
+                ? stringHarmonics(this.window, this.rate, frame.frequency)
+                : undefined,
+            };
         }
         if (this.study && !this.polyphonic) {
           this.finishStrum(frame);
@@ -187,12 +232,28 @@ export class CaptureAnalyzer {
       frame.rms >= 0.95 ||
       this.onset !== null
     ) {
+      if (this.sustainOnset !== null)
+        frame.sustainInterrupted = {
+          onset: this.sustainOnset,
+          reason:
+            this.onset !== null
+              ? "new attack"
+              : frame.rms >= 0.95
+                ? "clipped"
+                : "below gate",
+        };
       this.sustainOnset = null;
       return;
     }
     if (frame.attackSample !== null) {
       this.sustainOnset = frame.attackSample;
-      this.historyLength = 0;
+      // The full study window already belongs to this onset. Keep its
+      // preceding blocks so a slow initial decision still has enough history.
+      this.historyLength = WINDOW - STEP;
+      this.history.set(
+        this.window.subarray(0, WINDOW - STEP),
+        this.history.length - this.historyLength,
+      );
     }
     const onset = this.sustainOnset;
     if (onset === null) return;
@@ -209,8 +270,10 @@ export class CaptureAnalyzer {
       this.rate < 40000 ||
       this.rate > 96000 ||
       this.historyLength < this.history.length
-    )
+    ) {
+      frame.sustainInterrupted = { onset, reason: "short history" };
       return;
+    }
     frame.sustain = {
       onset,
       peaks: spectralPeaks(this.history, this.rate, 40, 0.0016),

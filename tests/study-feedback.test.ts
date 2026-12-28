@@ -676,6 +676,14 @@ test("long study spectrum is onset-bound, bounded and cancelled on discontinuity
       const onset = frames.find((f) => f.attackSample !== null)?.attackSample;
       if (stop !== "none") {
         expect(tails.some((f) => f.sustain?.onset === onset)).toBe(false);
+        if (stop === "mute")
+          expect(
+            frames.some(
+              (f) =>
+                f.sustainInterrupted?.onset === onset &&
+                f.sustainInterrupted?.reason === "below gate",
+            ),
+          ).toBe(true);
         continue;
       }
       expect(tails.length).toBe(1);

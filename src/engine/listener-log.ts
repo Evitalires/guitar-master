@@ -129,7 +129,7 @@ export class ListenerLog {
       if (f.attackSample !== null) s.attacks++;
       p.signals.set(b, s);
     }
-    if (f.attackSample !== null || f.sustain || f.strum)
+    if (f.attackSample !== null || f.sustain || f.strum || f.sustainInterrupted)
       this.detail({ beat, deliveredMs, ...f });
   }
   export(

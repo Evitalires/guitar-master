@@ -491,6 +491,16 @@ export function sustainedChord(
   const bass = Math.min(...written);
   const top = Math.max(...written);
   const upperRoot = bass + 12;
+  // A displaced but strong root can support one quiet written voice,
+  // provided it is not explained by a lower harmonic source.
+  const quiet = written.filter(
+    (m) =>
+      amplitude(m) >= 0.12 &&
+      amplitude(m) < 0.2 &&
+      [12, 19, 24, 28].every((offset) => amplitude(m - offset) < 0.04),
+  );
+  const quietVoice =
+    amplitude(upperRoot) >= 0.25 && quiet.length === 1 ? quiet[0] : undefined;
   const topPartial = (p: SpectralPeak) =>
     p.midi === top + 19 &&
     amplitude(top) >= 0.5 &&
@@ -509,7 +519,7 @@ export function sustainedChord(
         written.some(
           (m) =>
             m % 12 === pc &&
-            amplitude(m) >= 0.2 &&
+            (amplitude(m) >= 0.2 || m === quietVoice) &&
             !(written.includes(m - 19) && written.includes(m - 12)),
         ),
     ) &&
@@ -518,7 +528,10 @@ export function sustainedChord(
     )
   ) {
     const tones = peaks
-      .filter((p) => p.strength >= 0.2 || p.midi === upperRoot)
+      .filter(
+        (p) =>
+          p.strength >= 0.2 || p.midi === upperRoot || p.midi === quietVoice,
+      )
       .filter((p) => !topPartial(p))
       .map((p) => p.midi);
     const identity = assess(group, tones, attackBeat);

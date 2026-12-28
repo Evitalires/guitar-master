@@ -63,6 +63,41 @@ export function bassRecheck(
   };
 }
 
+// A revision only belongs to a continuous, unbroken pluck. The caller
+// additionally bounds it to the original event and transport traversal.
+export function sustainedRevision(
+  attack: DspAnalysisMessage,
+  expected: number,
+) {
+  let last = attack.endFrame;
+  let level = attack.rms;
+  let count = 0;
+  return (frame: DspAnalysisMessage) => {
+    if (
+      frame.attackSample !== null ||
+      frame.endFrame - last !== 1024 ||
+      frame.threshold === null ||
+      !(
+        frame.rms >= frame.threshold &&
+        frame.rms < 0.95 &&
+        frame.rms < level * 1.9
+      )
+    )
+      return "stop";
+    last = frame.endFrame;
+    level = frame.rms;
+    const pitch = frame.reading;
+    count =
+      pitch?.nearestMidi === expected &&
+      Math.abs(pitch.cents) <= 35 &&
+      frame.clarity >= 0.9 &&
+      frame.clarity <= 1
+        ? count + 1
+        : 0;
+    return count >= 4 ? "confirmed" : "wait";
+  };
+}
+
 export function pitchLabel(midi: number) {
   return `${ROOT_NAMES[midi % 12]}${Math.floor(midi / 12) - 1}`;
 }
