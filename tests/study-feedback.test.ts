@@ -972,3 +972,30 @@ test("playlist major and minor exercises assess the written chord at a later ent
     expect(result?.match).toBe(true);
   }
 });
+test("a quiet Dm7 can resolve in the earlier window without pooling or overriding a competing chord", () => {
+  const peaks = (notes: number[]) =>
+    notes.map((midi) => ({ midi, strength: 0.8 }));
+  function observe(early: number[], late: number[]) {
+    const listener = new StudyListener(
+      exerciseSong({ type: "chord", id: "dm", quality: "m7", root: 2 }, 3),
+    );
+    listener.observe({ ...frame(57), pitches: [57, 60] }, 0.05, 0, 4);
+    return listener.observe(
+      {
+        ...frame(57, false),
+        sustain: { onset: 43000, earlier: peaks(early), peaks: peaks(late) },
+      },
+      0.4,
+      0,
+      4,
+    );
+  }
+  const full = [50, 57, 60, 65];
+  expect(observe(full, [57, 60])).toMatchObject({
+    match: true,
+    attackBeat: 0.05,
+    chordEvidence: { reason: "earlier-sustain" },
+  });
+  expect(observe([50, 57], [60, 65])).toBeUndefined();
+  expect(observe(full, [57, 60, 66])).toBeUndefined();
+});

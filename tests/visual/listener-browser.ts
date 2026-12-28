@@ -52,6 +52,16 @@ function playBassFixture(
   for (let i = 0; i < samples.length; i++) {
     const t = i / source.sampleRate;
     const phase = 2 * Math.PI * 440 * 2 ** ((40 - 69) / 12) * t;
+    if (delay === 0) {
+      samples[i] =
+        0.1 *
+        (0.12 * Math.sin(phase) +
+          0.61 * Math.sin(2 * phase) +
+          Math.sin(4 * phase) +
+          0.14 * Math.sin(7 * phase) +
+          0.11 * Math.sin(9 * phase));
+      continue;
+    }
     const mix = Math.min(1, Math.max(0, (t - delay) / 0.03));
     samples[i] =
       0.1 * ((1 - mix) * Math.sin(phase * 2) + mix * Math.sin(phase));
@@ -551,7 +561,7 @@ async function run() {
   await sleep(100);
   click(app, 'button[title="Set playback speed to 1×"]');
   await diagnostics();
-  for (const delay of [0.3, 0.7]) {
+  for (const delay of [0.3, 0.7, 0]) {
     const bassPass =
       action(app, "Replace with new session") ??
       action(app, "Start diagnostic pass");
@@ -582,7 +592,9 @@ async function run() {
     )
       throw Error("Bass report disagrees with corrected pluck");
     await report(
-      `One bass pluck · upper octave → E2 after ${delay}s · one confirmed report entry`,
+      delay === 0
+        ? "Fourth harmonic dominant · one confirmed E2 entry"
+        : `One bass pluck · upper octave → E2 after ${delay}s · one confirmed report entry`,
     );
   }
   await source.close();

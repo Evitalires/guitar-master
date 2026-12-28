@@ -8,19 +8,45 @@ import {
 import { attackOffsetMs } from "./timing";
 import type { PitchReading, TimelineEvent } from "./types";
 
+type SignalReading = Pick<
+  DspAnalysisMessage,
+  "rms" | "clarity" | "reading" | "bassAmbiguity"
+>;
+
+/** Preserve note identity even when intonation prevents a score. */
+function clearReading(input: SignalReading) {
+  const p = input.reading;
+  if (
+    !p ||
+    !(
+      input.clarity >= 0.9 &&
+      input.clarity <= 1 &&
+      input.rms > 0 &&
+      input.rms < 0.95 &&
+      Number.isFinite(p.cents)
+    )
+  )
+    return;
+  return p;
+}
+export function noteEvidence(input: SignalReading, expected: number) {
+  const p = clearReading(input);
+  if (!p) return;
+  const octaveUnclear =
+    input.bassAmbiguity === expected && p.nearestMidi === expected + 12;
+  return {
+    identity: p.nearestMidi === expected,
+    inTune: Math.abs(p.cents) <= 35,
+    octaveUnclear,
+  };
+}
+
 /** Uncalibrated signal gate shared by routing and note assessment. */
 export function reliablePitch(
   input: Pick<DspAnalysisMessage, "rms" | "clarity" | "reading">,
 ) {
-  const p = input.reading;
-  return p &&
-    input.clarity >= 0.9 &&
-    input.clarity <= 1 &&
-    input.rms > 0 &&
-    input.rms < 0.95 &&
-    Math.abs(p.cents) <= 35
-    ? p.nearestMidi
-    : undefined;
+  const p = clearReading(input);
+  return p && Math.abs(p.cents) <= 35 ? p.nearestMidi : undefined;
 }
 
 /** Select a worker-supported alternative without altering the raw frame. */
@@ -170,17 +196,8 @@ export function pitchCue(
   event: TimelineEvent | undefined,
   sample: Parameters<typeof confidentMatch>[1],
 ): LiveCue {
-  const reading = sample.reading;
-  if (
-    !reading ||
-    !(
-      sample.clarity >= 0.9 &&
-      sample.clarity <= 1 &&
-      sample.rms > 0 &&
-      sample.rms < 0.95 &&
-      Number.isFinite(reading.cents)
-    )
-  ) {
+  const reading = clearReading(sample);
+  if (!reading) {
     return { tone: "neutral", text: "Pitch unclear" };
   }
   const name = pitchLabel(reading.nearestMidi);
@@ -189,7 +206,11 @@ export function pitchCue(
   if (confidentMatch(event, sample))
     return { tone: "match", text: `${name} · Pitch match` };
   const open = STANDARD_TUNING_MIDI[event.row];
-  if (open === undefined || Math.abs(reading.cents) > 35)
+  const evidence =
+    open === undefined ? undefined : noteEvidence(sample, open + event.fret);
+  if (evidence?.octaveUnclear)
+    return { tone: "neutral", text: "Pitch unclear" };
+  if (open === undefined || !evidence?.inTune)
     return { tone: "neutral", text: `${name} · Check tuning` };
   return {
     tone: "wrong",
@@ -236,6 +257,7 @@ export function confidentMatch(
   input: {
     clarity: number;
     reading: PitchReading | null;
+    bassAmbiguity?: number;
     chroma: readonly number[] | null;
     rms: number;
   },
@@ -253,7 +275,9 @@ export function confidentMatch(
     );
   }
   const open = STANDARD_TUNING_MIDI[event.row];
-  return open !== undefined && reliablePitch(input) === open + event.fret;
+  if (open === undefined) return false;
+  const evidence = noteEvidence(input, open + event.fret);
+  return !!evidence?.identity && evidence.inTune;
 }
 
 /** Preserve the scoring gate. A click can accompany an ungraded pitch

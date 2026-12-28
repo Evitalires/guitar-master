@@ -60,6 +60,12 @@ export async function recordedRoots(bank: "steel" | "nylon") {
       for (const m of messages) {
         if (m.endFrame <= frame.endFrame) continue;
         const result = revise(m);
+        if (
+          result !== "stop" &&
+          m.bassReview?.onset === frame.attackSample &&
+          bassEvidence(m, row, target)
+        )
+          return true;
         if (result !== "wait") return result === "confirmed";
       }
       return false;

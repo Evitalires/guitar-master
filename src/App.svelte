@@ -80,6 +80,7 @@ import {
   classifyInput,
   confidentMatch,
   measuredDelay,
+  noteEvidence,
   performanceCue,
   pitchCue,
   pitchLabel,
@@ -2846,7 +2847,11 @@ function handleMicAnalysis(snapshot: MicAnalysisSnapshot): void {
           if (!published) apply();
           return;
         }
-        if (!published && check) {
+        const resolved =
+          frame.bassReview?.onset === snapshot.attackSample
+            ? bassEvidence(frame, event.row, note.midi)
+            : undefined;
+        if (!resolved && !published && check) {
           const decision = check(frame);
           if (decision === "wait") return;
           if (
@@ -2857,18 +2862,19 @@ function handleMicAnalysis(snapshot: MicAnalysisSnapshot): void {
             published = true;
           }
         }
-        if (published && tail !== "confirmed") return;
+        if (!resolved && published && tail !== "confirmed") return;
         pendingBass = undefined;
         applyMicAnalysis(
           {
             ...frame,
+            ...resolved,
             attackSample: snapshot.attackSample,
             deliveredMs: nowMs(),
           },
           rawMs,
           input,
           position,
-          frame.reading?.nearestMidi,
+          resolved?.reading.nearestMidi ?? frame.reading?.nearestMidi,
           undefined,
           floor,
           string,
@@ -2968,6 +2974,8 @@ function applyMicAnalysis(
     return;
   }
   const targetNote = practiceNotes[nearest];
+  if (attempt && event.kind === "note" && targetNote)
+    attempt.pitchEvidence = noteEvidence(snapshot, targetNote.midi);
   const adjusted =
     event.kind === "note" &&
     input.mode === "monitor" &&

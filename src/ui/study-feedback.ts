@@ -510,7 +510,12 @@ export function sustainedChord(
     classes.size === 4 &&
     group.notes[0]?.chordRoot === bass % 12 &&
     !written.includes(upperRoot) &&
-    amplitude(bass) < 0.04 &&
+    // A faint measured root reinforces the same upper root. Keep the
+    // stronger octave requirement whenever a quiet voice needs it.
+    amplitude(bass) < 0.2 &&
+    // A lower source could explain a written voice as its harmonic.
+    (amplitude(bass) < 0.04 ||
+      !peaks.some((p) => p.midi < bass && p.strength >= 0.04)) &&
     amplitude(upperRoot) >= 0.18 &&
     [19, 24, 28].every((offset) => amplitude(upperRoot - offset) < 0.04) &&
     [...classes].every(
@@ -906,12 +911,24 @@ export class StudyListener {
       )
         return;
       this.sustainCheck = { group, attackBeat };
-      const recovered = sustainedChord(
+      const late = sustainedChord(
         group,
         frame.sustain.peaks,
         attackBeat,
         response,
       );
+      const competing = frame.sustain.peaks.some(
+        (p) =>
+          p.strength >= 0.5 &&
+          !group.notes.some((n) => n.midi % 12 === p.midi % 12),
+      );
+      const recovered =
+        late ??
+        (!competing && frame.sustain.earlier
+          ? sustainedChord(group, frame.sustain.earlier, attackBeat, response)
+          : undefined);
+      if (!late && recovered?.chordEvidence)
+        recovered.chordEvidence.reason = "earlier-sustain";
       if (recovered) this.heard.add(group);
       return recovered;
     }

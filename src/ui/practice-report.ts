@@ -58,6 +58,11 @@ type Decision =
 type Source = "mic" | "tap";
 type Attempt = {
   intonationOffset?: number;
+  pitchEvidence?: {
+    identity: boolean;
+    inTune: boolean;
+    octaveUnclear: boolean;
+  };
   revisedFrom?: string | null;
   source: Source;
   atMs: number;

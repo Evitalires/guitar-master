@@ -18,6 +18,8 @@ export interface DspAnalysisMessage {
   };
   /** Octave candidate supported by independent odd partials of a bass note. */
   bassCandidate?: number;
+  bassAmbiguity?: number;
+  bassReview?: { onset: number; support: number; frames: number };
   diagnostic?: {
     peaks: SpectralPeak[];
     harmonics?: ReturnType<typeof stringHarmonics>;
@@ -37,7 +39,7 @@ export interface DspAnalysisMessage {
     series: boolean;
   }[];
   tuning?: { second: number; third: number; noise: number };
-  sustain?: { onset: number; peaks: SpectralPeak[] };
+  sustain?: { onset: number; peaks: SpectralPeak[]; earlier?: SpectralPeak[] };
   /** A final study spectrum, tied to one onset. Never a new attack. */
   strum?: { onset: number; pitches: number[] };
   strumPending?: boolean;
@@ -85,9 +87,48 @@ export function supportedBass(upper: number, peaks: readonly SpectralPeak[]) {
   return bass;
 }
 
+// Only odd partials distinguish a bass from the octave above it.
+// Score each window independently. One partial cannot supply two votes.
+export function octaveSupport(
+  upper: number,
+  peaks: readonly SpectralPeak[],
+  partialWindow = false,
+) {
+  const bass = upper - 12;
+  if (bass < 40 || bass > 55) return 0;
+  const level = (n: number) =>
+    peaks.reduce(
+      (best, p) =>
+        p.midi === bass + Math.round(12 * Math.log2(n))
+          ? Math.max(best, p.strength)
+          : best,
+      0,
+    );
+  if (
+    (!partialWindow && level(1) < 0.08) ||
+    Math.max(level(2), level(4)) < 0.7 ||
+    peaks.some(
+      (p) =>
+        p.strength >= 0.35 &&
+        ![0, 12, 19, 24, 28, 31, 34, 36, 38, 40, 42].includes(p.midi - bass),
+    )
+  )
+    return 0;
+  const odd = [3, 5, 7, 9, 11].map(level).filter((v) => v >= 0.06);
+  return odd.length >= 2 ? odd.reduce((a, v) => a + Math.min(v, 0.2), 0) : 0;
+}
+
 /** Both paths use the original sample clock. Notes can re-arm on a new
  * attack over a ringing tail. Chords still require a quiet interval. */
 export class CaptureAnalyzer {
+  private review?: {
+    onset: number;
+    upper: number;
+    level: number;
+    support: number;
+    frames: number;
+  };
+  private earlier?: SpectralPeak[];
   private diagnostics = false;
   setDiagnostics(enabled: boolean) {
     this.diagnostics = enabled;
@@ -112,11 +153,13 @@ export class CaptureAnalyzer {
   private sustainOnset: number | null = null;
   setTuning(enabled: boolean) {
     this.tuning = enabled;
+    this.review = undefined;
   }
 
   private strumOnset: number | null = null;
   setStudy(enabled: boolean) {
     this.study = enabled;
+    this.review = undefined;
     this.sustainOnset = null;
     this.strumOnset = null;
   }
@@ -141,6 +184,7 @@ export class CaptureAnalyzer {
   setMode(polyphonic: boolean) {
     this.strumOnset = null;
     this.polyphonic = polyphonic;
+    this.review = undefined;
     this.sustainOnset = null;
     if (this.threshold !== null)
       this.threshold = polyphonic ? this.chordThreshold : this.noteThreshold;
@@ -165,6 +209,7 @@ export class CaptureAnalyzer {
       this.strumOnset = null;
       this.sustainOnset = null;
       this.filled = 0;
+      this.review = undefined;
       this.window.fill(0);
       this.calibration.length = 0;
       if (this.threshold === null || firstFrame < this.nextFrame) {
@@ -196,9 +241,69 @@ export class CaptureAnalyzer {
           upper !== undefined &&
           upper >= 52 &&
           upper <= 67;
+        if (frame.attackSample !== null) this.review = undefined;
+        const review = this.review;
+        if (review) {
+          this.review = undefined;
+          if (
+            inspectBass &&
+            upper === review.upper &&
+            this.onset === null &&
+            frame.threshold !== null &&
+            frame.rms >= frame.threshold &&
+            frame.rms < 0.95 &&
+            frame.rms < review.level * 1.9 &&
+            frame.clarity >= 0.9 &&
+            Math.abs(frame.reading?.cents ?? 100) <= 35
+          ) {
+            // A late-in-block attack may leave part of the previous
+            // note in the FFT. Wait for a full window owned by this onset.
+            if (frame.endFrame - review.onset < WINDOW) {
+              review.level = frame.rms;
+              this.review = review;
+            } else {
+              const support = octaveSupport(
+                upper,
+                spectralPeaks(this.window, this.rate),
+              );
+              if (support > 0) {
+                review.frames++;
+                review.support += support;
+                review.level = frame.rms;
+                frame.bassReview = {
+                  onset: review.onset,
+                  support: review.support,
+                  frames: review.frames,
+                };
+                if (review.frames === 3) {
+                  if (review.support >= 0.6) frame.bassCandidate = upper - 12;
+                } else this.review = review;
+              }
+            }
+          }
+        }
         if ((this.diagnostics || inspectBass) && frame.attackSample !== null) {
           const peaks = spectralPeaks(this.window, this.rate);
-          if (inspectBass) frame.bassCandidate = supportedBass(upper, peaks);
+          if (inspectBass) {
+            frame.bassCandidate = supportedBass(upper, peaks);
+            // The initial window may still contain pre-attack samples.
+            // Both following full windows must resolve the fundamental.
+            const support = octaveSupport(
+              upper,
+              peaks,
+              frame.endFrame - frame.attackSample < WINDOW,
+            );
+            if (!frame.bassCandidate && support > 0) {
+              frame.bassAmbiguity = upper - 12;
+              this.review = {
+                onset: frame.attackSample,
+                upper,
+                support,
+                level: frame.rms,
+                frames: 1,
+              };
+            }
+          }
           if (this.diagnostics)
             frame.diagnostic = {
               peaks,
@@ -228,7 +333,7 @@ export class CaptureAnalyzer {
     }
   }
 
-  // A single later spectrum may recover quiet fundamentals. A fresh
+  // Two independent spectra may recover quiet fundamentals. A fresh
   // attack, lost samples or an interrupted signal invalidates the tail.
   private sustain(frame: DspAnalysisMessage) {
     if (
@@ -252,6 +357,7 @@ export class CaptureAnalyzer {
     }
     if (frame.attackSample !== null) {
       this.sustainOnset = frame.attackSample;
+      this.earlier = undefined;
       // The full study window already belongs to this onset. Keep its
       // preceding blocks so a slow initial decision still has enough history.
       this.historyLength = WINDOW - STEP;
@@ -269,7 +375,18 @@ export class CaptureAnalyzer {
       this.history.length - STEP,
     );
     const age = frame.endFrame - onset;
-    if (age < this.rate * 0.33) return;
+    // Retain an independent complete window before quieter strings decay.
+    if (age < this.rate * 0.33) {
+      if (
+        !this.earlier &&
+        age >= this.rate * 0.22 &&
+        this.historyLength >= this.history.length &&
+        this.rate >= 40000 &&
+        this.rate <= 96000
+      )
+        this.earlier = spectralPeaks(this.history, this.rate, 40, 0.0016);
+      return;
+    }
     this.sustainOnset = null;
     if (
       this.rate < 40000 ||
@@ -281,6 +398,7 @@ export class CaptureAnalyzer {
     }
     frame.sustain = {
       onset,
+      earlier: this.earlier,
       peaks: spectralPeaks(this.history, this.rate, 40, 0.0016),
     };
   }
