@@ -13,6 +13,11 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 - **Regla preventiva:** Regla concreta o check automático para que no vuelva a ocurrir.
 ```
 
+### [2026-12-27] L-054 [pruebas] Declaraciones duplicadas en el navegador
+- **Síntoma:** Vite y TypeScript rechazaron variables locales repetidas en listener-browser.ts.
+- **Causa raíz:** La generación de señal compartía el ámbito de run con controles y mediciones de cuadros.
+- **Regla preventiva:** Aislar la generación de señal en una función y revisar el ámbito completo antes de ejecutar el navegador.
+
 ### [2026-12-19] L-053 [svelte] Orden de dependencias en Practice Lab
 - **Síntoma:** Biome detectó tres usos de projected antes de su declaración en App.svelte. La vista se montaba en Chrome.
 - **Causa raíz:** Se insertó simulationSection antes del estado de reproducción al incorporar los escenarios.

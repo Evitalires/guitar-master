@@ -751,6 +751,7 @@ export class StudyListener {
     response?: AcousticProfile,
     quarterMs = 1000,
     goal: StudyGoal = "mastery",
+    monitorSingleChord = false,
   ): StudyResult | undefined {
     this.stroke = undefined;
     this.sustainCheck = undefined;
@@ -961,6 +962,20 @@ export class StudyListener {
         continue;
       if (!group || Math.abs(g.beat - beat) < Math.abs(group.beat - beat))
         group = g;
+    }
+    // Pitch-only playlist entries allow another complete strum while the
+    // same chord is visible. No extra timing credit or cross-strum merging.
+    if (!group && attack && monitorSingleChord && this.groups.length === 1) {
+      const only = this.groups[0];
+      const note = only?.notes[0];
+      if (
+        only &&
+        note?.strum &&
+        only.beat >= start &&
+        beat >= only.beat &&
+        beat < Math.min(end, only.beat + note.duration) - TIMING_WINDOW_BEATS
+      )
+        group = only;
     }
     if (!group && attack) {
       // A late strum may explain an empty window. Never credit it, or steal

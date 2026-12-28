@@ -2,7 +2,9 @@ import { expect, test } from "bun:test";
 import { frequencyToPitchReading } from "../src/engine/theory";
 import { PracticeTrace, sessionReport } from "../src/ui/practice-report";
 
-function start() {
+function start(
+  target?: ConstructorParameters<typeof PracticeTrace>[1][number],
+) {
   return new PracticeTrace(
     {
       song: "Ode to Joy",
@@ -20,14 +22,72 @@ function start() {
       quarterMs: 750,
       feedback: true,
     },
-    [64, 64, 65, 67, 67, 65, 64, 62].map((midi, beat) => ({
-      id: String(beat),
-      midi,
-      beat,
-    })),
+    target
+      ? [target]
+      : [64, 64, 65, 67, 67, 65, 64, 62].map((midi, beat) => ({
+          id: String(beat),
+          midi,
+          beat,
+        })),
     1000,
   );
 }
+test("fret evidence preserves sharp deviations across semitone boundaries without granting credit", () => {
+  const trace = start({
+    id: "high-e",
+    midi: 76,
+    beat: 0,
+    expectedString: 1,
+    fret: 12,
+  });
+  for (const [i, cents] of [40, 60, 1200].entries()) {
+    const frequency = 440 * 2 ** ((76 - 69 + cents / 100) / 12);
+    trace.frame(
+      {
+        type: "analysis",
+        frequency,
+        reading: frequencyToPitchReading(frequency),
+        clarity: 0.98,
+        rms: 0.03,
+        threshold: 0.0025,
+        attackSample: null,
+        endFrame: 1024 * (i + 1),
+        chroma: null,
+      },
+      0.1,
+      0.0025,
+      1,
+      true,
+    );
+  }
+  expect(trace.finish("completed", 2000).notes[0]).toMatchObject({
+    fret: 12,
+    expectedString: 1,
+    meanTargetCents: 50,
+    nearTargetFrames: 2,
+    outsideToleranceFrames: 2,
+    expectedFrames: 0,
+    outcome: "ghost",
+  });
+});
+
+test("a sustained Dm7 confirmation survives repeated feedback and deadline inference", () => {
+  const trace = start({ id: "dm7", midi: 50, beat: 0, label: "Dm7" });
+  trace.mark(0, "hit", 1400, {
+    source: "mic",
+    timed: false,
+    scored: false,
+    offset: 56,
+  });
+  trace.mark(0, "ghost", 2000);
+  expect(trace.finish("completed", 5000).notes[0]).toMatchObject({
+    mark: "hit",
+    outcome: "pitch only",
+    offsetMs: 56,
+    deadlineInferred: false,
+  });
+});
+
 test("a session retains completed loops, independent repeated notes and a partial stop", () => {
   const first = start();
   const second = start();

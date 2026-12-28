@@ -119,6 +119,15 @@ En las primeras escalas de Do y Re, 25 de 59 intentos superaron ±35 cents respe
 
 Playlist → Library → Warm-ups → Fret & Chord Check añade [siete entradas](../../tests/visual/fret-check.json). Para la toma aislada, comenzar con la cola vacía y seleccionar 1×. De Mi grave a Mi agudo, tocar en cada cuerda los trastes 0, 3, 5, 7, 9, 12 y 15 durante dos negras cada uno. Siguen C, Em, G, G5, Am7 y Dm7 durante cuatro negras por acorde. A 60 BPM son 108 segundos más cuenta previa. Al añadir a una sesión en curso se conserva su tempo. Chrome verificó la carga desde Warm-ups y el tempo inicial de la sesión nueva. Pendiente comparación física con afinador independiente.
 
+### LS.8 · Seguimiento de listener2
+
+Dos pasadas completas registraron 53/84 notas. Los aciertos por traste fueron 12, 10, 8, 12, 5, 3 y 3 en el orden de la prueba. La2 en la sexta cuerda mostró 39/45 y 43/47 cuadros esperados pese al rechazo inicial. En acordes hubo ocho confirmaciones y siete registradas. Rem7 fue confirmado durante el sostenido después de una marca visual parcial.
+
+- Ante una discrepancia de 11–13 semitonos por encima del objetivo en quinta o sexta cuerda, se esperan tres cuadros consecutivos de altura grave estable hasta 260 ms desde el ataque. Se conserva el instante original. Un nuevo ataque, hueco, saturación o caída de señal cancela la reevaluación.
+- El informe conserva la primera confirmación aunque ya exista marca visual. En modo solo altura se permite repetir un acorde aislado de Playlist dentro de su duración, reservando la ventana de anticipación. Cada rasgueo se evalúa por separado.
+- El JSON añade traste, cantidad de cuadros cercanos (±75 cents), desviación media firmada frente al objetivo y cantidad fuera de ±35 cents dentro de ese conjunto. No se ajusta la afinación automáticamente. Las 42 senoidales de referencia a 44,1 y 48 kHz dieron 0 cents redondeados. Pendiente comparar guitarra y afinador independiente.
+- Chrome con micrófono sintético verificó la corrección de una sola pulsación a Mi2, exportación, nueve transiciones, ambos calentamientos, Mock Loop y práctica independiente. La validación física sigue abierta.
+
 ## Ejecución y criterios de salida
 
 Cada paso depende del anterior. Antes de corregir, reproducir el fallo en una prueba. Verificar el contrato en producción, documentar resultados y conservar un commit local recuperable por paso. Detenerse ante cambios de ADR, fallos sin resolución clara o necesidad de adelantar P5–P7.

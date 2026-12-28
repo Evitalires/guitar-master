@@ -75,6 +75,78 @@ function frame(midi: number | null, attack = true): DspAnalysisMessage {
     chroma: null,
   };
 }
+test("Dm7 recovers from partial evidence on the original attack", () => {
+  const listener = new StudyListener(
+    exerciseSong({ type: "chord", id: "dm7", quality: "m7", root: 2 }, 3),
+  );
+  const initial = { ...frame(57), pitches: [57, 60, 62], strumPending: true };
+  listener.observe(initial, 0.056, 0, 4);
+  const partial = listener.observe(
+    { ...frame(57, false), strum: { onset: 43000, pitches: [60, 62] } },
+    0.205,
+    0,
+    4,
+  );
+  expect(partial?.match).toBe(false);
+  const peaks = [
+    [50, 0.11],
+    [57, 1],
+    [58, 0.05],
+    [60, 1],
+    [62, 0.7],
+    [65, 0.64],
+    [69, 0.12],
+    [74, 0.07],
+    [81, 0.11],
+  ] as const;
+  const result = listener.observe(
+    {
+      ...frame(57, false),
+      sustain: {
+        onset: 43000,
+        peaks: peaks.map(([midi, strength]) => ({ midi, strength })),
+      },
+    },
+    0.397,
+    0,
+    4,
+  );
+  expect(result).toMatchObject({
+    match: true,
+    attackBeat: 0.056,
+    chordEvidence: { source: "sustain" },
+  });
+});
+
+test("Am7 accepts a complete pitch-only retry without merging strums or stealing a pickup", () => {
+  const song = exerciseSong(
+    { type: "chord", id: "test", quality: "m7", root: 9 },
+    3,
+  );
+  const trial = (monitor: boolean, beat: number, pitches: number[]) => {
+    const listener = new StudyListener(song);
+    const observe = (at: number, ps: number[]) =>
+      listener.observe(
+        { ...frame(null), attackSample: Math.round(48000 * at), pitches: ps },
+        at,
+        0,
+        4,
+        undefined,
+        undefined,
+        1000,
+        "developing",
+        monitor,
+      );
+    expect(observe(0.1, [57, 60])?.match).toBe(false);
+    return observe(beat, pitches)?.match;
+  };
+  const retry = [52, 55, 57, 60, 64, 67];
+  expect(trial(true, 2.37, retry)).toBe(true);
+  expect(trial(false, 2.37, retry)).not.toBe(true);
+  expect(trial(true, 2.37, [52, 55])).not.toBe(true);
+  expect(trial(true, 3.9, retry)).not.toBe(true);
+});
+
 function sound(notes: number[], rate: number, length = 4096) {
   return Float32Array.from({ length }, (_, i) =>
     notes.reduce(

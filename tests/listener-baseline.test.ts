@@ -1,6 +1,43 @@
 import { expect, test } from "bun:test";
+import { bassRecheck } from "../src/engine/practice-input";
+import { frequencyToPitchReading, midiToFrequency } from "../src/engine/theory";
 import { capture } from "./capture-diagnostics";
 import { cleanNotes, probe, steelNotes } from "./listener-baseline";
+
+test("low E fret 5 waits for stable A2 and never assumes the target", () => {
+  const frame = (midi: number, i: number) => ({
+    type: "analysis" as const,
+    attackSample: i === 0 ? 0 : null,
+    endFrame: 6144 + i * 1024,
+    reading: frequencyToPitchReading(midiToFrequency(midi)),
+    frequency: midiToFrequency(midi),
+    threshold: 0.0025,
+    rms: 0.05,
+    clarity: 0.98,
+    chroma: null,
+  });
+  const check = () => bassRecheck(frame(57, 0), 45, 5, 48000);
+  expect(bassRecheck(frame(57, 0), 45, 2, 48000)).toBeUndefined();
+  for (const midi of [45, 46]) {
+    const next = check();
+    expect([1, 2, 3].map((i) => next?.(frame(midi, i)))).toEqual([
+      "wait",
+      "wait",
+      "settled",
+    ]);
+  }
+  for (const invalid of [
+    frame(45, 2),
+    { ...frame(45, 1), attackSample: 6500 },
+    { ...frame(45, 1), rms: 0 },
+    { ...frame(45, 1), rms: 0.15 },
+  ]) {
+    expect(check()?.(invalid)).toBe("original");
+  }
+  const octave = check();
+  for (let i = 1; i <= 6; i++) expect(octave?.(frame(57, i))).toBe("wait");
+  expect(octave?.(frame(57, 7))).toBe("original");
+});
 
 for (const rate of [44100, 48000])
   for (let row = 0; row < 6; row++)

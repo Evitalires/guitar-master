@@ -29,6 +29,7 @@ type Target = {
   midi: number;
   label?: string;
   expectedString?: number;
+  fret?: number;
 };
 type Outcome =
   | "pending"
@@ -83,6 +84,10 @@ function row(note: Target, index: number) {
     beat: note.beat,
     expected: note.label ?? pitchLabel(note.midi),
     expectedString: note.expectedString,
+    fret: note.fret,
+    nearTargetFrames: 0,
+    meanTargetCents: null as number | null,
+    outsideToleranceFrames: 0,
     midi: note.midi,
     outcome: "pending" as Outcome,
     source: null as Source | null,
@@ -201,6 +206,16 @@ export class PracticeTrace {
     n.aboveGate++;
     if (data.reading && data.clarity >= 0.9 && data.rms < 0.95) {
       n.clearFrames++;
+      // Measure against the written pitch across the nearest-note boundary.
+      // Exclude unrelated pitches and never use this diagnostic for grading.
+      const deviation =
+        (data.reading.nearestMidi - n.midi) * 100 + data.reading.cents;
+      if (n.expectedString !== undefined && Math.abs(deviation) <= 75) {
+        n.nearTargetFrames++;
+        const mean = n.meanTargetCents ?? 0;
+        n.meanTargetCents = mean + (deviation - mean) / n.nearTargetFrames;
+        if (Math.abs(deviation) > 35) n.outsideToleranceFrames++;
+      }
       if (
         data.reading.nearestMidi === n.midi &&
         Math.abs(data.reading.cents) <= 35
@@ -254,7 +269,7 @@ export class PracticeTrace {
     },
   ) {
     const n = this.rows.find((r) => r.index === index);
-    if (!n) return;
+    if (!n || n.mark === "hit") return;
     n.mark = state;
     n.markMs = round(now - this.origin);
     if (state !== "hit") {

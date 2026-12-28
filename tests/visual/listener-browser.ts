@@ -36,6 +36,28 @@ function action(doc: Document, text: string) {
     (b) => b.textContent?.trim() === text,
   );
 }
+function playBassFixture(source: AudioContext, stream: AudioNode) {
+  // One continuous pluck, initially dominated by the upper octave.
+  const bassStart = source.currentTime + 0.04;
+  const buffer = source.createBuffer(
+    1,
+    Math.floor(source.sampleRate * 0.45),
+    source.sampleRate,
+  );
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) {
+    const t = i / source.sampleRate;
+    const phase = 2 * Math.PI * 440 * 2 ** ((40 - 69) / 12) * t;
+    const mix = Math.min(1, Math.max(0, (t - 0.1) / 0.03));
+    samples[i] =
+      0.1 * ((1 - mix) * Math.sin(phase * 2) + mix * Math.sin(phase));
+  }
+  const bass = source.createBufferSource();
+  bass.buffer = buffer;
+  bass.connect(stream);
+  bass.start(bassStart);
+}
+
 async function run() {
   if (!location.hash || !(await report("Checking disposable test origin")).ok)
     throw Error("Only run via listener-browser.mjs in an isolated profile");
@@ -437,7 +459,6 @@ async function run() {
   );
   click(app, '[data-part="Settings.Close"]');
   await sleep(80);
-  await source.close();
   const handover = new win.DataTransfer();
   handover.items.add(
     new win.File([JSON.stringify(guitar)], "listener-guitar.json", {
@@ -508,6 +529,35 @@ async function run() {
   )
     throw Error("Fret check tempo");
   await report("Fret & Chord Check · 108 beats at 60 BPM");
+  click(app, '[data-part="Routine.Close"]');
+  await sleep(100);
+  await diagnostics();
+  const bassPass =
+    action(app, "Replace with new session") ??
+    action(app, "Start diagnostic pass");
+  if (!bassPass) throw Error("Missing bass diagnostic pass");
+  bassPass.click();
+  await until(() => app.querySelector(pause), "Bass diagnostic playback");
+  await sleep(200);
+  playBassFixture(source, stream);
+  await until(() => cue() === "Correct", "Bass correction", 1500);
+  click(app, play);
+  await diagnostics();
+  const bassExport = action(app, "Download JSON");
+  if (!bassExport) throw Error("Missing bass report");
+  bassExport.click();
+  const bassReport = JSON.parse(await exported.text()).loops[0];
+  if (
+    bassReport.notes[0]?.outcome !== "pitch only" ||
+    bassReport.notes[0].fret !== 0 ||
+    bassReport.attempts[0]?.heard !== "E2" ||
+    bassReport.attempts.length !== 1
+  )
+    throw Error("Bass report disagrees with corrected pluck");
+  await report(
+    "One bass pluck · upper octave → E2 · one confirmed report entry",
+  );
+  await source.close();
   host.src = "/uistyleguide#sg-mock-loop";
   await until(
     () => host.contentDocument?.querySelector('[aria-label="Play mock loop"]'),

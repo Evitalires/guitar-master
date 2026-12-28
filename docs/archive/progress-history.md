@@ -1,5 +1,8 @@
 # Archivo Histórico de Progreso (`docs/archive/progress-history.md`)
 
+- **2026-12-23 · PL-PLAYLIST · Fase 0 (Investigación y planificación)**
+  - Cambios · Registrada la iniciativa **Practice Lab — Unified Playlist System** (`PL-PLAYLIST`, sub-hitos `PL-P0`–`PL-P8`) en [roadmap.md](../phase-0/roadmap.md#iniciativa--practice-lab--unified-playlist-system-pl-playlist) y referenciada en [current.md](../current.md), sin renumerar fases 0–8 ni tocar código de producción. Documentados el mapeo de **Chromatic Ink — Refined** sobre tokens existentes de `theme.css`, la auditoría de `Routine`/`Queue`/`Electives`, riesgos de continuidad (`removeQueueItem`/`moveQueueItem`/`completePass`/`advanceQueue`), cobertura actual y cambios locales previos de Settings preservados.
+
 Historial completo de fases y sesiones anteriores movido desde [docs/progress.md](../progress.md) para mantener acotado el contexto activo.
 
 ---

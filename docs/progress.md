@@ -9,6 +9,12 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 ## Hitos y bloqueos recientes
 
+- **2026-12-27 · LS.8 · Cortafuegos de prueba de graves**
+  - Cambios · Reanudación autorizada. Señal aislada en playBassFixture. Se revisaron graves, informes y reintentos de acordes.
+  - Verificación · Tras las colisiones en start y data y después en samples (TS2451 y TS2339), bunx tsc --noEmit pasó. `bun test tests/listener-baseline.test.ts tests/study-feedback.test.ts tests/practice-report.test.ts` pasó con 58 pruebas, 515 aserciones y 0 fallos.
+  - Visual · Chrome verificó una pulsación simulada de Mi2 con una única confirmación exportada y Mock Loop.
+  - Incidente · L-054
+
 - **2026-12-26 · UST · Bloqueo de Staff + TAB en P3**
   - Cambios · Se añadió una variante reproducible de la matriz en Staff + TAB. El cortafuegos detuvo las correcciones después de dos reproducciones de la omisión de `seg_matrix-7`. Falta diagnosticar si el marcador del canvas omite el segmento o si el muestreo del navegador no lo observa. No se cambió producción.
   - Verificación · `bun test tests/unified-stage.test.ts tests/phase-4-player-lab.test.ts`: 19 pass, 0 fail, 18 211 aserciones.
@@ -27,8 +33,7 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
   - Incidente · ninguno
 - **2026-12-23 · PL-PLAYLIST · Fase 1 (Base de dominio)**
   - Cambios · Creado `src/engine/playlist.ts` con estado unificado `PlaylistState`, identidad única estable por entrada (duplicados permitidos), unión discriminada para las 8 categorías (`song`, `scale`, `chord`, `technique`, `rhythm`, `genre`, `ear`, `warmup`), mutaciones puras (`createPlaylistEntry`, `appendPlaylistEntries`, `insertPlaylistEntry`, `duplicatePlaylistEntry`, `selectPlaylistEntry`, `removePlaylistEntry`, `reorderPlaylistEntries`, `movePlaylistEntry`, `updatePlaylistEntryConfig`, `clearPlaylist`, `replacePlaylistEntries`, `resolvePlaylistAfterHydration`), selectores, validación runtime y conversión bidireccional con `QueueItem`. Actualizado `src/storage/db.ts` con `CURRENT_PLAYLIST_VERSION = 2`, `migratePersistedPlaylist`, `parseImportedPlaylistJson` y soporte compatible en `exportSessionJson`/`loadAppState`, distinguiendo vacío por defecto de vacío intencional sin re-semblar ejercicios. Sin cambios en `App.svelte` ni reproducción (`PL-P2`).
-- **2026-12-23 · PL-PLAYLIST · Fase 0 (Investigación y planificación)**
-  - Cambios · Registrada la iniciativa **Practice Lab — Unified Playlist System** (`PL-PLAYLIST`, sub-hitos `PL-P0`–`PL-P8`) en [roadmap.md](phase-0/roadmap.md#iniciativa--practice-lab--unified-playlist-system-pl-playlist) y referenciada en [current.md](current.md), sin renumerar fases 0–8 ni tocar código de producción. Documentados el mapeo de **Chromatic Ink — Refined** sobre tokens existentes de `theme.css`, la auditoría de `Routine`/`Queue`/`Electives`, riesgos de continuidad (`removeQueueItem`/`moveQueueItem`/`completePass`/`advanceQueue`), cobertura actual y cambios locales previos de Settings preservados.
+
 - **Archivo documental del 14 de diciembre de 2026 · [Conversación de diseño y Fase 0](archive/design-conversation/README.md). Se preservaron 33 mensajes, ocho citas y la imagen de referencia sin cambiar la fase activa.
 
 El 16 de diciembre, Astra 6.3 contrastó la evaluación del proyecto con la implementación. El [roadmap](phase-0/roadmap.md) enlaza 15 [tickets por fase](phase-0/tickets.md) con criterios de aceptación y dependencias.

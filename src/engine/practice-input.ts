@@ -1,7 +1,62 @@
+import type { DspAnalysisMessage } from "../workers/capture";
 import { ON_TIME_MS, isChordChromaMatch } from "./grading";
 import { ROOT_NAMES, STANDARD_TUNING_MIDI } from "./theory";
 import { attackOffsetMs } from "./timing";
 import type { PitchReading, TimelineEvent } from "./types";
+
+// Require three contiguous readings of a lower pitch, even if it is wrong.
+export function bassRecheck(
+  attack: DspAnalysisMessage,
+  expected: number,
+  row: number,
+  rate: number,
+) {
+  const initial = attack.reading?.nearestMidi;
+  const onset = attack.attackSample;
+  if (
+    row < 4 ||
+    initial === undefined ||
+    onset === null ||
+    initial - expected < 11 ||
+    initial - expected > 13
+  )
+    return;
+  let last = attack.endFrame;
+  let previous = attack.rms;
+  let candidate: number | undefined;
+  let count = 0;
+  return (frame: DspAnalysisMessage): "wait" | "original" | "settled" => {
+    if (
+      frame.attackSample !== null ||
+      frame.endFrame - last !== 1024 ||
+      frame.endFrame - onset > rate * 0.26 ||
+      frame.threshold === null ||
+      frame.rms < frame.threshold ||
+      frame.rms >= 0.95 ||
+      frame.rms >= previous * 1.9
+    )
+      return "original";
+    last = frame.endFrame;
+    previous = frame.rms;
+    const reading = frame.reading;
+    if (
+      !reading ||
+      !(
+        frame.clarity >= 0.9 &&
+        frame.clarity <= 1 &&
+        Math.abs(reading.cents) <= 35
+      ) ||
+      initial - reading.nearestMidi < 11 ||
+      initial - reading.nearestMidi > 13
+    ) {
+      count = 0;
+      return "wait";
+    }
+    count = candidate === reading.nearestMidi ? count + 1 : 1;
+    candidate = reading.nearestMidi;
+    return count >= 3 ? "settled" : "wait";
+  };
+}
 
 export function pitchLabel(midi: number) {
   return `${ROOT_NAMES[midi % 12]}${Math.floor(midi / 12) - 1}`;

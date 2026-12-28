@@ -70,6 +70,7 @@ import {
 } from "./engine/playlist-playback";
 import {
   type LiveCue,
+  bassRecheck,
   classifyInput,
   confidentMatch,
   measuredDelay,
@@ -1021,16 +1022,19 @@ function beginLoop(origin: number, fromBeat = player.start) {
       quarterMs: player.clock.millisecondsPerQuarter(),
       feedback: visible("feedback"),
     },
-    practiceNotes.slice(0, events.length).map(({ id, beat, midi }, index) => {
-      const event = events[index];
-      return {
-        id,
-        beat,
-        midi,
-        label: event?.kind === "chord" ? event.name : undefined,
-        expectedString: event?.kind === "note" ? event.row + 1 : undefined,
-      };
-    }),
+    practiceNotes
+      .slice(0, events.length)
+      .map(({ id, beat, midi, fret }, index) => {
+        const event = events[index];
+        return {
+          id,
+          beat,
+          midi,
+          label: event?.kind === "chord" ? event.name : undefined,
+          fret: event?.kind === "note" ? fret : undefined,
+          expectedString: event?.kind === "note" ? event.row + 1 : undefined,
+        };
+      }),
     origin,
   );
 }
@@ -1396,7 +1400,8 @@ function markNote(
           )
         : undefined,
     );
-    if (highwayMarks !== before) trace?.mark(index, state, nowMs(), hit);
+    // An assisted mark can precede confirmation by the sustained chord.
+    if (highwayMarks !== before || hit) trace?.mark(index, state, nowMs(), hit);
     if (
       highwayMarks !== before &&
       state !== "hit" &&
@@ -1409,6 +1414,7 @@ function markNote(
 }
 
 function clearResults(newLap = false) {
+  pendingBass = undefined;
   listener =
     (mixedStudy || playlistChord) && studyScore
       ? new StudyListener(studyScore)
@@ -2381,6 +2387,7 @@ function publishStudy(frame: DspAnalysisMessage, beat: number, mode: string) {
     useProfiles ? tuner?.acousticProfile() : undefined,
     quarter,
     goal,
+    playlistChord && mode === "monitor",
   );
   const stroke = listener.stroke;
   if (
@@ -2582,6 +2589,7 @@ function publishStudy(frame: DspAnalysisMessage, beat: number, mode: string) {
   presentPerformance(verdict, result.group);
 }
 
+let pendingBass: ((frame: DspAnalysisMessage) => void) | undefined;
 function handleMicAnalysis(snapshot: MicAnalysisSnapshot): void {
   if (tuningOpen || mixedStudy || playlistChord) return;
   if (
@@ -2658,6 +2666,69 @@ function handleMicAnalysis(snapshot: MicAnalysisSnapshot): void {
     pendingPickup ??= { lap: lap + 1, apply };
     return;
   }
+  if (
+    lab &&
+    !pickup &&
+    !waitMode &&
+    input &&
+    position?.lap === lap &&
+    reliableMidi !== undefined &&
+    stageScore
+  ) {
+    const index = practiceTarget(
+      practiceNotes,
+      player.start,
+      player.end,
+      position.beat,
+      matchedAt,
+      input.at,
+      reliableMidi,
+      player.clock.millisecondsPerQuarter(),
+    );
+    const event = events[index];
+    const note = practiceNotes[index];
+    const check =
+      event?.kind === "note" && note
+        ? bassRecheck(snapshot, note.midi, event.row, audio.sampleRate)
+        : undefined;
+    if (check) {
+      const start = segmentStart;
+      pendingBass = (frame) => {
+        if (
+          !isPlaying ||
+          start !== segmentStart ||
+          position.lap !== lap ||
+          events[index] !== event ||
+          tuningOpen ||
+          micStatus !== "listening"
+        ) {
+          pendingBass = undefined;
+          return;
+        }
+        const decision = check(frame);
+        if (decision === "wait") return;
+        pendingBass = undefined;
+        if (decision === "original") return apply();
+        applyMicAnalysis(
+          {
+            ...frame,
+            attackSample: snapshot.attackSample,
+            deliveredMs: nowMs(),
+          },
+          rawMs,
+          input,
+          position,
+          frame.reading?.nearestMidi,
+          undefined,
+          floor,
+          string,
+          calibrated,
+          index,
+        );
+      };
+      return;
+    }
+  }
   apply();
 }
 
@@ -2671,6 +2742,7 @@ function applyMicAnalysis(
   floor: number,
   string: number | null,
   calibrated: boolean,
+  settledIndex?: number,
 ) {
   const attempt = trace?.attempt(
     rawMs,
@@ -2710,6 +2782,7 @@ function applyMicAnalysis(
       return;
     }
     nearest =
+      settledIndex ??
       pickup?.index ??
       practiceTarget(
         practiceNotes,
@@ -2824,6 +2897,7 @@ function handleMicSignal(snapshot: MicSignalSnapshot): void {
 }
 
 function handleMicStatus(status: MicStatus, message: string): void {
+  pendingBass = undefined;
   if (status !== "listening") {
     pendingPickup = undefined;
     earlyStudy = undefined;
@@ -3059,6 +3133,7 @@ function stopReference() {
 }
 
 function pausePlayback() {
+  pendingBass = undefined;
   closeStudyWindows(playheadBeat);
   if (studyCapture && studyLog) {
     studyLoop = studyLog.lastLap;
@@ -3633,6 +3708,7 @@ async function toggleMic(): Promise<void> {
         onStatus: handleMicStatus,
         onAnalysis: handleMicAnalysis,
         onInputFrame: (frame) => {
+          pendingBass?.(frame);
           if (
             listenerLog &&
             (trace || studyCapture) &&
