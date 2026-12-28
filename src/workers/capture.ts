@@ -313,8 +313,11 @@ export class CaptureAnalyzer {
               Math.abs(result.reading.cents) > 35 ||
               (!this.study &&
                 !this.tuning &&
-                this.nextFrame - onset < this.rate * 0.105 &&
-                this.octaveUnsettled(result.reading.nearestMidi)))
+                this.nextFrame - onset < this.rate * 0.13 &&
+                this.octaveUnsettled(
+                  result.reading.nearestMidi,
+                  this.nextFrame - onset >= this.rate * 0.105,
+                )))
           )
             return result;
           this.onset = null;
@@ -372,7 +375,7 @@ export class CaptureAnalyzer {
     });
   }
 
-  private octaveUnsettled(midi: number) {
+  private octaveUnsettled(midi: number, late: boolean) {
     // The pick transient can make a multiple of the period win MPM.
     // Wait for another block instead of guessing from the exercise target.
     const peaks = spectralPeaks(
@@ -382,6 +385,15 @@ export class CaptureAnalyzer {
     );
     const strong = (offset: number, min: number) =>
       peaks.some((p) => p.midi === midi + offset && p.strength >= min);
+    // Allow one more analysis block for a dominant second harmonic.
+    // Never transpose the reading, even if the lower peak is present.
+    if (late)
+      return (
+        midi >= 52 &&
+        midi <= 64 &&
+        strong(0, 0.5) &&
+        (strong(16, 0.08) || strong(15, 0.08))
+      );
     if (!strong(0, 0.1) && strong(12, 0.45)) return true;
     // A dominant second harmonic can arrive before the bass fundamental.
     // Its fifth harmonic lies ~16 semitones above the apparent pitch.

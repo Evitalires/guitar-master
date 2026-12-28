@@ -30,6 +30,37 @@ import {
 } from "../src/workers/capture";
 import { studyPitches } from "../src/workers/dsp-core";
 
+test("open C sustain tolerates a high E partial but rejects a competing B", () => {
+  const c = songChords(COMMON_GROUND).find((g) => g.notes[0]?.chord === "C");
+  if (!c) throw Error("missing C");
+  const peaks = (
+    [
+      [48, 0.055],
+      [52, 0.313],
+      [55, 0.465],
+      [60, 1],
+      [64, 0.8],
+      [67, 0.62],
+      [83, 0.283],
+    ] as const
+  ).map(([midi, strength]) => ({
+    midi: Number(midi),
+    strength: Number(strength),
+  }));
+  expect(sustainedChord(c, peaks, c.beat)?.match).toBe(true);
+  for (const midi of [59, 71, 83])
+    expect(
+      sustainedChord(c, [...peaks, { midi, strength: 0.45 }], c.beat),
+    ).toBeUndefined();
+  expect(
+    sustainedChord(
+      c,
+      peaks.filter((p) => p.midi !== 55),
+      c.beat,
+    ),
+  ).toBeUndefined();
+});
+
 function frame(midi: number | null, attack = true): DspAnalysisMessage {
   const frequency = midi === null ? null : midiToFrequency(midi);
   return {

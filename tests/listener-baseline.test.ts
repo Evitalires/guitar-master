@@ -16,11 +16,17 @@ for (const rate of [44100, 48000])
   test(`a late bass fundamental preserves the pick time at ${rate}`, () => {
     for (const midi of [40, 45, 47]) {
       const hz = 440 * 2 ** ((midi - 69) / 12);
-      for (const bass of [false, true]) {
+      for (const onset of [null, 0.055, 0.104]) {
         const { attacks, start } = capture(
           (t) => {
             const a = 2 * Math.PI * hz * t;
-            const gain = bass ? Math.min(1, Math.max(0, (t - 0.055) * 50)) : 0;
+            const gain =
+              onset === null
+                ? 0
+                : Math.min(
+                    1,
+                    Math.max(onset === 0.104 ? 0.075 : 0, (t - onset) * 50),
+                  );
             return (
               0.1 *
               (Math.sin(2 * a) + 0.15 * Math.sin(5 * a) + gain * Math.sin(a))
@@ -31,7 +37,9 @@ for (const rate of [44100, 48000])
           rate,
         );
         expect(attacks).toHaveLength(1);
-        expect(attacks[0]?.reading?.nearestMidi).toBe(bass ? midi : midi + 12);
+        expect(attacks[0]?.reading?.nearestMidi).toBe(
+          onset !== null ? midi : midi + 12,
+        );
         expect(attacks[0]?.attackSample).toBe(start + 1);
       }
     }

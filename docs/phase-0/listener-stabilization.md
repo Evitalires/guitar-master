@@ -109,6 +109,12 @@ Playlist → Library → Warm-ups → Guitar Validation añade la misma rutina a
 
 Diseño aprobado en /uistyleguide#sg-performance-labels. Las etiquetas del Highway comparten el veredicto de práctica sin modificar la puntuación. Chrome comprobó el dibujo de Wrong → Correct! al corregir una nota con micrófono simulado sin emitir Early ni Late en modo solo altura. Para comparar notas y acordes con la misma tolerancia temporal, seleccionar Mastery (±100 ms). Pendiente validación física.
 
+### LS.8 · Segunda toma de Guitar Validation
+
+En listenertest.json, a 48 kHz y 3000 ms por negra sin calibración temporal, las tres pasadas completas de Mi mayor registraron 20/33 aciertos de altura en cuerdas 5 y 6. En 12 rechazos hubo más de diez cuadros de altura esperada. Se amplió de 105 a 130 ms la espera solo para posibles segundas armónicas dominantes con evidencia del quinto armónico. La muestra de ataque no cambia. Pruebas sintéticas a 44,1 y 48 kHz con fundamental tardía y control de octava aislada.
+
+En las primeras escalas de Do y Re, 25 de 59 intentos superaron ±35 cents respecto a la nota más cercana. Pendiente contrastar al aire y al traste 12 con afinador independiente. Common Ground registró 25/32 ataques escritos coincidentes. En el Do mayor aislado, el espectro sostenido contenía las cinco alturas y un Si5 compatible con el tercer armónico del Mi4. La reevaluación admite ese parcial con apoyo independiente de la tríada. Controles negativos con Si adicional y Sol ausente. Se eliminó la superposición del aviso de acorde con la etiqueta del Highway visible a 4:47 del vídeo. Falta repetir con guitarra física. LS.8 sigue abierta.
+
 ## Ejecución y criterios de salida
 
 Cada paso depende del anterior. Antes de corregir, reproducir el fallo en una prueba. Verificar el contrato en producción, documentar resultados y conservar un commit local recuperable por paso. Detenerse ante cambios de ADR, fallos sin resolución clara o necesidad de adelantar P5–P7.

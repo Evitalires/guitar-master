@@ -4749,7 +4749,7 @@ $effect(() => {
 {/if}
 {#if lab && studyView.cue && visible("feedback") && visible("microphone") && micStatus==="listening" && !simulating && !review}
   {@const cue = liveCue}
-  {#if cue && (mixedStudy || cue.chord || !inHighway || (cue.tone!=="early" && cue.tone!=="late"))}
+  {#if cue && !(cue.chord && inHighway && labelForCue(cue) && highwayMarks?.labels?.size) && (mixedStudy || cue.chord || !inHighway || (cue.tone!=="early" && cue.tone!=="late"))}
     {@const aboveChord = liveCue?.chord && inHighway}
     <div class="live-cue" class:above-chord={aboveChord} class:below-staff={aboveChord && view==="staff-tab"} data-part="Stage.InputFeedback" data-tone={cue.tone}>{aboveChord || studyView.detail==="brief" ? liveCue?.brief??cue.text : cue.text}</div>
   {/if}

@@ -544,7 +544,26 @@ export function sustainedChord(
     });
     if (!supported) return;
   }
+  // A strong top string can contribute its third harmonic well above
+  // the voicing. Keep all in-register contradictions and require independent
+  // support for every chord class before discounting that isolated partial.
+  const top = Math.max(...written);
+  const supportedTriad =
+    classes.size === 3 &&
+    [...classes].every((pc) =>
+      written.some((m) => m % 12 === pc && amplitude(m) >= 0.2),
+    );
   const confirmed = peaks
+    .filter(
+      (p) =>
+        !(
+          supportedTriad &&
+          p.midi === top + 19 &&
+          amplitude(top) >= 0.5 &&
+          p.strength < amplitude(top) / 2 &&
+          amplitude(p.midi - 12) < 0.2
+        ),
+    )
     .filter((p) => p.strength >= 0.2 || written.includes(p.midi))
     .map((p) => p.midi);
   const result = assess(group, confirmed, attackBeat);
