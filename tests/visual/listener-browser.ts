@@ -279,7 +279,7 @@ async function run() {
   const proto = win.CanvasRenderingContext2D.prototype;
   const drawText = proto.fillText;
   proto.fillText = function (text, ...args) {
-    if (/^(Wrong|Correct!|Early|Late)( · |$)/.test(text))
+    if (/^(Heard|Wrong|Correct!|Early|Late)( · |$)/.test(text))
       canvasLabels.add(text);
     drawText.call(this, text, ...args);
   };
@@ -574,7 +574,9 @@ async function run() {
   await sleep(100);
   click(app, 'button[title="Set playback speed to 1×"]');
   await diagnostics();
-  for (const delay of [0.3, 0.7, 0, 0.2]) {
+  for (const delay of ["detuned", 0.3, 0.7, 0, 0.2] as const) {
+    // Pausing the transport does not stop the previous synthetic microphone pluck.
+    await sleep(500);
     const bassPass =
       action(app, "Replace with new session") ??
       action(app, "Start diagnostic pass");
@@ -582,20 +584,60 @@ async function run() {
     bassPass.click();
     await until(() => app.querySelector(pause), "Bass diagnostic playback");
     await sleep(200);
-    playBassFixture(source, stream, delay);
-    if (delay > 0.52)
+    if (delay === "detuned") {
+      canvasLabels.clear();
+      const intercept = proto.fillText;
+      proto.fillText = function (text, ...args) {
+        canvasLabels.add(text);
+        intercept.call(this, text, ...args);
+      };
+      try {
+        tone(40.43);
+        await until(
+          () => canvasLabels.has("Heard · E2"),
+          "Neutral pitch label",
+          1100,
+        );
+        if (canvasLabels.has("Wrong · E2") || canvasLabels.has("Correct! · E2"))
+          throw Error("Detuned note received a verdict");
+        await sleep(300);
+        tone(40);
+        await until(
+          () => canvasLabels.has("Correct! · E2"),
+          "Neutral pitch correction",
+          1000,
+        );
+      } finally {
+        proto.fillText = intercept;
+      }
+    } else playBassFixture(source, stream, delay);
+    if (delay !== "detuned" && delay > 0.52)
       await until(
         () => cue() === "Incorrect",
         "Provisional octave rejection",
         1200,
       );
-    await until(() => cue() === "Correct", "Bass correction", 1500);
+    await until(() => cue() === "Correct", `Bass correction (${delay})`, 1500);
     click(app, play);
     await diagnostics();
     const bassExport = action(app, "Download JSON");
     if (!bassExport) throw Error("Missing bass report");
     bassExport.click();
     const bassReport = JSON.parse(await exported.text()).loops[0];
+    if (delay === "detuned") {
+      const [unclear, correct] = bassReport.attempts;
+      if (
+        bassReport.attempts.length !== 2 ||
+        unclear?.decision !== "unclear" ||
+        unclear.heard !== "E2" ||
+        correct?.decision !== "monitor" ||
+        bassReport.notes[0]?.scored ||
+        bassReport.notes[0]?.outcome !== "pitch only"
+      )
+        throw Error("Neutral event disagrees with pitch report");
+      await report("Heard · E2 → Correct! · E2, first attempt unscored");
+      continue;
+    }
     if (
       bassReport.notes[0]?.outcome !== "pitch only" ||
       bassReport.notes[0].fret !== 0 ||

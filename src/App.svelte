@@ -2424,7 +2424,10 @@ function presentPerformance(
   heardMidi?: number,
 ) {
   if (!cue) return;
-  const label = labelForCue(cue);
+  const label =
+    cue.tone === "neutral" && heardMidi !== undefined && !group
+      ? "Heard"
+      : labelForCue(cue);
   const noteId = index === undefined ? undefined : practiceNotes[index]?.id;
   const ids = group?.ids ?? (noteId ? [noteId] : []);
   if (lab && stageScore && !simulating && label && ids.length)
@@ -2435,6 +2438,7 @@ function presentPerformance(
       label,
       heardMidi === undefined ? undefined : pitchLabel(heardMidi),
     );
+  if (cue.tone === "neutral") return;
   if (group) studyFeedbackUntil = group.beat + (group.notes[0]?.duration ?? 1);
   if (group || cue.tone === "wrong") showBadge();
   setFeedbackMessage(
@@ -2998,8 +3002,11 @@ function applyMicAnalysis(
     return;
   }
   const targetNote = practiceNotes[nearest];
-  if (attempt && event.kind === "note" && targetNote)
-    attempt.pitchEvidence = noteEvidence(snapshot, targetNote.midi);
+  const evidence =
+    event.kind === "note" && targetNote
+      ? noteEvidence(snapshot, targetNote.midi)
+      : undefined;
+  if (attempt && evidence) attempt.pitchEvidence = evidence;
   const adjusted =
     event.kind === "note" &&
     input.mode === "monitor" &&
@@ -3065,12 +3072,14 @@ function applyMicAnalysis(
     else if (!matched && observation.tone === "wrong" && event.beat <= beat)
       markNote(nearest, "missed");
     presentPerformance(
-      performanceCue(
-        observation.tone,
-        input.mode === "score" && !waitMode
-          ? (beat - event.beat) * player.clock.millisecondsPerQuarter()
-          : null,
-      ),
+      observation.tone === "neutral" && evidence
+        ? observation
+        : performanceCue(
+            observation.tone,
+            input.mode === "score" && !waitMode
+              ? (beat - event.beat) * player.clock.millisecondsPerQuarter()
+              : null,
+          ),
       undefined,
       nearest,
       heardMidi,
