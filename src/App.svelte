@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onMount, untrack } from "svelte";
+import fretCheckPlaylist from "../tests/visual/fret-check.json";
 import listenerGuitar from "../tests/visual/listener-guitar.json";
 import p3TransitionMatrix from "../tests/visual/p3-transition-matrix.json";
 import {
@@ -170,6 +171,7 @@ import {
   COMMON_GROUND,
   COMMON_PATTERNS,
   EM_STUDY,
+  FRET_CHECK,
   GESTURE_STUDY,
   VOICE_STUDY,
   commonGround,
@@ -245,6 +247,7 @@ const library = $derived(
         WRITING_STUDY,
         VOICE_STUDY,
         COMMON_GROUND,
+        FRET_CHECK,
         ...personal.map((e) => e.song),
       ]
     : HIGHWAY_SONGS,
@@ -1180,8 +1183,20 @@ const guitarWarmup = {
 const guitarPlaylist = parseImportedPlaylistJson(
   JSON.stringify(listenerGuitar),
 );
+const fretWarmup = {
+  id: "fret-check",
+  category: "warmup",
+  title: "Fret & Chord Check",
+  meta: "42 notes from low E to high E, then C, Em, G, G5, Am7 and Dm7 · 60 BPM at 1×",
+} as const;
+const warmupPlaylists = new Map<string, typeof guitarPlaylist>([
+  [fretWarmup.id, parseImportedPlaylistJson(JSON.stringify(fretCheckPlaylist))],
+  [guitarWarmup.id, guitarPlaylist],
+  [p3Warmup.id, p3WarmupPlaylist],
+] as const);
 // `library` also holds the player's own songs.
 const libraryCatalog: readonly CatalogItem[] = $derived([
+  fretWarmup,
   guitarWarmup,
   p3Warmup,
   chordWarmup,
@@ -1253,12 +1268,7 @@ function addFromLibrary(id: string): void {
         createPlaylistEntry({ category: "chord", root: selectedRoot, quality }),
       );
     } else {
-      const playlist =
-        id === guitarWarmup.id
-          ? guitarPlaylist
-          : id === p3Warmup.id
-            ? p3WarmupPlaylist
-            : null;
+      const playlist = warmupPlaylists.get(id);
       if (!playlist) return;
       additions = playlist.entries.map(({ artifact }) =>
         createPlaylistEntry(artifact),
@@ -1512,7 +1522,8 @@ function loadPlaylistEntry(entry: PlaylistEntry): boolean {
     if (!segment) return false;
     if (!sessionActive) {
       pausePlayback();
-      localTempo = undefined;
+      localTempo =
+        segment.score?.id === FRET_CHECK.id ? FRET_CHECK.bpm : undefined;
       waitMode = false;
     } else pendingPlay++;
     sessionTimeline = transport.getTimeline();

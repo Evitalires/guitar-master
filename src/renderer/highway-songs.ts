@@ -1210,5 +1210,28 @@ function buildVoices() {
   };
 }
 export const VOICE_STUDY: HighwaySong = buildVoices();
+
+function buildFretCheck(): HighwaySong {
+  const frets = [0, 3, 5, 7, 9, 12, 15];
+  const beats = HIGHWAY_OPEN_MIDI.length * frets.length * 2;
+  const writer = studyWriter(
+    "listener-fret-check",
+    Array(beats / 4).fill(""),
+    60,
+  );
+  HIGHWAY_OPEN_MIDI.forEach((_, string) => {
+    for (const fret of frets) {
+      writer.play(
+        2,
+        HIGHWAY_OPEN_MIDI.map((_, i) => (i === string ? fret : null)),
+      );
+    }
+  });
+  return writer.finish(
+    "Six Strings · Fret Check",
+    "Low E to high E · 0, 3, 5, 7, 9, 12, 15",
+  );
+}
+export const FRET_CHECK = buildFretCheck();
 export const EM_STUDY = buildEmStudy();
 export const GESTURE_STUDY = buildGestureStudy();

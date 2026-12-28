@@ -115,6 +115,10 @@ En listenertest.json, a 48 kHz y 3000 ms por negra sin calibración temporal, la
 
 En las primeras escalas de Do y Re, 25 de 59 intentos superaron ±35 cents respecto a la nota más cercana. Pendiente contrastar al aire y al traste 12 con afinador independiente. Common Ground registró 25/32 ataques escritos coincidentes. En el Do mayor aislado, el espectro sostenido contenía las cinco alturas y un Si5 compatible con el tercer armónico del Mi4. La reevaluación admite ese parcial con apoyo independiente de la tríada. Controles negativos con Si adicional y Sol ausente. Se eliminó la superposición del aviso de acorde con la etiqueta del Highway visible a 4:47 del vídeo. Falta repetir con guitarra física. LS.8 sigue abierta.
 
+### LS.8 · Prueba por traste
+
+Playlist → Library → Warm-ups → Fret & Chord Check añade [siete entradas](../../tests/visual/fret-check.json). Para la toma aislada, comenzar con la cola vacía y seleccionar 1×. De Mi grave a Mi agudo, tocar en cada cuerda los trastes 0, 3, 5, 7, 9, 12 y 15 durante dos negras cada uno. Siguen C, Em, G, G5, Am7 y Dm7 durante cuatro negras por acorde. A 60 BPM son 108 segundos más cuenta previa. Al añadir a una sesión en curso se conserva su tempo. Chrome verificó la carga desde Warm-ups y el tempo inicial de la sesión nueva. Pendiente comparación física con afinador independiente.
+
 ## Ejecución y criterios de salida
 
 Cada paso depende del anterior. Antes de corregir, reproducir el fallo en una prueba. Verificar el contrato en producción, documentar resultados y conservar un commit local recuperable por paso. Detenerse ante cambios de ADR, fallos sin resolución clara o necesidad de adelantar P5–P7.

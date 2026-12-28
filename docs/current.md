@@ -9,7 +9,7 @@
 - [F2-01](phase-2.md) abierto. Chrome conserva foco a 667/844. [Pendientes](phase-2-6-validation.md): visual, móvil, glifos, técnicas y escucha.
 - Staff pitch: guitarra/concierto (ADR-012). [Progreso](progress.md), [modelos](model-routing.md).
 - [PL-PLAYLIST](phase-0/roadmap.md#iniciativa--practice-lab--unified-playlist-system-pl-playlist): PL-P3–P5 aprobados; PL-P6 implementado, falta aprobación visual.
-- UST P3 falta guitarra, P4 en revisión. [LS.8](phase-0/listener-stabilization.md) abierta. Guitar Validation en Warm-ups. Etiquetas integradas.
+- UST P3 falta guitarra, P4 en revisión. [LS.8](phase-0/listener-stabilization.md) abierta. Warm-ups incluye Guitar Validation y Fret & Chord Check.
 - [Chromatic Ink — Deep Dark](phase-0/roadmap.md#iniciativa--chromatic-ink--deep-dark): V0 aprobado; V1 en worktree `feature/chromatic-ink-deep-dark`.
 
 Actualiza al cambiar fase o bloqueos. Máx. 1400 car.; historia en progress.md.

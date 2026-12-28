@@ -479,6 +479,35 @@ async function run() {
     "Guitar warm-up timeline",
   );
   await report("Guitar Validation added from Warm-ups · 292 beats");
+  click(app, '[data-part="Routine.Close"]');
+  await sleep(100);
+  click(app, '[data-part="Playlist.Clear"]');
+  await sleep(100);
+  click(app, '[data-part="Routine.Open"]');
+  await sleep(100);
+  click(app, '[data-part="Routine.Browse"]');
+  await until(
+    () => app.querySelector('[data-part="Routine.Filter.warmup"]'),
+    "Fret check library",
+  );
+  click(app, '[data-part="Routine.Filter.warmup"]');
+  await until(
+    () => app.querySelector('[aria-label="Add Fret & Chord Check"]'),
+    "Fret check warm-up",
+  );
+  click(app, '[aria-label="Add Fret & Chord Check"]');
+  await until(
+    () =>
+      app
+        .querySelector('[data-part="Timeline.Seek"]')
+        ?.getAttribute("aria-valuemax") === "108",
+    "Fret check duration",
+  );
+  if (
+    app.querySelector<HTMLInputElement>('[aria-label="Tempo"]')?.value !== "60"
+  )
+    throw Error("Fret check tempo");
+  await report("Fret & Chord Check · 108 beats at 60 BPM");
   host.src = "/uistyleguide#sg-mock-loop";
   await until(
     () => host.contentDocument?.querySelector('[aria-label="Play mock loop"]'),

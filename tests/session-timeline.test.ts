@@ -4,12 +4,49 @@ import {
   createPlaylistEntry,
   createPlaylistState,
 } from "../src/engine/playlist";
-import { HIGHWAY_SONGS, type HighwaySong } from "../src/renderer/highway-songs";
+import {
+  FRET_CHECK,
+  HIGHWAY_SONGS,
+  type HighwaySong,
+} from "../src/renderer/highway-songs";
 import {
   compileSessionTimeline,
   findSegmentAtBeat,
   segmentOwnsBeat,
 } from "../src/renderer/session-timeline";
+import { parseImportedPlaylistJson } from "../src/storage/db";
+import fretPlaylist from "./visual/fret-check.json";
+
+it("plays seven two-second targets per string then six four-beat chords", () => {
+  const playlist = parseImportedPlaylistJson(JSON.stringify(fretPlaylist));
+  if (!playlist) throw Error("Invalid fret check");
+  const timeline = compileSessionTimeline(playlist, {
+    stage: 3,
+    resolveSong: (id) => (id === FRET_CHECK.id ? FRET_CHECK : undefined),
+  });
+  expect(timeline.totalBeats).toBe(108);
+  expect(timeline.segments.map((s) => s.startBeat)).toEqual([
+    0, 84, 88, 92, 96, 100, 104,
+  ]);
+  const notes = timeline.segments[0]?.score?.notes;
+  expect(FRET_CHECK.bpm).toBe(60);
+  expect(notes).toHaveLength(42);
+  [40, 45, 50, 55, 59, 64].forEach((open, string) => {
+    [0, 3, 5, 7, 9, 12, 15].forEach((fret, i) => {
+      const index = string * 7 + i;
+      expect(notes?.[index]).toMatchObject({
+        string,
+        fret,
+        midi: open + fret,
+        beat: index * 2,
+        duration: 2,
+      });
+    });
+  });
+  expect(
+    timeline.segments.slice(1).map((s) => s.score?.notes[0]?.chord),
+  ).toEqual(["C", "Em", "G", "G5", "Am7", "Dm7"]);
+});
 
 const scaleArtifact: PlaylistArtifact = {
   category: "scale",
