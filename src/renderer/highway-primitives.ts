@@ -226,8 +226,27 @@ export interface NotePillOptions {
 }
 
 export type AttackState = "hit" | "missed" | "ghost";
-export type PerformanceLabel = "Early" | "Late" | "Wrong" | "Correct!";
+export type PerformanceLabel =
+  | "Heard"
+  | "Early"
+  | "Late"
+  | "Wrong"
+  | "Correct!";
 const PITCH_FONT = "700 15.6px system-ui, sans-serif";
+export function feedbackCenter(
+  x: number,
+  span: number,
+  half: number,
+  line: number,
+  width: number,
+  slab = false,
+) {
+  if (x + span <= line || x >= width || width - line < 2 * half + 4) return;
+  return Math.min(
+    width - half,
+    Math.max(line + half + 4, x + Math.min(span / 2, slab ? 72 : 40)),
+  );
+}
 export function performanceText(label: PerformanceLabel, heard?: string) {
   return heard ? `${label} · ${heard}` : label;
 }
@@ -239,11 +258,13 @@ export function drawPerformanceLabel(
   heard?: string,
 ) {
   const tone =
-    label === "Correct!"
-      ? PALETTE.colorSecondary
-      : label === "Wrong"
-        ? PALETTE.colorDanger
-        : PALETTE.colorPrimary;
+    label === "Heard"
+      ? PALETTE.textPrimary
+      : label === "Correct!"
+        ? PALETTE.colorSecondary
+        : label === "Wrong"
+          ? PALETTE.colorDanger
+          : PALETTE.colorPrimary;
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -277,7 +298,7 @@ export function recordVerdict(
   const heardPitches = new Map(current.heardPitches);
   for (const id of ids) {
     const prior = labels.get(id);
-    if (prior && prior !== "Wrong") continue;
+    if (prior && prior !== "Wrong" && prior !== "Heard") continue;
     labels.set(id, label);
     if (heard && ids.length === 1) heardPitches.set(id, heard);
     else heardPitches.delete(id);
@@ -1909,7 +1930,9 @@ export function drawHighwayScene(
   ) {
     if (!frame || frame.lap + lap !== frame.marks.lap) return;
     const label = frame.marks.labels?.get(id);
-    if (!label || x + span < 0 || x >= width) return;
+    if (!label || x >= width) return;
+    const line = projectTravelPoint(HIGHWAY_HIT_LATERAL, z, 0, projection).x;
+    if (x + span <= line) return;
     const row = projectFretboardRow(z, projection);
     const clearance = slab
       ? Math.max(18, options.extrusion ?? 7)
@@ -1920,10 +1943,8 @@ export function drawHighwayScene(
     const half =
       Math.ceil(ctx.measureText(performanceText(label, heard)).width / 2) + 4;
     ctx.restore();
-    const center = Math.max(
-      half,
-      Math.min(width - half, x + Math.min(span / 2, slab ? 72 : 40)),
-    );
+    const center = feedbackCenter(x, span, half, line, width, slab);
+    if (center === undefined) return;
     const gap = slab ? 11 : 0;
     let bottom = Math.max(21, row.y - clearance - gap);
     while (

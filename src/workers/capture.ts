@@ -158,6 +158,7 @@ export class CaptureAnalyzer {
 
   private strumOnset: number | null = null;
   setStudy(enabled: boolean) {
+    if (enabled === this.study) return;
     this.study = enabled;
     this.review = undefined;
     this.sustainOnset = null;
@@ -286,13 +287,9 @@ export class CaptureAnalyzer {
           const peaks = spectralPeaks(this.window, this.rate);
           if (inspectBass) {
             frame.bassCandidate = supportedBass(upper, peaks);
-            // The initial window may still contain pre-attack samples.
-            // Both following full windows must resolve the fundamental.
-            const support = octaveSupport(
-              upper,
-              peaks,
-              frame.endFrame - frame.attackSample < WINDOW,
-            );
+            // Missing fundamentals can raise doubt but cannot award a hit.
+            // Both subsequent full windows must resolve the fundamental.
+            const support = octaveSupport(upper, peaks, true);
             if (!frame.bassCandidate && support > 0) {
               frame.bassAmbiguity = upper - 12;
               this.review = {
@@ -476,7 +473,20 @@ export class CaptureAnalyzer {
         for (const [index, sample] of block.entries()) {
           run = Math.abs(sample) >= trigger ? run + 1 : 0;
           if (run !== ONSET_RUN) continue;
-          this.onset = this.nextFrame - STEP + index - ONSET_RUN + 1;
+          const candidate = this.nextFrame - STEP + index - ONSET_RUN + 1;
+          // A block can straddle the rearm boundary. A candidate inside
+          // the refractory interval cannot later become a valid attack,
+          // so it must not cancel a pending strum's sustain either.
+          if (
+            this.polyphonic ||
+            candidate - this.lastAttack >= this.rate * REARM_SECONDS
+          )
+            this.onset = candidate;
+          else {
+            // Consume the rise so the next block cannot retrigger it.
+            this.olderRms = rms;
+            this.quiet = 0;
+          }
           break;
         }
         if (this.onset === null) return this.analysis(rms, null);

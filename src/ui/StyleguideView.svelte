@@ -23,6 +23,7 @@ import {
   type TimingFeedbackTone,
   drawHighwayScene,
   recordHighwayMark,
+  recordVerdict,
 } from "../renderer/highway-primitives";
 import {
   type CameraMove,
@@ -547,10 +548,14 @@ function performanceSpecimen(canvas: HTMLCanvasElement) {
   let marks: ReturnType<typeof recordHighwayMark> | undefined;
   for (const [index, label] of [
     [12, "Correct!"],
-    [14, "Late"],
+    [14, "Heard"],
     [16, "Wrong"],
     [25, "Early"],
   ] as const) {
+    if (label === "Heard") {
+      marks = recordVerdict(marks, 0, [`ember-${index}`], label);
+      continue;
+    }
     marks = recordHighwayMark(
       marks,
       0,
@@ -569,7 +574,7 @@ function performanceSpecimen(canvas: HTMLCanvasElement) {
     songLoopBeats: length,
     songStartX: SONG_GUTTER + 80,
     showTimingBadge: false,
-    scroll: (7.5 * HIGHWAY_TRAVEL_SPAN) / length - HIGHWAY_HIT_LATERAL,
+    scroll: (8 * HIGHWAY_TRAVEL_SPAN) / length - HIGHWAY_HIT_LATERAL,
     performanceFrame: {
       marks: { ...marks, heardPitches },
       lap: 0,

@@ -271,3 +271,33 @@ test("bounded trace keeps signed timing and clock sample age", () => {
   expect(report.dropped).toBe(2);
   expect(report.attempts[0]).toMatchObject({ atMs: 100, stageAgeMs: 20 });
 });
+
+test("delayed octave decisions keep delivery time separate from stage age", () => {
+  const trace = start();
+  trace.stage(1500, 0.6);
+  const attempt = trace.attempt(
+    1100,
+    "Pitch only",
+    1000,
+    {
+      type: "analysis",
+      frequency: 220,
+      reading: frequencyToPitchReading(220),
+      threshold: 0.006,
+      clarity: 0.99,
+      rms: 0.06,
+      chroma: null,
+      attackSample: 0,
+      endFrame: 7168,
+      deliveredMs: 1250,
+    },
+    undefined,
+    1510,
+  );
+  expect(attempt).toMatchObject({
+    stageAgeMs: 10,
+    deliveryLagMs: 150,
+    decisionLagMs: 410,
+    heard: "A3",
+  });
+});

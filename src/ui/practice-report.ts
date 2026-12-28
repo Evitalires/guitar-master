@@ -68,6 +68,7 @@ type Attempt = {
   source: Source;
   atMs: number;
   deliveryLagMs: number | null;
+  decisionLagMs?: number;
   heard: string | null;
   cents: number | null;
   clarity: number | null;
@@ -238,6 +239,7 @@ export class PracticeTrace {
     quarterMs: number,
     input?: DspAnalysisMessage & { deliveredMs: number },
     revisionIndex?: number,
+    decisionAt = input?.deliveredMs ?? at,
   ) {
     const a: Attempt = {
       source: input ? "mic" : "tap",
@@ -253,15 +255,14 @@ export class PracticeTrace {
       decision: "candidate",
       mode,
       quarterMs,
+      decisionLagMs: input ? round(decisionAt - at) : undefined,
       stageBeat: this.stageBeat,
       attackBeat: null,
       requestedFloor: null,
       floorString: null,
       calibrated: false,
       stageAgeMs:
-        this.stageTime === null
-          ? null
-          : round((input?.deliveredMs ?? at) - this.stageTime),
+        this.stageTime === null ? null : round(decisionAt - this.stageTime),
     };
     const prior = this.attempts.at(-1);
     if (

@@ -4,6 +4,7 @@ import {
   chordChevronDirection,
   chordChevronPhase,
   drawPerformanceLabel,
+  feedbackCenter,
   highwayBadge,
   highwayMark,
   hitLinePress,
@@ -15,6 +16,22 @@ import {
 import { HIGHWAY_HIT_LATERAL } from "../src/renderer/highway-projection";
 
 describe("detected pitch feedback", () => {
+  it("clears trailing labels at the hit line and reserves the text width", () => {
+    expect(feedbackCenter(40, 40, 45, 80, 320)).toBeUndefined();
+    expect(feedbackCenter(41, 40, 45, 80, 320)).toBe(129);
+    expect(feedbackCenter(300, 40, 45, 80, 320)).toBe(275);
+    expect(feedbackCenter(0, 110, 45, 80, 159)).toBeUndefined();
+  });
+  it("keeps uncertain pitch unscored and replaceable", () => {
+    const heard = recordVerdict(undefined, 1, ["a"], "Heard", "A3");
+    expect(heard.events.size).toBe(0);
+    expect(performanceText("Heard", heard.heardPitches?.get("a"))).toBe(
+      "Heard · A3",
+    );
+    const fixed = recordVerdict(heard, 1, ["a"], "Correct!", "A2");
+    expect(fixed.labels?.get("a")).toBe("Correct!");
+    expect(fixed.heardPitches?.get("a")).toBe("A2");
+  });
   it("updates the pitch with its verdict and clears it on a new lap or tap", () => {
     const wrong = recordVerdict(undefined, 0, ["n"], "Wrong", "G4");
     expect(wrong.heardPitches?.get("n")).toBe("G4");

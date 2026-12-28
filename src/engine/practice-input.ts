@@ -137,10 +137,20 @@ export function bassRecheck(
 export function sustainedRevision(
   attack: DspAnalysisMessage,
   expected: number,
+  monitorRate?: number,
 ) {
   let last = attack.endFrame;
   let level = attack.rms;
   let count = 0;
+  // In pitch-only mode a weak transient can lead the main attack.
+  // Discard its pitch history and require four new clear readings.
+  let settling =
+    monitorRate !== undefined &&
+    attack.attackSample !== null &&
+    attack.threshold !== null &&
+    attack.rms < 2 * attack.threshold
+      ? attack.attackSample + monitorRate * 0.15
+      : -1;
   return (frame: DspAnalysisMessage) => {
     if (
       frame.attackSample !== null ||
@@ -149,11 +159,17 @@ export function sustainedRevision(
       !(
         frame.rms >= frame.threshold &&
         frame.rms < 0.95 &&
-        frame.rms < level * 1.9
+        (frame.rms < level * 1.9 || frame.endFrame < settling)
       )
     )
       return "stop";
     last = frame.endFrame;
+    if (frame.rms >= level * 1.9) {
+      count = 0;
+      level = frame.rms;
+      settling = -1;
+      return "wait";
+    }
     level = frame.rms;
     const pitch = frame.reading;
     count =

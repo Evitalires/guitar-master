@@ -603,6 +603,7 @@ let micMessage = $state("Tap a note to practice, or connect your guitar");
 let micLevel = $state(0);
 let micClipping = $state(false);
 let liveNote = $state<number | null>(null);
+let resolvedBass: number | undefined;
 const studyView = $derived(
   studyDisplay(
     lab && mixedStudy && !simulating ? saved.studyDetail : "detailed",
@@ -1435,6 +1436,7 @@ function markNote(
 }
 
 function clearResults(newLap = false) {
+  resolvedBass = undefined;
   pendingBass = undefined;
   listener =
     (mixedStudy || playlistChord) && studyScore
@@ -2685,6 +2687,7 @@ function handleMicAnalysis(snapshot: MicAnalysisSnapshot): void {
   )
     return;
   lastAttack = snapshot.attackSample;
+  resolvedBass = undefined;
   if (simulating) return;
   const rawMs = (snapshot.attackSample * 1000) / audio.sampleRate;
   const input = classifyInput(snapshot, audio.sampleRate, {
@@ -2830,7 +2833,13 @@ function handleMicAnalysis(snapshot: MicAnalysisSnapshot): void {
     ) {
       const start = segmentStart;
       const sampleRate = audio.sampleRate;
-      const revision = sustainedRevision(snapshot, note.midi);
+      const revision = sustainedRevision(
+        snapshot,
+        note.midi,
+        input.mode === "monitor" && monitorLabel === "Pitch only"
+          ? sampleRate
+          : undefined,
+      );
       const deadline = Math.min(
         note.beat + note.duration,
         noteDeadline(practiceNotes, index, player.end),
@@ -2922,6 +2931,7 @@ function applyMicAnalysis(
     player.clock.millisecondsPerQuarter(),
     snapshot,
     revised ? settledIndex : undefined,
+    nowMs(),
   );
   if (attempt) {
     attempt.requestedFloor = floor;
@@ -3013,6 +3023,14 @@ function applyMicAnalysis(
   const label = written ? `${written.noteName}${written.octave}` : undefined;
   const heardMidi =
     event.kind === "note" ? snapshot.reading?.nearestMidi : undefined;
+  if (
+    heardMidi !== undefined &&
+    snapshot.clarity >= 0.9 &&
+    snapshot.rms < 0.95
+  ) {
+    liveNote = heardMidi;
+    resolvedBass = snapshot.bassCandidate === heardMidi ? heardMidi : undefined;
+  }
   const observation: LiveCue =
     matched && event.kind === "chord"
       ? { tone: "match", text: "Chord match" }
@@ -3088,7 +3106,18 @@ const monitorLabel = $derived(
 );
 function handleMicSignal(snapshot: MicSignalSnapshot): void {
   if (tuningOpen && micStatus === "listening") tuner?.signal(snapshot);
-  liveNote = micStatus === "listening" ? snapshot.midi : null;
+  // The worker meter still carries the original upper partial after
+  // octave recovery. Keep the resolved pitch only for this sounding note.
+  if (
+    !isPlaying ||
+    tuningOpen ||
+    snapshot.midi === null ||
+    (resolvedBass !== undefined &&
+      snapshot.midi !== resolvedBass &&
+      snapshot.midi !== resolvedBass + 12)
+  )
+    resolvedBass = undefined;
+  liveNote = micStatus === "listening" ? (resolvedBass ?? snapshot.midi) : null;
   micLevel = snapshot.level;
   micClipping = snapshot.clipping;
   micPitchClarity = snapshot.pitchClarity;
@@ -3097,6 +3126,7 @@ function handleMicSignal(snapshot: MicSignalSnapshot): void {
 function handleMicStatus(status: MicStatus, message: string): void {
   pendingBass = undefined;
   if (status !== "listening") {
+    resolvedBass = undefined;
     intonation = undefined;
     calibrationSession = false;
     pendingPickup = undefined;
