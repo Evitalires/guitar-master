@@ -6,6 +6,7 @@ interface Props {
   max?: number;
   step?: number;
   unit?: string;
+  variant?: "surface" | "quiet";
   disabled?: boolean;
   id?: string;
   hideLabel?: boolean;
@@ -22,6 +23,7 @@ let {
   max = 100,
   step = 1,
   unit = "",
+  variant = "surface",
   disabled = false,
   id = uid,
   hideLabel = false,
@@ -35,7 +37,7 @@ function handleInput(event: Event & { currentTarget: HTMLInputElement }): void {
 }
 </script>
 
-<div class="ui-slider" class:disabled class:compact={hideLabel} data-part={dataPart}>
+<div class="ui-slider {variant}" class:disabled class:compact={hideLabel} data-part={dataPart}>
   <div class="ui-slider-head">
     {#if !hideLabel}
       <label class="ui-slider-label" for={id}>{label}</label>
@@ -96,6 +98,15 @@ function handleInput(event: Event & { currentTarget: HTMLInputElement }): void {
     min-height: 28px;
     accent-color: var(--color-primary);
     cursor: pointer;
+  }
+
+  .ui-slider.quiet .ui-slider-input {
+    accent-color: var(--text-muted);
+  }
+
+  .ui-slider.quiet:hover .ui-slider-input,
+  .ui-slider.quiet .ui-slider-input:focus-visible {
+    accent-color: var(--color-primary);
   }
 
   .ui-slider-input:focus-visible {

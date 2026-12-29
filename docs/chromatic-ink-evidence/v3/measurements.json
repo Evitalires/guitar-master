@@ -1,0 +1,422 @@
+[
+  {
+    "kind": "single",
+    "song": "ode-to-joy",
+    "width": 1440,
+    "height": 900,
+    "theme": "dark",
+    "before": "1440-dark-single-before.png",
+    "after": "1440-dark-single-after.png",
+    "clip": [814, 440],
+    "canvas": [788, 240],
+    "overflow": [
+      {
+        "page": 0,
+        "stage": 0
+      },
+      {
+        "page": 0,
+        "stage": 0
+      }
+    ],
+    "isolated": true,
+    "counts": {
+      "measures": 2,
+      "beats": 4,
+      "subdivisions": 0,
+      "strings": 6
+    },
+    "sameGeometry": {
+      "box": true,
+      "measures": true,
+      "beats": true,
+      "strings": true,
+      "foregroundPaths": true
+    }
+  },
+  {
+    "kind": "chord",
+    "song": "gestures",
+    "width": 1440,
+    "height": 900,
+    "theme": "dark",
+    "before": "1440-dark-chord-before.png",
+    "after": "1440-dark-chord-after.png",
+    "clip": [814, 440],
+    "canvas": [788, 240],
+    "overflow": [
+      {
+        "page": 0,
+        "stage": 0
+      },
+      {
+        "page": 0,
+        "stage": 0
+      }
+    ],
+    "isolated": true,
+    "counts": {
+      "measures": 2,
+      "beats": 4,
+      "subdivisions": 0,
+      "strings": 6
+    },
+    "sameGeometry": {
+      "box": true,
+      "measures": true,
+      "beats": true,
+      "strings": true,
+      "foregroundPaths": true
+    }
+  },
+  {
+    "kind": "harmony",
+    "song": "amazing-grace",
+    "width": 1440,
+    "height": 900,
+    "theme": "dark",
+    "before": "1440-dark-harmony-before.png",
+    "after": "1440-dark-harmony-after.png",
+    "clip": [814, 440],
+    "canvas": [788, 240],
+    "overflow": [
+      {
+        "page": 0,
+        "stage": 0
+      },
+      {
+        "page": 0,
+        "stage": 0
+      }
+    ],
+    "isolated": true,
+    "counts": {
+      "measures": 3,
+      "beats": 5,
+      "subdivisions": 1,
+      "strings": 6
+    },
+    "sameGeometry": {
+      "box": true,
+      "measures": true,
+      "beats": true,
+      "strings": true,
+      "foregroundPaths": true
+    }
+  },
+  {
+    "kind": "dense",
+    "song": "writing",
+    "width": 1440,
+    "height": 900,
+    "theme": "dark",
+    "before": "1440-dark-dense-before.png",
+    "after": "1440-dark-dense-after.png",
+    "clip": [814, 440],
+    "canvas": [788, 240],
+    "overflow": [
+      {
+        "page": 0,
+        "stage": 0
+      },
+      {
+        "page": 0,
+        "stage": 0
+      }
+    ],
+    "isolated": true,
+    "counts": {
+      "measures": 3,
+      "beats": 6,
+      "subdivisions": 10,
+      "strings": 6
+    },
+    "sameGeometry": {
+      "box": true,
+      "measures": true,
+      "beats": true,
+      "strings": true,
+      "foregroundPaths": true
+    }
+  },
+  {
+    "kind": "single",
+    "song": "ode-to-joy",
+    "width": 768,
+    "height": 430,
+    "theme": "dark",
+    "before": "768-dark-single-before.png",
+    "after": "768-dark-single-after.png",
+    "clip": [588.296875, 317.984375],
+    "canvas": [788, 240],
+    "overflow": [
+      {
+        "page": 0,
+        "stage": 0
+      },
+      {
+        "page": 0,
+        "stage": 0
+      }
+    ],
+    "isolated": true,
+    "counts": {
+      "measures": 2,
+      "beats": 4,
+      "subdivisions": 0,
+      "strings": 6
+    },
+    "sameGeometry": {
+      "box": true,
+      "measures": true,
+      "beats": true,
+      "strings": true,
+      "foregroundPaths": true
+    }
+  },
+  {
+    "kind": "chord",
+    "song": "gestures",
+    "width": 768,
+    "height": 430,
+    "theme": "dark",
+    "before": "768-dark-chord-before.png",
+    "after": "768-dark-chord-after.png",
+    "clip": [588.296875, 317.984375],
+    "canvas": [788, 240],
+    "overflow": [
+      {
+        "page": 0,
+        "stage": 0
+      },
+      {
+        "page": 0,
+        "stage": 0
+      }
+    ],
+    "isolated": true,
+    "counts": {
+      "measures": 2,
+      "beats": 4,
+      "subdivisions": 0,
+      "strings": 6
+    },
+    "sameGeometry": {
+      "box": true,
+      "measures": true,
+      "beats": true,
+      "strings": true,
+      "foregroundPaths": true
+    }
+  },
+  {
+    "kind": "harmony",
+    "song": "amazing-grace",
+    "width": 768,
+    "height": 430,
+    "theme": "dark",
+    "before": "768-dark-harmony-before.png",
+    "after": "768-dark-harmony-after.png",
+    "clip": [588.296875, 317.984375],
+    "canvas": [788, 240],
+    "overflow": [
+      {
+        "page": 0,
+        "stage": 0
+      },
+      {
+        "page": 0,
+        "stage": 0
+      }
+    ],
+    "isolated": true,
+    "counts": {
+      "measures": 3,
+      "beats": 5,
+      "subdivisions": 1,
+      "strings": 6
+    },
+    "sameGeometry": {
+      "box": true,
+      "measures": true,
+      "beats": true,
+      "strings": true,
+      "foregroundPaths": true
+    }
+  },
+  {
+    "kind": "dense",
+    "song": "writing",
+    "width": 768,
+    "height": 430,
+    "theme": "dark",
+    "before": "768-dark-dense-before.png",
+    "after": "768-dark-dense-after.png",
+    "clip": [588.296875, 317.984375],
+    "canvas": [788, 240],
+    "overflow": [
+      {
+        "page": 0,
+        "stage": 0
+      },
+      {
+        "page": 0,
+        "stage": 0
+      }
+    ],
+    "isolated": true,
+    "counts": {
+      "measures": 3,
+      "beats": 6,
+      "subdivisions": 10,
+      "strings": 6
+    },
+    "sameGeometry": {
+      "box": true,
+      "measures": true,
+      "beats": true,
+      "strings": true,
+      "foregroundPaths": true
+    }
+  },
+  {
+    "kind": "harmony",
+    "song": "amazing-grace",
+    "width": 1024,
+    "height": 680,
+    "theme": "dark",
+    "before": "1024-dark-harmony-before.png",
+    "after": "1024-dark-harmony-after.png",
+    "clip": [648, 423.234375],
+    "canvas": [622, 240],
+    "overflow": [
+      {
+        "page": 0,
+        "stage": 0
+      },
+      {
+        "page": 0,
+        "stage": 0
+      }
+    ],
+    "isolated": true,
+    "counts": {
+      "measures": 2,
+      "beats": 4,
+      "subdivisions": 1,
+      "strings": 6
+    },
+    "sameGeometry": {
+      "box": true,
+      "measures": true,
+      "beats": true,
+      "strings": true,
+      "foregroundPaths": true
+    }
+  },
+  {
+    "kind": "harmony",
+    "song": "amazing-grace",
+    "width": 360,
+    "height": 260,
+    "theme": "dark",
+    "before": "360-dark-harmony-before.png",
+    "after": "360-dark-harmony-after.png",
+    "clip": [280, 151.34375],
+    "canvas": [788, 240],
+    "overflow": [
+      {
+        "page": 0,
+        "stage": 0
+      },
+      {
+        "page": 0,
+        "stage": 0
+      }
+    ],
+    "isolated": true,
+    "counts": {
+      "measures": 3,
+      "beats": 5,
+      "subdivisions": 1,
+      "strings": 6
+    },
+    "sameGeometry": {
+      "box": true,
+      "measures": true,
+      "beats": true,
+      "strings": true,
+      "foregroundPaths": true
+    }
+  },
+  {
+    "kind": "harmony",
+    "song": "amazing-grace",
+    "width": 1440,
+    "height": 900,
+    "theme": "light",
+    "before": "1440-light-harmony-before.png",
+    "after": "1440-light-harmony-after.png",
+    "clip": [814, 440],
+    "canvas": [788, 240],
+    "overflow": [
+      {
+        "page": 0,
+        "stage": 0
+      },
+      {
+        "page": 0,
+        "stage": 0
+      }
+    ],
+    "isolated": true,
+    "counts": {
+      "measures": 3,
+      "beats": 5,
+      "subdivisions": 1,
+      "strings": 6
+    },
+    "sameGeometry": {
+      "box": true,
+      "measures": true,
+      "beats": true,
+      "strings": true,
+      "foregroundPaths": true
+    }
+  },
+  {
+    "kind": "harmony",
+    "song": "amazing-grace",
+    "width": 768,
+    "height": 430,
+    "theme": "light",
+    "before": "768-light-harmony-before.png",
+    "after": "768-light-harmony-after.png",
+    "clip": [588.296875, 317.984375],
+    "canvas": [788, 240],
+    "overflow": [
+      {
+        "page": 0,
+        "stage": 0
+      },
+      {
+        "page": 0,
+        "stage": 0
+      }
+    ],
+    "isolated": true,
+    "counts": {
+      "measures": 3,
+      "beats": 5,
+      "subdivisions": 1,
+      "strings": 6
+    },
+    "sameGeometry": {
+      "box": true,
+      "measures": true,
+      "beats": true,
+      "strings": true,
+      "foregroundPaths": true
+    }
+  }
+]

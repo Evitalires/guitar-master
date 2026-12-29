@@ -8,8 +8,8 @@
 - [Grabado](engraving-investigation.md): B2 aprobado (2026-12-22), compacto en Practice Lab y Mock Loop; faltan composición/dispositivo.
 - [F2-01](phase-2.md) abierto. Chrome conserva foco a 667/844. [Pendientes](phase-2-6-validation.md): visual, móvil, glifos, técnicas y escucha.
 - Staff pitch: guitarra/concierto (ADR-012). [Progreso](progress.md), [modelos](model-routing.md).
-- [PL-PLAYLIST](phase-0/roadmap.md#iniciativa--practice-lab--unified-playlist-system-pl-playlist): PL-P3–P5 aprobados; PL-P6 implementado, falta aprobación visual.
+- [PL-PLAYLIST](phase-0/roadmap.md#iniciativa--practice-lab--unified-playlist-system-pl-playlist): PL-P3–P6 aprobados. Pendientes PL-P7 y PL-P8.
 - UST P3 falta guitarra. P4 aprobado visualmente. P5 en Warm-ups. [LS.8](phase-0/listener-stabilization.md) antes de cerrar P7 con guitarra nueva. [P6–7](phase-0/ust-p6-p7.md) verificados por software.
-- [Chromatic Ink — Deep Dark](phase-0/roadmap.md#iniciativa--chromatic-ink--deep-dark): V0 aprobado; V1 en worktree `feature/chromatic-ink-deep-dark`.
+- [Chromatic Ink — Deep Dark](phase-0/roadmap.md#iniciativa--chromatic-ink--deep-dark): V0–V7 integrados y verificados en `integration/chromatic-ink`.
 
 Máx. 1400 caracteres.

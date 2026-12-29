@@ -238,7 +238,12 @@ describe("core UI components", () => {
     expect(styleguide).toContain("ChordSlab");
     expect(styleguide).toContain("FretboardPlane");
     expect(styleguide).toContain("Playhead, Jump Arc &amp; Timing Feedback");
-    expect(styleguide).toContain("Assembled sandbox");
+    expect(styleguide).toContain('id="sg-deep-dark"');
+    expect(styleguide).toContain('id="sg-mock-loop"');
+    expect(styleguide).toContain("bind:checked={refinedGrid}");
+    expect(styleguide.indexOf('class="sg-ref-cluster"')).toBeGreaterThan(
+      styleguide.indexOf('id="sg-mock-loop"'),
+    );
     expect(styleguide).toContain("highwayViewMode");
     expect(styleguide).toContain("standard-fret");
     expect(styleguide).not.toContain("TAB + Notes");
@@ -501,6 +506,163 @@ describe("core UI components", () => {
     ).text();
     expect(data).toContain("Muted Chugs");
     expect(data).toContain("Ghost Sway");
+  });
+
+  it("shows the approved Deep Dark surface hierarchy with shared tokens", async () => {
+    const styleguide = await Bun.file(
+      new URL("../src/ui/StyleguideView.svelte", import.meta.url),
+    ).text();
+
+    expect(styleguide).toContain("Deep Dark surface hierarchy");
+    expect(styleguide.indexOf("Deep Dark surface hierarchy")).toBeLessThan(
+      styleguide.indexOf("1–7 degree palette"),
+    );
+    for (const [label, token] of [
+      ["Canvas", "--bg-canvas"],
+      ["Stage", "--bg-stage"],
+      ["Panel", "--bg-surface"],
+      ["Interactive", "--bg-interactive"],
+      ["Elevated", "--bg-elevated"],
+      ["Subtle border", "--border-subtle"],
+    ] as const) {
+      expect(styleguide).toContain(`<strong>${label}</strong>`);
+      expect(styleguide).toContain(`<code>${token}</code>`);
+      expect(styleguide).toContain(`background: var(${token})`);
+    }
+  });
+
+  it("declares V2 control variants, states and accessible contracts", async () => {
+    const button = await readComponent("Button.svelte");
+    for (const variant of ["primary", "secondary", "ghost", "danger"]) {
+      expect(button).toContain(`.${variant} {`);
+    }
+    expect(button).toContain(".ghost:hover:not(:disabled)");
+    expect(button).toContain(".ghost:active:not(:disabled)");
+    expect(button).toContain(".button:focus-visible");
+    expect(button).toContain(".button:disabled");
+    expect(button).toContain("ariaLabel");
+
+    const iconBadge = await readComponent("IconBadge.svelte");
+    expect(iconBadge).toContain(
+      '"primary" | "secondary" | "tertiary" | "danger" | "neutral"',
+    );
+    expect(iconBadge).toContain('"surface" | "ghost"');
+    expect(iconBadge).toContain('class="badge {tone} {appearance}"');
+    expect(iconBadge).toContain(".badge.ghost");
+    expect(iconBadge).toContain("aria-label={label}");
+    expect(iconBadge).toContain("aria-pressed={active}");
+    expect(iconBadge).toContain("title={label}");
+    expect(iconBadge).toContain(".badge:focus-visible");
+    expect(iconBadge).toContain(".badge:disabled");
+
+    const tabs = await readComponent("Tabs.svelte");
+    expect(tabs).toContain('"filled" | "underline"');
+    expect(tabs).toContain("readonly disabled?: boolean");
+    expect(tabs).toContain("disabled={item.disabled}");
+    expect(tabs).toContain("aria-selected={active}");
+    expect(tabs).toContain(".ui-tabs.underline");
+    expect(tabs).toContain(".ui-tabs.underline .ui-tab.active::after");
+    expect(tabs).toContain(".ui-tab:focus-visible");
+
+    const status = await readComponent("StatusBadge.svelte");
+    expect(status).toContain('"pill" | "dot"');
+    expect(status).toContain('class="status-badge {status} {variant}"');
+    expect(status).toContain(".status-badge.dot");
+    expect(status).toContain(".status-badge.dot::before");
+  });
+
+  it("adds quiet surfaces and described error states to form controls", async () => {
+    const select = await readComponent("Select.svelte");
+    const text = await readComponent("TextField.svelte");
+    const slider = await readComponent("Slider.svelte");
+
+    for (const source of [select, text, slider]) {
+      expect(source).toContain('"surface" | "quiet"');
+    }
+    expect(select).toContain("error?: string");
+    expect(select).toContain("aria-invalid={error");
+    expect(select).toContain("aria-describedby={errorId}");
+    expect(select).toContain(".ui-select.quiet");
+    expect(select).toContain(".ui-select.error");
+    expect(select).toContain(".ui-select-control option");
+    expect(select).toContain("background: var(--bg-elevated)");
+
+    expect(text).toContain("error?: string");
+    expect(text).toContain("aria-invalid={error");
+    expect(text).toContain("aria-describedby={describedBy}");
+    expect(text).toContain(".ui-field.quiet");
+    expect(text).toContain(".ui-field.error");
+    expect(text).toContain(".ui-field-input:focus-visible");
+    expect(text).toContain(".ui-field-input:hover:not(:disabled)");
+
+    expect(slider).toContain(".ui-slider.quiet");
+    expect(slider).toContain("accent-color: var(--color-primary)");
+  });
+
+  it("keeps the chromatic V2 reference Styleguide-only and tokenized", async () => {
+    const theme = await Bun.file(
+      new URL("../src/ui/styles/theme.css", import.meta.url),
+    ).text();
+    const chromatic = [
+      "#df7451",
+      "#e69b47",
+      "#e9c94b",
+      "#b7d45a",
+      "#72bc70",
+      "#42b9a4",
+      "#35b9d7",
+      "#4599cf",
+      "#668acb",
+      "#9389c9",
+      "#ae8ac7",
+      "#c099d0",
+    ] as const;
+    for (const [index, value] of chromatic.entries()) {
+      expect(theme).toContain(`--chromatic-ref-${index + 1}: ${value};`);
+    }
+
+    const styleguide = await Bun.file(
+      new URL("../src/ui/StyleguideView.svelte", import.meta.url),
+    ).text();
+    for (const heading of [
+      "Button · variants &amp; states",
+      "IconBadge · icon-only contract",
+      "Tabs · filled &amp; underline",
+      "Form &amp; selection controls · variants &amp; states",
+      "Chromatic transport reference · visual only",
+    ]) {
+      expect(styleguide).toContain(heading);
+    }
+    expect(styleguide).toContain('variant="ghost"');
+    expect(styleguide).toContain('variant="underline"');
+    expect(styleguide).toContain('variant="dot"');
+    expect(styleguide).toContain('variant="quiet"');
+    expect(styleguide).toContain('error="Add a title before saving"');
+    expect(styleguide).toContain('appearance="ghost"');
+    expect(styleguide).toContain("disabled: true");
+    expect(styleguide).toMatch(/Not\s+wired\s+to\s+playback/);
+    for (let step = 1; step <= 12; step += 1) {
+      expect(styleguide).toContain(`var(--chromatic-ref-${step})`);
+    }
+
+    const clusterStart = styleguide.indexOf('class="sg-ref-cluster"');
+    const clusterEnd = styleguide.indexOf(
+      'class="sg-contract-note"',
+      clusterStart,
+    );
+    expect(clusterStart).toBeGreaterThan(-1);
+    expect(clusterEnd).toBeGreaterThan(clusterStart);
+    const cluster = styleguide.slice(clusterStart, clusterEnd);
+    expect(cluster).toContain('class="sg-ref-separator"');
+    expect(cluster).toContain("<span>Loop</span>");
+    expect(cluster).not.toContain("<button");
+    expect(cluster).not.toContain("onclick");
+    expect(cluster).not.toContain("bind:");
+
+    const app = await Bun.file(
+      new URL("../src/App.svelte", import.meta.url),
+    ).text();
+    expect(app).not.toContain("--chromatic-ref-");
   });
 
   it("matches timeline loop markers to the metronome width", async () => {

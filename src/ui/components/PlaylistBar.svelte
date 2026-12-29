@@ -371,12 +371,14 @@ function handleDragEnd(): void {
     padding: 0 8px;
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
-    background: var(--bg-elevated);
+    background: var(--bg-interactive);
     color: var(--text-primary);
     font-size: 12px;
     font-weight: 500;
     cursor: grab;
   }
+
+  .pl-bar .pl-chip:hover:not(:disabled) { background: var(--bg-elevated); border-color: var(--border-control); }
 
   .pl-bar .pl-chip:active {
     cursor: grabbing;

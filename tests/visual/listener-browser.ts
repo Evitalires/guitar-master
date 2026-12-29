@@ -116,6 +116,25 @@ async function run() {
   const app = frame?.contentDocument;
   const win = frame?.contentWindow as (Window & typeof globalThis) | null;
   if (!app || !win) throw Error("Practice Lab unavailable");
+  const transportPanel = app.querySelector<HTMLElement>(
+    '[data-part="Transport"]',
+  );
+  const presets = app.querySelectorAll(
+    '[data-part="Transport.Presets"] button',
+  );
+  const loopControl = app.querySelector<HTMLElement>(
+    '[data-part="Transport.Loop"]',
+  );
+  if (
+    !transportPanel ||
+    transportPanel.scrollWidth > transportPanel.clientWidth + 1 ||
+    presets.length !== 5 ||
+    [...presets].some((button) => !button.getBoundingClientRect().width) ||
+    !loopControl?.innerText.includes("Loop") ||
+    !loopControl.querySelector("svg")?.getBoundingClientRect().width ||
+    !app.querySelector('[data-part="Transport.Speed"] input[type="range"]')
+  )
+    throw Error("Clipped or missing transport controls");
   // In this isolated document only, feed the worklet from a synthetic
   // stream. Never request the device or a real microphone permission.
   const source = new AudioContext();

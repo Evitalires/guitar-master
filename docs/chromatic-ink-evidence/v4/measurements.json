@@ -1,0 +1,1149 @@
+{
+  "pictures": [
+    {
+      "name": "integrated-1440-dark",
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "rect": {
+        "x": 311,
+        "y": 30458.703125,
+        "width": 1050,
+        "height": 965.375
+      },
+      "colors": [
+        "rgb(11, 15, 23)",
+        "rgb(14, 20, 30)",
+        "rgb(18, 24, 36)",
+        "rgb(25, 34, 49)",
+        "rgb(32, 43, 58)",
+        "rgb(38, 48, 62)"
+      ],
+      "speeds": [
+        ["0.5×", "rgb(156, 163, 175)"],
+        ["0.75×", "rgb(156, 163, 175)"],
+        ["1×", "rgb(16, 185, 129)"],
+        ["1.5×", "rgb(156, 163, 175)"],
+        ["2×", "rgb(156, 163, 175)"]
+      ],
+      "barCount": 12,
+      "overflow": [0, 0, 0],
+      "stage": [814, 440],
+      "isolated": true
+    },
+    {
+      "name": "integrated-1024-dark",
+      "width": 1024,
+      "height": 768,
+      "theme": "dark",
+      "rect": {
+        "x": 291,
+        "y": 31789.3125,
+        "width": 674,
+        "height": 963.515625
+      },
+      "colors": [
+        "rgb(11, 15, 23)",
+        "rgb(14, 20, 30)",
+        "rgb(18, 24, 36)",
+        "rgb(25, 34, 49)",
+        "rgb(32, 43, 58)",
+        "rgb(38, 48, 62)"
+      ],
+      "speeds": [
+        ["0.5×", "rgb(156, 163, 175)"],
+        ["0.75×", "rgb(156, 163, 175)"],
+        ["1×", "rgb(16, 185, 129)"],
+        ["1.5×", "rgb(156, 163, 175)"],
+        ["2×", "rgb(156, 163, 175)"]
+      ],
+      "barCount": 12,
+      "overflow": [0, 0, 0],
+      "stage": [648, 411.140625],
+      "isolated": true
+    },
+    {
+      "name": "integrated-768-dark",
+      "width": 768,
+      "height": 430,
+      "theme": "dark",
+      "rect": {
+        "x": 49.71875,
+        "y": 33388.265625,
+        "width": 668.5625,
+        "height": 830.359375
+      },
+      "colors": [
+        "rgb(11, 15, 23)",
+        "rgb(14, 20, 30)",
+        "rgb(18, 24, 36)",
+        "rgb(25, 34, 49)",
+        "rgb(32, 43, 58)",
+        "rgb(38, 48, 62)"
+      ],
+      "speeds": [
+        ["0.5×", "rgb(156, 163, 175)"],
+        ["0.75×", "rgb(156, 163, 175)"],
+        ["1×", "rgb(16, 185, 129)"],
+        ["1.5×", "rgb(156, 163, 175)"],
+        ["2×", "rgb(156, 163, 175)"]
+      ],
+      "barCount": 12,
+      "overflow": [0, 0, 0],
+      "stage": [588.296875, 317.984375],
+      "isolated": true
+    },
+    {
+      "name": "integrated-360-dark",
+      "width": 360,
+      "height": 800,
+      "theme": "dark",
+      "rect": {
+        "x": 35,
+        "y": 53332.71875,
+        "width": 290,
+        "height": 1306.484375
+      },
+      "colors": [
+        "rgb(11, 15, 23)",
+        "rgb(14, 20, 30)",
+        "rgb(18, 24, 36)",
+        "rgb(25, 34, 49)",
+        "rgb(32, 43, 58)",
+        "rgb(38, 48, 62)"
+      ],
+      "speeds": [
+        ["0.5×", "rgb(156, 163, 175)"],
+        ["0.75×", "rgb(156, 163, 175)"],
+        ["1×", "rgb(16, 185, 129)"],
+        ["1.5×", "rgb(156, 163, 175)"],
+        ["2×", "rgb(156, 163, 175)"]
+      ],
+      "barCount": 12,
+      "overflow": [0, 0, 0],
+      "stage": [264, 411.140625],
+      "isolated": true
+    },
+    {
+      "name": "integrated-1440-light",
+      "width": 1440,
+      "height": 900,
+      "theme": "light",
+      "rect": {
+        "x": 311,
+        "y": 30458.703125,
+        "width": 1050,
+        "height": 965.375
+      },
+      "colors": [
+        "rgb(242, 243, 247)",
+        "rgb(242, 243, 247)",
+        "rgb(255, 255, 255)",
+        "rgb(233, 237, 244)",
+        "rgb(233, 237, 244)",
+        "rgb(203, 211, 224)"
+      ],
+      "speeds": [
+        ["0.5×", "rgb(75, 85, 99)"],
+        ["0.75×", "rgb(75, 85, 99)"],
+        ["1×", "rgb(4, 120, 87)"],
+        ["1.5×", "rgb(75, 85, 99)"],
+        ["2×", "rgb(75, 85, 99)"]
+      ],
+      "barCount": 12,
+      "overflow": [0, 0, 0],
+      "stage": [814, 440],
+      "isolated": true
+    },
+    {
+      "name": "integrated-768-light",
+      "width": 768,
+      "height": 430,
+      "theme": "light",
+      "rect": {
+        "x": 49.71875,
+        "y": 33388.265625,
+        "width": 668.5625,
+        "height": 830.359375
+      },
+      "colors": [
+        "rgb(242, 243, 247)",
+        "rgb(242, 243, 247)",
+        "rgb(255, 255, 255)",
+        "rgb(233, 237, 244)",
+        "rgb(233, 237, 244)",
+        "rgb(203, 211, 224)"
+      ],
+      "speeds": [
+        ["0.5×", "rgb(75, 85, 99)"],
+        ["0.75×", "rgb(75, 85, 99)"],
+        ["1×", "rgb(4, 120, 87)"],
+        ["1.5×", "rgb(75, 85, 99)"],
+        ["2×", "rgb(75, 85, 99)"]
+      ],
+      "barCount": 12,
+      "overflow": [0, 0, 0],
+      "stage": [588.296875, 317.984375],
+      "isolated": true
+    },
+    {
+      "name": "integrated-360-light",
+      "width": 360,
+      "height": 800,
+      "theme": "light",
+      "rect": {
+        "x": 35,
+        "y": 53317.71875,
+        "width": 290,
+        "height": 1306.484375
+      },
+      "colors": [
+        "rgb(242, 243, 247)",
+        "rgb(242, 243, 247)",
+        "rgb(255, 255, 255)",
+        "rgb(233, 237, 244)",
+        "rgb(233, 237, 244)",
+        "rgb(203, 211, 224)"
+      ],
+      "speeds": [
+        ["0.5×", "rgb(75, 85, 99)"],
+        ["0.75×", "rgb(75, 85, 99)"],
+        ["1×", "rgb(4, 120, 87)"],
+        ["1.5×", "rgb(75, 85, 99)"],
+        ["2×", "rgb(75, 85, 99)"]
+      ],
+      "barCount": 12,
+      "overflow": [0, 0, 0],
+      "stage": [264, 411.140625],
+      "isolated": true
+    }
+  ],
+  "contrast": [
+    {
+      "theme": "dark",
+      "kind": "buttons",
+      "label": "Primary",
+      "state": "rest",
+      "fg": [11, 15, 23],
+      "bg": [245, 158, 11],
+      "text": 8.93,
+      "boundary": 8.274,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "dark",
+      "kind": "buttons",
+      "label": "Primary",
+      "state": "hover",
+      "fg": [12, 16, 25],
+      "bg": [255, 171, 12],
+      "text": 10.04,
+      "boundary": 8.274,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "dark",
+      "kind": "buttons",
+      "label": "Primary",
+      "state": "pressed",
+      "fg": [12, 16, 25],
+      "bg": [229, 149, 14],
+      "text": 7.825,
+      "boundary": 6.296,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "dark",
+      "kind": "buttons",
+      "label": "Primary",
+      "state": "focus",
+      "fg": [11, 15, 23],
+      "bg": [245, 158, 11],
+      "text": 8.93,
+      "boundary": 8.274,
+      "focus": 8.274,
+      "explicit": null
+    },
+    {
+      "theme": "dark",
+      "kind": "buttons",
+      "label": "Secondary",
+      "state": "rest",
+      "fg": [243, 244, 246],
+      "bg": [32, 43, 58],
+      "text": 12.998,
+      "boundary": 1.332,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "dark",
+      "kind": "buttons",
+      "label": "Secondary",
+      "state": "hover",
+      "fg": [243, 244, 246],
+      "bg": [32, 43, 58],
+      "text": 12.998,
+      "boundary": 8.274,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "dark",
+      "kind": "buttons",
+      "label": "Secondary",
+      "state": "pressed",
+      "fg": [243, 244, 246],
+      "bg": [25, 34, 49],
+      "text": 14.517,
+      "boundary": 8.274,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "dark",
+      "kind": "buttons",
+      "label": "Secondary",
+      "state": "focus",
+      "fg": [243, 244, 246],
+      "bg": [32, 43, 58],
+      "text": 12.998,
+      "boundary": 1.332,
+      "focus": 8.274,
+      "explicit": null
+    },
+    {
+      "theme": "dark",
+      "kind": "buttons",
+      "label": "Ghost",
+      "state": "rest",
+      "fg": [156, 163, 175],
+      "bg": [18, 24, 36],
+      "text": 6.999,
+      "boundary": 1,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "dark",
+      "kind": "buttons",
+      "label": "Ghost",
+      "state": "hover",
+      "fg": [243, 244, 246],
+      "bg": [25, 34, 49],
+      "text": 14.517,
+      "boundary": 1.112,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "dark",
+      "kind": "buttons",
+      "label": "Ghost",
+      "state": "pressed",
+      "fg": [243, 244, 246],
+      "bg": [32, 43, 58],
+      "text": 12.998,
+      "boundary": 1.242,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "dark",
+      "kind": "buttons",
+      "label": "Ghost",
+      "state": "focus",
+      "fg": [156, 163, 175],
+      "bg": [18, 24, 36],
+      "text": 6.999,
+      "boundary": 1,
+      "focus": 8.274,
+      "explicit": null
+    },
+    {
+      "theme": "dark",
+      "kind": "buttons",
+      "label": "Destructive",
+      "state": "rest",
+      "fg": [255, 154, 150],
+      "bg": [18, 24, 36],
+      "text": 8.728,
+      "boundary": 4.722,
+      "focus": null,
+      "explicit": [
+        {
+          "fg": [255, 154, 150],
+          "bg": [25, 34, 49],
+          "text": 7.847,
+          "boundary": 4.245,
+          "focus": null
+        },
+        {
+          "fg": [255, 154, 150],
+          "bg": [32, 43, 58],
+          "text": 7.026,
+          "boundary": 3.801,
+          "focus": null
+        }
+      ]
+    },
+    {
+      "theme": "dark",
+      "kind": "buttons",
+      "label": "Destructive",
+      "state": "hover",
+      "fg": [255, 154, 150],
+      "bg": [45, 29, 40],
+      "text": 7.826,
+      "boundary": 4.722,
+      "focus": null,
+      "explicit": [
+        {
+          "fg": [255, 154, 150],
+          "bg": [51, 38, 51],
+          "text": 7.037,
+          "boundary": 4.245,
+          "focus": null
+        },
+        {
+          "fg": [255, 154, 150],
+          "bg": [57, 46, 59],
+          "text": 6.336,
+          "boundary": 3.801,
+          "focus": null
+        }
+      ]
+    },
+    {
+      "theme": "dark",
+      "kind": "buttons",
+      "label": "Destructive",
+      "state": "pressed",
+      "fg": [255, 154, 150],
+      "bg": [62, 33, 43],
+      "text": 7.078,
+      "boundary": 4.722,
+      "focus": null,
+      "explicit": [
+        {
+          "fg": [255, 154, 150],
+          "bg": [68, 41, 53],
+          "text": 6.389,
+          "boundary": 4.245,
+          "focus": null
+        },
+        {
+          "fg": [255, 154, 150],
+          "bg": [74, 48, 60],
+          "text": 5.797,
+          "boundary": 3.801,
+          "focus": null
+        }
+      ]
+    },
+    {
+      "theme": "dark",
+      "kind": "buttons",
+      "label": "Destructive",
+      "state": "focus",
+      "fg": [255, 154, 150],
+      "bg": [18, 24, 36],
+      "text": 8.728,
+      "boundary": 4.722,
+      "focus": 8.274,
+      "explicit": [
+        {
+          "fg": [255, 154, 150],
+          "bg": [25, 34, 49],
+          "text": 7.847,
+          "boundary": 4.245,
+          "focus": 7.439
+        },
+        {
+          "fg": [255, 154, 150],
+          "bg": [32, 43, 58],
+          "text": 7.026,
+          "boundary": 3.801,
+          "focus": 6.661
+        }
+      ]
+    },
+    {
+      "theme": "dark",
+      "kind": "icons",
+      "label": "Metronome",
+      "state": "rest",
+      "fg": [156, 163, 175],
+      "bg": [32, 43, 58],
+      "text": 5.634,
+      "boundary": 1.332,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "dark",
+      "kind": "icons",
+      "label": "Metronome",
+      "state": "hover",
+      "fg": [156, 163, 175],
+      "bg": [32, 43, 58],
+      "text": 5.634,
+      "boundary": 6.999,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "dark",
+      "kind": "icons",
+      "label": "Metronome",
+      "state": "pressed",
+      "fg": [156, 163, 175],
+      "bg": [32, 43, 58],
+      "text": 5.634,
+      "boundary": 6.999,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "dark",
+      "kind": "icons",
+      "label": "Metronome",
+      "state": "focus",
+      "fg": [156, 163, 175],
+      "bg": [32, 43, 58],
+      "text": 5.634,
+      "boundary": 1.332,
+      "focus": 6.999,
+      "explicit": null
+    },
+    {
+      "theme": "dark",
+      "controls": {
+        "fields": [
+          {
+            "id": "sg-primitive-text",
+            "type": "text",
+            "invalid": null,
+            "describedBy": "sg-primitive-text-hint",
+            "fg": [243, 244, 246],
+            "bg": [18, 24, 36],
+            "text": 16.146,
+            "boundary": 4.756,
+            "focus": null
+          },
+          {
+            "id": "sg-primitive-select",
+            "type": "select-one",
+            "invalid": null,
+            "describedBy": null,
+            "fg": [243, 244, 246],
+            "bg": [18, 24, 36],
+            "text": 16.146,
+            "boundary": 4.756,
+            "focus": null
+          },
+          {
+            "id": "sg-primitive-slider",
+            "type": "range",
+            "invalid": null,
+            "describedBy": null,
+            "fg": [255, 255, 255],
+            "bg": [59, 59, 59],
+            "text": 11.202,
+            "boundary": 19.179,
+            "focus": null
+          },
+          {
+            "id": "sg-primitive-text-quiet",
+            "type": "text",
+            "invalid": null,
+            "describedBy": "sg-primitive-text-quiet-hint",
+            "fg": [243, 244, 246],
+            "bg": [11, 15, 23],
+            "text": 17.428,
+            "boundary": 4.756,
+            "focus": null
+          },
+          {
+            "id": "sg-primitive-select-quiet",
+            "type": "select-one",
+            "invalid": null,
+            "describedBy": null,
+            "fg": [243, 244, 246],
+            "bg": [11, 15, 23],
+            "text": 17.428,
+            "boundary": 1,
+            "focus": null
+          },
+          {
+            "id": "sg-primitive-slider-quiet",
+            "type": "range",
+            "invalid": null,
+            "describedBy": null,
+            "fg": [255, 255, 255],
+            "bg": [59, 59, 59],
+            "text": 11.202,
+            "boundary": 19.179,
+            "focus": null
+          },
+          {
+            "id": "sg-primitive-text-error",
+            "type": "text",
+            "invalid": "true",
+            "describedBy": "sg-primitive-text-error-error sg-primitive-text-error-hint",
+            "fg": [243, 244, 246],
+            "bg": [18, 24, 36],
+            "text": 16.146,
+            "boundary": 5.097,
+            "focus": null
+          },
+          {
+            "id": "sg-primitive-select-error",
+            "type": "select-one",
+            "invalid": "true",
+            "describedBy": "sg-primitive-select-error-error",
+            "fg": [243, 244, 246],
+            "bg": [18, 24, 36],
+            "text": 16.146,
+            "boundary": 5.097,
+            "focus": null
+          }
+        ],
+        "errors": [
+          {
+            "message": "Add a title before saving",
+            "fg": [255, 154, 150],
+            "bg": [11, 15, 23],
+            "text": 9.42,
+            "boundary": 9.42,
+            "focus": null
+          },
+          {
+            "message": "Choose a valid tuning",
+            "fg": [255, 154, 150],
+            "bg": [11, 15, 23],
+            "text": 9.42,
+            "boundary": 9.42,
+            "focus": null
+          }
+        ],
+        "tabs": [
+          {
+            "name": "Focus",
+            "fg": [11, 15, 23],
+            "bg": [245, 158, 11],
+            "text": 8.93,
+            "boundary": 1.079,
+            "focus": null
+          },
+          {
+            "name": "Study",
+            "fg": [245, 158, 11],
+            "bg": [18, 24, 36],
+            "text": 8.274,
+            "boundary": 8.274,
+            "focus": null
+          }
+        ],
+        "status": {
+          "tag": "SPAN",
+          "role": null,
+          "tabIndex": -1,
+          "fg": [156, 163, 175],
+          "bg": [18, 24, 36],
+          "text": 6.999,
+          "boundary": 6.999,
+          "focus": null
+        }
+      }
+    },
+    {
+      "theme": "light",
+      "kind": "buttons",
+      "label": "Primary",
+      "state": "rest",
+      "fg": [242, 243, 247],
+      "bg": [146, 64, 14],
+      "text": 6.394,
+      "boundary": 7.09,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "light",
+      "kind": "buttons",
+      "label": "Primary",
+      "state": "hover",
+      "fg": [255, 255, 255],
+      "bg": [158, 69, 15],
+      "text": 6.341,
+      "boundary": 7.09,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "light",
+      "kind": "buttons",
+      "label": "Primary",
+      "state": "pressed",
+      "fg": [255, 255, 255],
+      "bg": [172, 96, 51],
+      "text": 4.693,
+      "boundary": 5.324,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "light",
+      "kind": "buttons",
+      "label": "Primary",
+      "state": "focus",
+      "fg": [242, 243, 247],
+      "bg": [146, 64, 14],
+      "text": 6.394,
+      "boundary": 7.09,
+      "focus": 7.09,
+      "explicit": null
+    },
+    {
+      "theme": "light",
+      "kind": "buttons",
+      "label": "Secondary",
+      "state": "rest",
+      "fg": [17, 24, 39],
+      "bg": [233, 237, 244],
+      "text": 15.108,
+      "boundary": 1.507,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "light",
+      "kind": "buttons",
+      "label": "Secondary",
+      "state": "hover",
+      "fg": [17, 24, 39],
+      "bg": [233, 237, 244],
+      "text": 15.108,
+      "boundary": 7.09,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "light",
+      "kind": "buttons",
+      "label": "Secondary",
+      "state": "pressed",
+      "fg": [17, 24, 39],
+      "bg": [233, 237, 244],
+      "text": 15.108,
+      "boundary": 7.09,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "light",
+      "kind": "buttons",
+      "label": "Secondary",
+      "state": "focus",
+      "fg": [17, 24, 39],
+      "bg": [233, 237, 244],
+      "text": 15.108,
+      "boundary": 1.507,
+      "focus": 7.09,
+      "explicit": null
+    },
+    {
+      "theme": "light",
+      "kind": "buttons",
+      "label": "Ghost",
+      "state": "rest",
+      "fg": [75, 85, 99],
+      "bg": [255, 255, 255],
+      "text": 7.557,
+      "boundary": 1,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "light",
+      "kind": "buttons",
+      "label": "Ghost",
+      "state": "hover",
+      "fg": [17, 24, 39],
+      "bg": [233, 237, 244],
+      "text": 15.108,
+      "boundary": 1.174,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "light",
+      "kind": "buttons",
+      "label": "Ghost",
+      "state": "pressed",
+      "fg": [17, 24, 39],
+      "bg": [233, 237, 244],
+      "text": 15.108,
+      "boundary": 1.174,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "light",
+      "kind": "buttons",
+      "label": "Ghost",
+      "state": "focus",
+      "fg": [75, 85, 99],
+      "bg": [255, 255, 255],
+      "text": 7.557,
+      "boundary": 1,
+      "focus": 7.09,
+      "explicit": null
+    },
+    {
+      "theme": "light",
+      "kind": "buttons",
+      "label": "Destructive",
+      "state": "rest",
+      "fg": [153, 27, 27],
+      "bg": [255, 255, 255],
+      "text": 8.31,
+      "boundary": 6.47,
+      "focus": null,
+      "explicit": [
+        {
+          "fg": [153, 27, 27],
+          "bg": [233, 237, 244],
+          "text": 7.077,
+          "boundary": 5.51,
+          "focus": null
+        },
+        {
+          "fg": [153, 27, 27],
+          "bg": [233, 237, 244],
+          "text": 7.077,
+          "boundary": 5.51,
+          "focus": null
+        }
+      ]
+    },
+    {
+      "theme": "light",
+      "kind": "buttons",
+      "label": "Destructive",
+      "state": "hover",
+      "fg": [153, 27, 27],
+      "bg": [246, 227, 227],
+      "text": 6.733,
+      "boundary": 6.47,
+      "focus": null,
+      "explicit": [
+        {
+          "fg": [153, 27, 27],
+          "bg": [227, 211, 217],
+          "text": 5.772,
+          "boundary": 5.51,
+          "focus": null
+        },
+        {
+          "fg": [153, 27, 27],
+          "bg": [227, 211, 217],
+          "text": 5.772,
+          "boundary": 5.51,
+          "focus": null
+        }
+      ]
+    },
+    {
+      "theme": "light",
+      "kind": "buttons",
+      "label": "Destructive",
+      "state": "pressed",
+      "fg": [153, 27, 27],
+      "bg": [241, 210, 210],
+      "text": 5.892,
+      "boundary": 6.47,
+      "focus": null,
+      "explicit": [
+        {
+          "fg": [153, 27, 27],
+          "bg": [223, 196, 201],
+          "text": 5.096,
+          "boundary": 5.51,
+          "focus": null
+        },
+        {
+          "fg": [153, 27, 27],
+          "bg": [223, 196, 201],
+          "text": 5.096,
+          "boundary": 5.51,
+          "focus": null
+        }
+      ]
+    },
+    {
+      "theme": "light",
+      "kind": "buttons",
+      "label": "Destructive",
+      "state": "focus",
+      "fg": [153, 27, 27],
+      "bg": [255, 255, 255],
+      "text": 8.31,
+      "boundary": 6.47,
+      "focus": 7.09,
+      "explicit": [
+        {
+          "fg": [153, 27, 27],
+          "bg": [233, 237, 244],
+          "text": 7.077,
+          "boundary": 5.51,
+          "focus": 6.038
+        },
+        {
+          "fg": [153, 27, 27],
+          "bg": [233, 237, 244],
+          "text": 7.077,
+          "boundary": 5.51,
+          "focus": 6.038
+        }
+      ]
+    },
+    {
+      "theme": "light",
+      "kind": "icons",
+      "label": "Metronome",
+      "state": "rest",
+      "fg": [75, 85, 99],
+      "bg": [233, 237, 244],
+      "text": 6.436,
+      "boundary": 1.507,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "light",
+      "kind": "icons",
+      "label": "Metronome",
+      "state": "hover",
+      "fg": [75, 85, 99],
+      "bg": [233, 237, 244],
+      "text": 6.436,
+      "boundary": 7.557,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "light",
+      "kind": "icons",
+      "label": "Metronome",
+      "state": "pressed",
+      "fg": [75, 85, 99],
+      "bg": [233, 237, 244],
+      "text": 6.436,
+      "boundary": 7.557,
+      "focus": null,
+      "explicit": null
+    },
+    {
+      "theme": "light",
+      "kind": "icons",
+      "label": "Metronome",
+      "state": "focus",
+      "fg": [75, 85, 99],
+      "bg": [233, 237, 244],
+      "text": 6.436,
+      "boundary": 1.507,
+      "focus": 7.557,
+      "explicit": null
+    },
+    {
+      "theme": "light",
+      "controls": {
+        "fields": [
+          {
+            "id": "sg-primitive-text",
+            "type": "text",
+            "invalid": null,
+            "describedBy": "sg-primitive-text-hint",
+            "fg": [17, 24, 39],
+            "bg": [255, 255, 255],
+            "text": 17.74,
+            "boundary": 3.542,
+            "focus": null
+          },
+          {
+            "id": "sg-primitive-select",
+            "type": "select-one",
+            "invalid": null,
+            "describedBy": null,
+            "fg": [17, 24, 39],
+            "bg": [255, 255, 255],
+            "text": 17.74,
+            "boundary": 3.542,
+            "focus": null
+          },
+          {
+            "id": "sg-primitive-slider",
+            "type": "range",
+            "invalid": null,
+            "describedBy": null,
+            "fg": [16, 16, 16],
+            "bg": [255, 255, 255],
+            "text": 19.028,
+            "boundary": 17.16,
+            "focus": null
+          },
+          {
+            "id": "sg-primitive-text-quiet",
+            "type": "text",
+            "invalid": null,
+            "describedBy": "sg-primitive-text-quiet-hint",
+            "fg": [17, 24, 39],
+            "bg": [242, 243, 247],
+            "text": 15.998,
+            "boundary": 3.542,
+            "focus": null
+          },
+          {
+            "id": "sg-primitive-select-quiet",
+            "type": "select-one",
+            "invalid": null,
+            "describedBy": null,
+            "fg": [17, 24, 39],
+            "bg": [242, 243, 247],
+            "text": 15.998,
+            "boundary": 1,
+            "focus": null
+          },
+          {
+            "id": "sg-primitive-slider-quiet",
+            "type": "range",
+            "invalid": null,
+            "describedBy": null,
+            "fg": [16, 16, 16],
+            "bg": [255, 255, 255],
+            "text": 19.028,
+            "boundary": 17.16,
+            "focus": null
+          },
+          {
+            "id": "sg-primitive-text-error",
+            "type": "text",
+            "invalid": "true",
+            "describedBy": "sg-primitive-text-error-error sg-primitive-text-error-hint",
+            "fg": [17, 24, 39],
+            "bg": [255, 255, 255],
+            "text": 17.74,
+            "boundary": 5.835,
+            "focus": null
+          },
+          {
+            "id": "sg-primitive-select-error",
+            "type": "select-one",
+            "invalid": "true",
+            "describedBy": "sg-primitive-select-error-error",
+            "fg": [17, 24, 39],
+            "bg": [255, 255, 255],
+            "text": 17.74,
+            "boundary": 5.835,
+            "focus": null
+          }
+        ],
+        "errors": [
+          {
+            "message": "Add a title before saving",
+            "fg": [153, 27, 27],
+            "bg": [242, 243, 247],
+            "text": 7.494,
+            "boundary": 7.494,
+            "focus": null
+          },
+          {
+            "message": "Choose a valid tuning",
+            "fg": [153, 27, 27],
+            "bg": [242, 243, 247],
+            "text": 7.494,
+            "boundary": 7.494,
+            "focus": null
+          }
+        ],
+        "tabs": [
+          {
+            "name": "Focus",
+            "fg": [242, 243, 247],
+            "bg": [146, 64, 14],
+            "text": 6.394,
+            "boundary": 1.109,
+            "focus": null
+          },
+          {
+            "name": "Study",
+            "fg": [146, 64, 14],
+            "bg": [255, 255, 255],
+            "text": 7.09,
+            "boundary": 7.09,
+            "focus": null
+          }
+        ],
+        "status": {
+          "tag": "SPAN",
+          "role": null,
+          "tabIndex": -1,
+          "fg": [75, 85, 99],
+          "bg": [255, 255, 255],
+          "text": 7.557,
+          "boundary": 7.557,
+          "focus": null
+        }
+      }
+    }
+  ],
+  "performance": [
+    {
+      "refined": false,
+      "playing": true,
+      "canvasFrames": 174,
+      "elapsedMs": 3516.4699999690056,
+      "hz": 49.19706410164876,
+      "p95FrameIntervalMs": 23.50499999523163,
+      "intervalsOver25ms": 4
+    },
+    {
+      "refined": true,
+      "playing": true,
+      "canvasFrames": 165,
+      "elapsedMs": 3506.449999988079,
+      "hz": 46.77095067676925,
+      "p95FrameIntervalMs": 23.905000030994415,
+      "intervalsOver25ms": 0
+    },
+    {
+      "refined": true,
+      "playing": true,
+      "canvasFrames": 158,
+      "elapsedMs": 3497.7549999952316,
+      "hz": 44.88593397771257,
+      "p95FrameIntervalMs": 26.910000026226044,
+      "intervalsOver25ms": 18
+    },
+    {
+      "refined": false,
+      "playing": true,
+      "canvasFrames": 169,
+      "elapsedMs": 3529.0699999928474,
+      "hz": 47.60460971313703,
+      "p95FrameIntervalMs": 23.94999998807907,
+      "intervalsOver25ms": 5
+    }
+  ],
+  "keyboard": {
+    "before": "84",
+    "focusVisible": true,
+    "focus": 8.93,
+    "after": "85"
+  }
+}

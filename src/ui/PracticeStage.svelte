@@ -8,7 +8,7 @@ import type { HighwaySong } from "../renderer/highway-songs";
 import { songHighwayScene, withDegreeRoot } from "../renderer/highway-songs";
 import { loopSection } from "../renderer/player-lab";
 import type { PracticePlayer } from "../renderer/practice-player";
-import { songRhythmChart } from "../renderer/rhythm-chart";
+import { musicalGridFor, songRhythmChart } from "../renderer/rhythm-chart";
 import { landings } from "../renderer/tempo-ball";
 import EngravedStage from "./components/EngravedStage.svelte";
 import HighwayCanvas from "./components/HighwayCanvas.svelte";
@@ -92,6 +92,7 @@ const scene = $derived(
     chart,
   ),
 );
+const musicalGrid = $derived(musicalGridFor(scene.grid, chart));
 </script>
 
 <div class="practice-stage" data-part="Stage" data-view={view} bind:clientHeight={height} bind:clientWidth={width}>
@@ -106,7 +107,7 @@ const scene = $derived(
   </div>
  {:else if view!=="staff"}
   <div data-part="Stage.Highway">
-   <HighwayCanvas {badge} {songStartX} {marks} mode="scene" height={instrumentHeight} {scene} {targets} {clock} {playing} diagrams={visible.diagrams&&!staff} showInlays={visible.inlays} showHitLine={visible.hitLine} anchorTabAtStart showJumpArc={false} showTimingBadge={false} ariaLabel={song.title+" scrolling TAB"}/>
+   <HighwayCanvas {badge} {songStartX} {marks} mode="scene" height={instrumentHeight} {scene} {musicalGrid} {targets} {clock} {playing} diagrams={visible.diagrams&&!staff} showInlays={visible.inlays} showHitLine={visible.hitLine} anchorTabAtStart showJumpArc={false} showTimingBadge={false} ariaLabel={song.title+" scrolling TAB"}/>
   </div>
  {/if}
  {#if !preview}

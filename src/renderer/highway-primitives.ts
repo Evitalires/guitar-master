@@ -60,7 +60,7 @@ import {
   stringDepth,
   techniqueLane,
 } from "./highway-projection";
-import { type HexColor, PALETTE, withAlpha } from "./palette";
+import { HIGHWAY_GRID, type HexColor, PALETTE, withAlpha } from "./palette";
 
 export type HighwaySceneMode =
   | "fretboard"
@@ -73,7 +73,13 @@ export type NotePillInterval = NoteInterval | "neutral";
 export type NotePillState = "default" | "hit" | "missed" | "ghost";
 export type TimingFeedbackTone = "perfect" | "early" | "late" | "miss";
 
+export interface MusicalGridStyle {
+  /** Existing chart subdivision positions in quarter notes from loop A. */
+  readonly subdivisionBeats: readonly number[];
+}
+
 export interface FretboardPlaneOptions {
+  readonly musicalGrid?: MusicalGridStyle;
   readonly grid?: MockHighwayScene["grid"];
   readonly projection: HighwayProjectionConfig;
   readonly stringCount?: number;
@@ -391,6 +397,7 @@ export function highwayBadge(
 }
 
 export interface HighwaySceneOptions {
+  readonly musicalGrid?: MusicalGridStyle;
   readonly chordEntryBeat?: number;
   /** Live scenes freeze viewport context at entry. Still images use their current crop. */
   readonly chordViewportBeat?: number;
@@ -587,6 +594,7 @@ function drawSongGrid(
   projection: HighwayProjectionConfig,
   scroll: number,
   inlays: boolean,
+  musicalGrid?: MusicalGridStyle,
 ): void {
   const { width, songLoopBeats: length } = projection;
   if (!length) return;
@@ -603,12 +611,19 @@ function drawSongGrid(
   for (const lap of previewLaps(length)) {
     const offset =
       songPillX(0, scroll, length, lap, projection.songStartX) - SONG_START_X;
-    ctx.strokeStyle = PALETTE.textMuted;
-    ctx.globalAlpha = 0.36;
     ctx.lineWidth = 1;
+    if (musicalGrid) {
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = HIGHWAY_GRID.subdivision;
+      for (const beat of musicalGrid.subdivisionBeats) {
+        line(offset + SONG_START_X + beat * SONG_BEAT_WIDTH);
+      }
+    }
+    ctx.strokeStyle = musicalGrid ? HIGHWAY_GRID.beat : PALETTE.textMuted;
+    ctx.globalAlpha = musicalGrid ? 1 : 0.36;
     for (const pulse of grid.pulses) line(offset + pulse.x);
-    ctx.strokeStyle = PALETTE.textPrimary;
-    ctx.globalAlpha = 0.8;
+    ctx.strokeStyle = musicalGrid ? HIGHWAY_GRID.measure : PALETTE.textPrimary;
+    ctx.globalAlpha = musicalGrid ? 1 : 0.8;
     ctx.lineWidth = 2;
     for (const bar of grid.bars) line(offset + bar.x);
     if (inlays) {
@@ -679,6 +694,7 @@ export function drawFretboardPlane(
       projection,
       scroll,
       options.showInlays !== false,
+      options.musicalGrid,
     );
   }
   if (gridTravel.length && options.showInlays !== false) {
@@ -718,6 +734,12 @@ export function drawFretboardPlane(
     const top = row.y - thickness / 2;
     const bottom = row.y + thickness / 2;
     const span = row.right - row.left;
+
+    if (options.musicalGrid) {
+      ctx.fillStyle = HIGHWAY_GRID.string;
+      ctx.fillRect(row.left, top, span, thickness);
+      continue;
+    }
 
     ctx.globalAlpha = 0.34;
     ctx.fillStyle = PALETTE.bgCanvas;
@@ -1700,6 +1722,7 @@ export function drawHighwayScene(
   drawFretboardPlane(ctx, {
     projection,
     grid: options.scene?.grid,
+    musicalGrid: options.musicalGrid,
     scroll,
     showFretWires: options.showFretWires ?? options.mode !== "pill",
     showInlays: options.showInlays ?? true,

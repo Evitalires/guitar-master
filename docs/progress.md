@@ -9,6 +9,12 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 ## Hitos y bloqueos recientes
 
+- **2026-12-28 · Chromatic Ink · V4–V7**
+  - Cambios · V4 y PL-P6 aprobados. Adopción local del sistema Deep Dark sobre UST con rejilla compartida y transporte protegido. [Entrega](phase-0/chromatic-ink-deep-dark.md#15-integracion-y-entrega).
+  - Verificación · bun test focalizado pasó con 118 pruebas y 2145 aserciones en 11 archivos.
+  - Visual · 28 capturas en cuatro anchos. Chrome de escritorio, paisaje y retrato. Sin validación táctil física ni revisión independiente.
+  - Incidente · ninguno
+
 - **2026-12-28 · UST P6–P7 · Entrega de software**
   - Cambios · Reanudación autorizada de L-056. Rutas de entrada, atribución por ID, teclado y revisión de octava con evidencia nueva. [Matriz y capas](phase-0/ust-p6-p7.md). LS.8 y guitarra de P3 siguen abiertas.
   - Verificación · bun test focalizado de entrada y componentes pasó con 85 pruebas. Las 6 pruebas de ventana y generalización pasaron con 518 aserciones.
@@ -33,7 +39,9 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
   - Visual · En Chromium a 240 BPM × 2, el primer ensayo y la repetición tras mejorar la sonda de señal devolvieron `Unexpected projected segments` con `seg_matrix-7` ausente. Un ensayo a 160 BPM × 1,5 completó la comprobación de proyecciones pero registró `Missing or late app output: 29.33 ms` con la sonda anterior. No se certifica Staff + TAB.
   - Incidente · ninguno
 
-- **2026-12-25 · Chromatic Ink — Deep Dark · V0 (Auditoría y registro)**
+### Archivo histórico
+
+- **Chromatic Ink · 2026-12-25 — Deep Dark · V0 (Auditoría y registro)**
   - Cambios · Registrada la iniciativa transversal `Chromatic Ink — Deep Dark` (`V0`–`V7`) en [roadmap.md](phase-0/roadmap.md#iniciativa--chromatic-ink--deep-dark), con informe [chromatic-ink-deep-dark.md](phase-0/chromatic-ink-deep-dark.md). Verificado el checkpoint `feature/b2-compact-stage` en `b5f9a1a` limpio; auditados tokens (`theme.css`/`palette.ts`), componentes compartidos, deuda hex heredada, rejilla Highway, transporte protegido y solapamientos con `PL-PLAYLIST`/`UST`. Sin cambios en producción, rama, worktree, push ni merge.
   - Verificación · Línea base `bun run verify --build`: `svelte-check` 0 errores/avisos (238 archivos), `bun test` 551 pass/0 fail (60 archivos, 126 624 `expect`), build 2,58 s. `bun run verify` tras la documentación.
   - Visual · Sin capturas ni cambios visuales en V0. **Aprobación (2026-12-25):** jerarquía Canvas `#0B0F17`, Stage `#0E141E`, Panel `#121824`, Interactive `#192231`, Elevated `#202B3A`, borde sutil `#26303E`; reconciliación V1 preservando arquitectura dual, tokens musicales y tema claro; evidencia en `docs/chromatic-ink-evidence/`; V1–V4 en paralelo, V5 tras `PL-P6`/`UST P4`, V6 tras estabilizar Playlist; V5 elimina ocultamientos de Loop/presets. Investigación de historial (`git log --branches --remotes`): sin antecedente funcional del indicador cromático de 12 barras ni separador vertical; se aprueba solo como referencia visual en Styleguide (V2), sin adopción en producción hasta aprobación funcional explícita.
@@ -43,7 +51,6 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
   - Verificación · `bun run check` (0 errores, 0 avisos en 227 archivos), pruebas focalizadas (75 pass, 0 fail, 18 978 aserciones en 7 archivos), `bun test` (516 pass, 0 fail, 125 885 aserciones en 56 archivos) y `bun run build` (2,61 s).
   - Visual · sin cambios de UI; se conserva la interfaz heredada de `Routine` hasta `PL-P3`–`PL-P6`.
   - Incidente · ninguno
-### Archivo histórico
 
 - **UST P6–P7 · 2026-12-28 · Cortafuegos**
   - Cambios · Enrutamiento y atribución por entrada en curso. LS.8 se aplaza hasta el cierre de P7. Pendientes evaluación de capas, revisión de codificación, teclado, móvil, verificación completa y build.

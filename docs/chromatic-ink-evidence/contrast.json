@@ -1,0 +1,136 @@
+{
+  "generatedAt": "2026-12-25T21:06:03.018Z",
+  "method": "WCAG 2.x relative luminance contrast ratio",
+  "dark": {
+    "theme": "dark",
+    "borderSubtle": "#26303e",
+    "entries": [
+      {
+        "surface": "canvas",
+        "hex": "#0b0f17",
+        "contrast": {
+          "primary": 17.43,
+          "muted": 7.55,
+          "accent": 8.93,
+          "success": 7.56,
+          "danger": 5.1,
+          "borderSubtle": 1.44
+        }
+      },
+      {
+        "surface": "stage",
+        "hex": "#0e141e",
+        "contrast": {
+          "primary": 16.78,
+          "muted": 7.27,
+          "accent": 8.6,
+          "success": 7.28,
+          "danger": 4.91,
+          "borderSubtle": 1.38
+        }
+      },
+      {
+        "surface": "panel",
+        "hex": "#121824",
+        "contrast": {
+          "primary": 16.15,
+          "muted": 7,
+          "accent": 8.27,
+          "success": 7,
+          "danger": 4.72,
+          "borderSubtle": 1.33
+        }
+      },
+      {
+        "surface": "interactive",
+        "hex": "#192231",
+        "contrast": {
+          "primary": 14.52,
+          "muted": 6.29,
+          "accent": 7.44,
+          "success": 6.3,
+          "danger": 4.25,
+          "borderSubtle": 1.2
+        }
+      },
+      {
+        "surface": "elevated",
+        "hex": "#202b3a",
+        "contrast": {
+          "primary": 13,
+          "muted": 5.63,
+          "accent": 6.66,
+          "success": 5.64,
+          "danger": 3.8,
+          "borderSubtle": 1.07
+        }
+      }
+    ]
+  },
+  "light": {
+    "theme": "light",
+    "borderSubtle": "#cbd3e0",
+    "entries": [
+      {
+        "surface": "canvas",
+        "hex": "#f2f3f7",
+        "contrast": {
+          "primary": 16,
+          "muted": 6.82,
+          "accent": 4.53,
+          "success": 4.95,
+          "danger": 5.83,
+          "borderSubtle": 1.36
+        }
+      },
+      {
+        "surface": "stage",
+        "hex": "#f2f3f7",
+        "contrast": {
+          "primary": 16,
+          "muted": 6.82,
+          "accent": 4.53,
+          "success": 4.95,
+          "danger": 5.83,
+          "borderSubtle": 1.36
+        }
+      },
+      {
+        "surface": "panel",
+        "hex": "#ffffff",
+        "contrast": {
+          "primary": 17.74,
+          "muted": 7.56,
+          "accent": 5.02,
+          "success": 5.48,
+          "danger": 6.47,
+          "borderSubtle": 1.51
+        }
+      },
+      {
+        "surface": "interactive",
+        "hex": "#e9edf4",
+        "contrast": {
+          "primary": 15.11,
+          "muted": 6.44,
+          "accent": 4.28,
+          "success": 4.67,
+          "danger": 5.51,
+          "borderSubtle": 1.28
+        }
+      },
+      {
+        "surface": "elevated",
+        "hex": "#e9edf4",
+        "contrast": {
+          "primary": 15.11,
+          "muted": 6.44,
+          "accent": 4.28,
+          "success": 4.67,
+          "danger": 5.51,
+          "borderSubtle": 1.28
+        }
+      }
+    ]
+  }
+}

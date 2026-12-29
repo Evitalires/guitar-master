@@ -3,7 +3,9 @@ import { PALETTE } from "../src/renderer/palette";
 
 const CSS_TOKENS: readonly (readonly [keyof typeof PALETTE, string])[] = [
   ["bgCanvas", "--bg-canvas"],
+  ["bgStage", "--bg-stage"],
   ["bgSurface", "--bg-surface"],
+  ["bgInteractive", "--bg-interactive"],
   ["bgElevated", "--bg-elevated"],
   ["borderSubtle", "--border-subtle"],
   ["colorPrimary", "--color-primary"],
@@ -15,6 +17,7 @@ const CSS_TOKENS: readonly (readonly [keyof typeof PALETTE, string])[] = [
   ["textMuted", "--text-muted"],
   ["highwaySurface", "--highway-surface"],
   ["highwayEdge", "--highway-edge"],
+  ["highwayGridInk", "--highway-grid-ink"],
   ["highwayStringWound", "--highway-string-wound"],
   ["highwayStringPlain", "--highway-string-plain"],
   ["highwayFretWire", "--highway-fret-wire"],
@@ -95,6 +98,43 @@ describe("PALETTE", () => {
     for (const [key, token] of CSS_TOKENS) {
       const match = css.match(new RegExp(`${token}\\s*:\\s*(#[0-9A-Fa-f]{6})`));
       expect(match?.[1]?.toUpperCase()).toBe(PALETTE[key]);
+    }
+  });
+
+  it("declares the approved Deep Dark surface hierarchy and keeps light surfaces unchanged", async () => {
+    const url = new URL("../src/ui/styles/theme.css", import.meta.url);
+    const css = await Bun.file(url).text();
+    const surfaces = [
+      ["bgCanvas", "--bg-canvas", "#0B0F17"],
+      ["bgStage", "--bg-stage", "#0E141E"],
+      ["bgSurface", "--bg-surface", "#121824"],
+      ["bgInteractive", "--bg-interactive", "#192231"],
+      ["bgElevated", "--bg-elevated", "#202B3A"],
+      ["borderSubtle", "--border-subtle", "#26303E"],
+    ] as const;
+
+    for (const [key, token, value] of surfaces) {
+      expect(PALETTE[key]).toBe(value);
+      expect(
+        css
+          .match(new RegExp(`${token}\\s*:\\s*(#[0-9A-Fa-f]{6})`))?.[1]
+          ?.toUpperCase(),
+      ).toBe(value);
+    }
+
+    const light = css.indexOf(':root[data-theme="light"]');
+    expect(light).toBeGreaterThan(-1);
+    const lightBlock = css.slice(light, css.indexOf("}", light));
+    expect(lightBlock).toContain("--bg-canvas: #f2f3f7");
+    expect(lightBlock).toContain("--bg-stage: var(--bg-canvas)");
+    expect(lightBlock).toContain("--bg-surface: #ffffff");
+    expect(lightBlock).toContain("--bg-interactive: var(--bg-elevated)");
+    expect(lightBlock).toContain("--bg-elevated: #e9edf4");
+    expect(lightBlock).toContain("--border-subtle: #cbd3e0");
+    for (const darkValue of surfaces.map((surface) =>
+      surface[2].toLowerCase(),
+    )) {
+      expect(lightBlock.toLowerCase()).not.toContain(darkValue);
     }
   });
 });

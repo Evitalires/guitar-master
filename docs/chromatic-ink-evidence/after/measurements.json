@@ -1,0 +1,247 @@
+{
+  "phase": "after",
+  "capturedAt": "2026-12-25T21:06:26.786Z",
+  "browser": "Chrome/159.0.8154.113",
+  "results": [
+    {
+      "scenario": "styleguide-desktop-dark",
+      "file": "docs/chromatic-ink-evidence/after/styleguide-desktop-dark.png",
+      "metrics": {
+        "url": "/uistyleguide",
+        "theme": "dark",
+        "viewport": {
+          "width": 1440,
+          "height": 900,
+          "dpr": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 168
+        },
+        "overflowX": 0,
+        "tokens": {
+          "--bg-canvas": "#0b0f17",
+          "--bg-stage": "#0e141e",
+          "--bg-surface": "#121824",
+          "--bg-interactive": "#192231",
+          "--bg-elevated": "#202b3a",
+          "--border-subtle": "#26303e",
+          "--highway-surface": "#0f1622",
+          "--text-primary": "#f3f4f6",
+          "--text-muted": "#9ca3af",
+          "--color-primary": "#f59e0b"
+        }
+      }
+    },
+    {
+      "scenario": "styleguide-compact-dark",
+      "file": "docs/chromatic-ink-evidence/after/styleguide-compact-dark.png",
+      "metrics": {
+        "url": "/uistyleguide",
+        "theme": "dark",
+        "viewport": {
+          "width": 553,
+          "height": 320,
+          "dpr": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 323
+        },
+        "overflowX": 0,
+        "tokens": {
+          "--bg-canvas": "#0b0f17",
+          "--bg-stage": "#0e141e",
+          "--bg-surface": "#121824",
+          "--bg-interactive": "#192231",
+          "--bg-elevated": "#202b3a",
+          "--border-subtle": "#26303e",
+          "--highway-surface": "#0f1622",
+          "--text-primary": "#f3f4f6",
+          "--text-muted": "#9ca3af",
+          "--color-primary": "#f59e0b"
+        }
+      }
+    },
+    {
+      "scenario": "styleguide-desktop-light",
+      "file": "docs/chromatic-ink-evidence/after/styleguide-desktop-light.png",
+      "metrics": {
+        "url": "/uistyleguide",
+        "theme": "light",
+        "viewport": {
+          "width": 1440,
+          "height": 900,
+          "dpr": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 168
+        },
+        "overflowX": 0,
+        "tokens": {
+          "--bg-canvas": "#f2f3f7",
+          "--bg-stage": "#f2f3f7",
+          "--bg-surface": "#ffffff",
+          "--bg-interactive": "#e9edf4",
+          "--bg-elevated": "#e9edf4",
+          "--border-subtle": "#cbd3e0",
+          "--highway-surface": "#0f1622",
+          "--text-primary": "#111827",
+          "--text-muted": "#4b5563",
+          "--color-primary": "#b45309"
+        }
+      }
+    },
+    {
+      "scenario": "styleguide-controls-desktop-dark",
+      "file": "docs/chromatic-ink-evidence/after/styleguide-controls-desktop-dark.png",
+      "metrics": {
+        "url": "/uistyleguide",
+        "theme": "dark",
+        "viewport": {
+          "width": 1440,
+          "height": 900,
+          "dpr": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 2431
+        },
+        "overflowX": 0,
+        "tokens": {
+          "--bg-canvas": "#0b0f17",
+          "--bg-stage": "#0e141e",
+          "--bg-surface": "#121824",
+          "--bg-interactive": "#192231",
+          "--bg-elevated": "#202b3a",
+          "--border-subtle": "#26303e",
+          "--highway-surface": "#0f1622",
+          "--text-primary": "#f3f4f6",
+          "--text-muted": "#9ca3af",
+          "--color-primary": "#f59e0b"
+        }
+      }
+    },
+    {
+      "scenario": "practice-lab-desktop-dark",
+      "file": "docs/chromatic-ink-evidence/after/practice-lab-desktop-dark.png",
+      "metrics": {
+        "url": "/practice-lab",
+        "theme": "dark",
+        "viewport": {
+          "width": 1440,
+          "height": 900,
+          "dpr": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "overflowX": 0,
+        "tokens": {
+          "--bg-canvas": "#0b0f17",
+          "--bg-stage": "#0e141e",
+          "--bg-surface": "#121824",
+          "--bg-interactive": "#192231",
+          "--bg-elevated": "#202b3a",
+          "--border-subtle": "#26303e",
+          "--highway-surface": "#0f1622",
+          "--text-primary": "#f3f4f6",
+          "--text-muted": "#9ca3af",
+          "--color-primary": "#f59e0b"
+        }
+      }
+    },
+    {
+      "scenario": "practice-lab-compact-dark",
+      "file": "docs/chromatic-ink-evidence/after/practice-lab-compact-dark.png",
+      "metrics": {
+        "url": "/practice-lab",
+        "theme": "dark",
+        "viewport": {
+          "width": 553,
+          "height": 320,
+          "dpr": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "overflowX": 0,
+        "tokens": {
+          "--bg-canvas": "#0b0f17",
+          "--bg-stage": "#0e141e",
+          "--bg-surface": "#121824",
+          "--bg-interactive": "#192231",
+          "--bg-elevated": "#202b3a",
+          "--border-subtle": "#26303e",
+          "--highway-surface": "#0f1622",
+          "--text-primary": "#f3f4f6",
+          "--text-muted": "#9ca3af",
+          "--color-primary": "#f59e0b"
+        }
+      }
+    },
+    {
+      "scenario": "practice-lab-desktop-light",
+      "file": "docs/chromatic-ink-evidence/after/practice-lab-desktop-light.png",
+      "metrics": {
+        "url": "/practice-lab",
+        "theme": "light",
+        "viewport": {
+          "width": 1440,
+          "height": 900,
+          "dpr": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "overflowX": 0,
+        "tokens": {
+          "--bg-canvas": "#f2f3f7",
+          "--bg-stage": "#f2f3f7",
+          "--bg-surface": "#ffffff",
+          "--bg-interactive": "#e9edf4",
+          "--bg-elevated": "#e9edf4",
+          "--border-subtle": "#cbd3e0",
+          "--highway-surface": "#0f1622",
+          "--text-primary": "#111827",
+          "--text-muted": "#4b5563",
+          "--color-primary": "#b45309"
+        }
+      }
+    },
+    {
+      "scenario": "studio-desktop-dark",
+      "file": "docs/chromatic-ink-evidence/after/studio-desktop-dark.png",
+      "metrics": {
+        "url": "/",
+        "theme": "dark",
+        "viewport": {
+          "width": 1440,
+          "height": 900,
+          "dpr": 1
+        },
+        "scroll": {
+          "x": 0,
+          "y": 0
+        },
+        "overflowX": 0,
+        "tokens": {
+          "--bg-canvas": "#0b0f17",
+          "--bg-stage": "#0e141e",
+          "--bg-surface": "#121824",
+          "--bg-interactive": "#192231",
+          "--bg-elevated": "#202b3a",
+          "--border-subtle": "#26303e",
+          "--highway-surface": "#0f1622",
+          "--text-primary": "#f3f4f6",
+          "--text-muted": "#9ca3af",
+          "--color-primary": "#f59e0b"
+        }
+      }
+    }
+  ]
+}

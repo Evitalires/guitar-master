@@ -661,3 +661,21 @@ export function noteSpans(events: readonly RhythmChartEvent[]) {
   }
   return spans;
 }
+
+/** The preview and live Stage use the same chart positions, once per score. */
+export function musicalGridFor(
+  grid:
+    | { bars: readonly { beat: number }[]; pulses: readonly { beat: number }[] }
+    | undefined,
+  chart: Pick<RhythmChart, "counts">,
+) {
+  if (!grid) return undefined;
+  const boundaries = new Set(
+    [...grid.bars, ...grid.pulses].map(({ beat }) => beat),
+  );
+  return {
+    subdivisionBeats: chart.counts
+      .filter(({ beat }) => !boundaries.has(beat))
+      .map(({ beat }) => beat),
+  };
+}

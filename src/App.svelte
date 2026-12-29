@@ -4440,7 +4440,7 @@ $effect(() => {
 {#snippet speedPresets()}
 <div data-part="Transport.Presets" class="speed-presets" inert={speedLocked||!enabled("presets")}>
 {#each [{label:"0.5×",value:50},{label:"0.75×",value:75},{label:"1×",value:100},{label:"1.5×",value:150},{label:"2×",value:200}] as preset}
-<button type="button" data-part={"Transport.Speed."+preset.value} title="Set playback speed to {preset.label}" class:speed-active={speed === preset.value} onclick={()=>changeSpeed(preset.value)}>{preset.label}
+<button type="button" data-part={"Transport.Speed."+preset.value} title="Set playback speed to {preset.label}" aria-pressed={speed === preset.value} class:speed-active={speed === preset.value} onclick={()=>changeSpeed(preset.value)}>{preset.label}
 </button>
 {/each}
 </div>
@@ -5163,7 +5163,7 @@ $effect(() => {
 {#if lab}
 {#if visible("speed")}
 <div class="speed-control">
-{@render speedSlider(false)}
+<Slider dataPart="Transport.Speed" label="Speed" hideLabel min={25} max={200} step={5} value={speed} unit="%" disabled={speedLocked} oninput={(value)=>changeSpeed(value)}/>
 {#if visible("presets")}{@render speedPresets()}{/if}
 </div>
 {/if}
@@ -5181,7 +5181,7 @@ $effect(() => {
 {/if}
 {/if}
 {#if visible("loop")}
-<button disabled={!enabled("loop")} data-part="Transport.Loop" title={loopEnabled ? "Turn looping off" : sessionActive ? "Repeat from the current entry to the end of the playlist" : "Repeat the current exercise"} class:option-active={loopEnabled} onclick={toggleLoop}>{@render uiIcon("loop")}
+<button disabled={!enabled("loop")} data-part="Transport.Loop" aria-pressed={loopEnabled} title={loopEnabled ? "Turn looping off" : sessionActive ? "Repeat from the current entry to the end of the playlist" : "Repeat the current exercise"} class:option-active={loopEnabled} onclick={toggleLoop}>{@render uiIcon("loop")}
 <span>Loop</span><span class="loop-count" data-part="Transport.LoopCount" aria-label={`${loopsPassed} loops passed`}>{loopsPassed}</span>
 </button>
 {/if}
@@ -5222,7 +5222,7 @@ $effect(() => {
 </div>
 <style>
 :global(*){box-sizing:border-box}:global(:root){font-family:var(--font-body);background:var(--bg-canvas);color:var(--text-primary)}:global(body){margin:0;min-width:320px;min-height:100vh;background:var(--bg-canvas)}:global(button),:global(input),:global(select){font:inherit}:global(button){color:inherit}:global(button:focus-visible),:global(select:focus-visible),:global(input:focus-visible),:global(canvas:focus-visible){outline:2px solid #86b4f4;outline-offset:2px}
-.practice-app{--surface:#20212a;--border:#363742;--muted:#9b9ca7;min-height:100vh;padding:8px 12px;background:linear-gradient(140deg,#1c1d26,#15161d);color:#eee}.practice-app.light{background:#f2f3f7;color:#222}.app-header{display:grid;grid-template-columns:auto minmax(100px,1fr) auto auto;align-items:center;gap:12px;min-height:50px;padding-bottom:7px}.app-mark{display:grid;place-items:center;width:42px;height:42px;border:1px solid #41424d;border-radius:12px;background:#292a34;text-decoration:none;font-size:24px}.header-stats{display:flex;gap:6px}.header-stats span{display:flex;align-items:center;gap:6px;padding:0 9px;height:36px;border:1px solid #33343f;border-radius:11px;background:#24252e;font-size:11px;white-space:nowrap}.header-actions{display:flex}.settings-toggle{height:37px;border:1px solid #474853;border-radius:10px;background:#292a34}.settings-toggle{width:36px;border:0;background:none;font-size:19px}.practice-layout{display:grid;gap:8px;max-width:1800px;margin:auto}.session-bar{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(220px,1fr);align-items:center;gap:8px;padding:6px 8px;border:1px solid #2d2e37;border-radius:10px;background:#20212a}.picker-tools{display:flex;align-items:center;gap:6px;min-width:0}.picker-tools select,.lane-options select{max-width:130px;height:31px;padding:0 7px;border:0;border-radius:8px;background:#2b2c36;color:inherit;font-size:10px}.segmented{display:flex;gap:2px;padding:3px;background:#181920;border-radius:12px}.segmented button{border:0;border-radius:10px;background:none;padding:6px 10px;color:var(--muted);transition:background-color 140ms ease,color 140ms ease}.segmented .segment-active{border-radius:10px;background:#383944;color:white}.picker-tools>button{padding:7px 9px;border:1px solid #383944;border-radius:8px;background:#292a34;white-space:nowrap}.lane-panel{padding:8px 10px 6px;border:1px solid #2d2e37;border-radius:12px;background:#20212a;min-width:0}.lane-heading{display:flex;align-items:center;gap:10px;min-height:26px}.lane-heading h1{margin:0;font-size:14px;font-weight:550}.ready-indicator{font-size:9px;color:#77bc92}.lane-options{display:flex;align-items:center;gap:12px;min-height:33px;overflow:auto}.lane-options label{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:10px;white-space:nowrap}.lane-legend{margin-left:auto;color:var(--muted);font-size:9px;white-space:nowrap}.highway-wrap{position:relative;overflow:hidden;border:1px solid #383944;border-radius:10px;background:#1c1d25}.highway-canvas{display:block;width:100%;height:clamp(165px,35vh,380px);cursor:pointer;touch-action:manipulation}.lane-position{display:flex;justify-content:space-between;padding-top:4px;color:var(--muted);font-size:9px}.roll-canvas{width:100%;height:12px;display:block;margin-top:3px;border:0;border-radius:8px;background:#292a34;touch-action:none}.bottom-controls{display:contents}.session-bar,.lane-panel{grid-column:1/-1}.player-panel{grid-column:span 9}.mic-panel{grid-column:span 3}.player-panel,.mic-panel{position:relative;min-height:65px;display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid #3a3b46;border-radius:14px;background:#20212a}.play-button{width:47px;height:47px;border:1px solid #45414f;border-radius:13px;background:#342e3d;font-size:18px}.speed-slider{position:relative;flex:1}.speed-slider input{width:100%;accent-color:#62ae89}.speed-slider output{position:absolute;right:0;top:-25px;padding:4px 8px;border:1px solid #3a3b46;border-radius:15px;background:#2a2b35;font-size:10px}.audio-bars{height:43px;flex:1;display:flex;align-items:end;gap:3px;border-left:1px solid #ddd;padding-left:5px}.audio-bars i{height:calc(20% + (var(--i,1)*1%));width:5%;background:#518dac}.audio-bars i:nth-child(3n){height:55%;background:#c99559}.audio-bars i:nth-child(4n){height:82%;background:#885fc0}.audio-bars i:nth-child(5n){height:95%;background:#c85562}.player-panel>button:not(.play-button){height:42px;padding:0 10px;border:1px solid #393a45;border-radius:9px;background:#282933}.option-active{color:#98dbb2!important}.mic-panel{flex-direction:column;justify-content:center;gap:4px}.mic-panel>button{min-height:43px;display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid #48434f;border-radius:11px;background:#302a39}.mic-panel>button span{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:#40384b}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.toast{position:fixed;z-index:20;bottom:12px;left:50%;transform:translateX(-50%);padding:8px 12px;border:1px solid #555;border-radius:8px;background:#292a34}
+.practice-app{--surface:#20212a;--border:#363742;--muted:#9b9ca7;min-height:100vh;padding:8px 12px;background:linear-gradient(140deg,#1c1d26,#15161d);color:#eee}.practice-app.light{background:#f2f3f7;color:#222}.app-header{display:grid;grid-template-columns:auto minmax(100px,1fr) auto auto;align-items:center;gap:12px;min-height:50px;padding-bottom:7px}.app-mark{display:grid;place-items:center;width:42px;height:42px;border:1px solid #41424d;border-radius:12px;background:#292a34;text-decoration:none;font-size:24px}.header-stats{display:flex;gap:6px}.header-stats span{display:flex;align-items:center;gap:6px;padding:0 9px;height:36px;border:1px solid #33343f;border-radius:11px;background:#24252e;font-size:11px;white-space:nowrap}.header-actions{display:flex}.settings-toggle{height:37px;border:1px solid #474853;border-radius:10px;background:#292a34}.settings-toggle{width:36px;border:0;background:none;font-size:19px}.practice-layout{display:grid;gap:8px;max-width:1800px;margin:auto}.session-bar{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(220px,1fr);align-items:center;gap:8px;padding:6px 8px;border:1px solid #2d2e37;border-radius:10px;background:#20212a}.picker-tools{display:flex;align-items:center;gap:6px;min-width:0}.picker-tools select,.lane-options select{max-width:130px;height:31px;padding:0 7px;border:0;border-radius:8px;background:#2b2c36;color:inherit;font-size:10px}.segmented{display:flex;gap:2px;padding:3px;background:#181920;border-radius:12px}.segmented button{border:0;border-radius:10px;background:none;padding:6px 10px;color:var(--muted);transition:background-color 140ms ease,color 140ms ease}.segmented .segment-active{border-radius:10px;background:#383944;color:white}.picker-tools>button{padding:7px 9px;border:1px solid #383944;border-radius:8px;background:#292a34;white-space:nowrap}.lane-panel{padding:8px 10px 6px;border:1px solid #2d2e37;border-radius:12px;background:#20212a;min-width:0}.lane-heading{display:flex;align-items:center;gap:10px;min-height:26px}.lane-heading h1{margin:0;font-size:14px;font-weight:550}.ready-indicator{font-size:9px;color:#77bc92}.lane-options{display:flex;align-items:center;gap:12px;min-height:33px;overflow:auto}.lane-options label{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:10px;white-space:nowrap}.lane-legend{margin-left:auto;color:var(--muted);font-size:9px;white-space:nowrap}.highway-wrap{position:relative;overflow:hidden;border:1px solid #383944;border-radius:10px;background:#1c1d25}.highway-canvas{display:block;width:100%;height:clamp(165px,35vh,380px);cursor:pointer;touch-action:manipulation}.lane-position{display:flex;justify-content:space-between;padding-top:4px;color:var(--muted);font-size:9px}.roll-canvas{width:100%;height:12px;display:block;margin-top:3px;border:0;border-radius:8px;background:#292a34;touch-action:none}.bottom-controls{display:contents}.session-bar,.lane-panel{grid-column:1/-1}.player-panel{grid-column:span 9}.mic-panel{grid-column:span 3}.player-panel,.mic-panel{position:relative;min-height:65px;display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid #3a3b46;border-radius:14px;background:#20212a}.play-button{width:47px;height:47px;border:1px solid #45414f;border-radius:13px;background:#342e3d;font-size:18px}.speed-slider{position:relative;flex:1}.speed-slider input{width:100%;accent-color:#62ae89}.speed-slider output{position:absolute;right:0;top:-25px;padding:4px 8px;border:1px solid #3a3b46;border-radius:15px;background:#2a2b35;font-size:10px}.audio-bars{height:43px;flex:1;display:flex;align-items:end;gap:3px;border-left:1px solid #ddd;padding-left:5px}.audio-bars i{height:calc(20% + (var(--i,1)*1%));width:5%;background:#518dac}.audio-bars i:nth-child(3n){height:55%;background:#c99559}.audio-bars i:nth-child(4n){height:82%;background:#885fc0}.audio-bars i:nth-child(5n){height:95%;background:#c85562}.player-panel>button:not(.play-button){height:42px;padding:0 10px;border:1px solid #393a45;border-radius:9px;background:#282933}.option-active{color:var(--color-secondary)!important}.mic-panel{flex-direction:column;justify-content:center;gap:4px}.mic-panel>button{min-height:43px;display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid #48434f;border-radius:11px;background:#302a39}.mic-panel>button span{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:#40384b}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.toast{position:fixed;z-index:20;bottom:12px;left:50%;transform:translateX(-50%);padding:8px 12px;border:1px solid #555;border-radius:8px;background:#292a34}
 @media(orientation:landscape) and (max-height:600px){.practice-app{padding:4px 8px}.app-header{min-height:37px;padding-bottom:3px}.app-mark{width:34px;height:34px}.header-stats span{height:29px}.settings-toggle{height:33px}.practice-layout{gap:6px}.lane-panel{padding:5px 7px}.lane-options{min-height:27px}.highway-canvas{height:clamp(120px,38vh,220px)}.player-panel{grid-column:span 8}.mic-panel{grid-column:span 4}.player-panel,.mic-panel{min-height:49px;padding:4px 7px}.play-button{width:37px;height:37px}.audio-bars{height:34px}.player-panel>button:not(.play-button){height:35px}.mic-panel>button{min-height:32px}}
 @media(max-width:820px){.practice-app{padding:5px 7px}.app-header{grid-template-columns:auto minmax(60px,1fr) auto;gap:6px}.header-stats{grid-column:1/-1;grid-row:2;overflow:auto}.header-actions{grid-column:3;grid-row:1}.header-stats span{height:27px;font-size:9px}.session-bar{grid-template-columns:1fr}.picker-tools{overflow:auto}.player-panel{grid-column:span 8}.mic-panel{grid-column:span 4}.audio-bars{display:none}}
 @media(max-width:820px) and (orientation:landscape){.app-header{grid-template-columns:minmax(70px,1fr) auto auto;grid-template-rows:1fr;min-height:35px}.app-mark{display:none}.header-stats{grid-column:2;grid-row:1;overflow:visible}.header-actions{grid-column:3;grid-row:1}.session-bar{grid-template-columns:minmax(0,1.1fr) minmax(140px,.9fr)}.picker-tools{overflow:visible}.highway-canvas{height:clamp(115px,36vh,205px)}.player-panel{grid-column:span 8}.mic-panel{grid-column:span 4}}
@@ -5319,8 +5319,6 @@ $effect(() => {
 .lab .lane-head .lane-heading h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lab .lane-head .lane-position{padding-top:0;align-items:center;gap:var(--space-2);white-space:nowrap}
 .lab .speed-control{display:flex;flex-direction:column;justify-content:center;gap:var(--space-1);flex:1 1 180px;min-width:134px}
-.lab .speed-control .speed-slider{display:flex;align-items:center;width:100%;min-width:0;flex:none}
-.lab .speed-control .speed-slider input{flex:1;min-width:0;width:100%}
 .lab .speed-control .speed-presets{display:flex;align-items:center;justify-content:space-between;gap:var(--space-1);align-self:stretch}
 .lab .speed-control .speed-presets button{flex:1;min-width:0;padding:4px 1px;font-size:8px}
 .lab .player-panel>.roll-canvas{flex:1.6 1 130px;min-width:100px;width:auto;height:43px!important;margin:0}
@@ -5365,20 +5363,16 @@ $effect(() => {
 .lab :is(.app-header,.session-bar,.lane-panel,.player-panel,.mic-panel) :disabled{opacity:.62}
 @media (max-height:540px) and (orientation:landscape){
  .lab .session-bar{display:flex;align-items:center;gap:var(--space-1);padding:2px}
- .lab .picker-tools{flex:1;min-width:0}
- 
+ .lab .picker-tools{flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin}
+ .lab .session-bar :global(.pl-bar){flex:1;min-width:0}
  
  .lab .lane-panel{display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1fr) auto;gap:0 var(--space-2)}
  .lab .lane-head{grid-column:1;grid-row:1;min-width:0}
  .lab .lane-options{grid-column:2;grid-row:1;max-width:70vw}
  .lab .highway-wrap{grid-column:1/-1;grid-row:2}
  .lab .speed-control{flex:0 0 100px;min-width:100px}
- .lab .speed-control .speed-presets{display:none}
  .lab .player-panel>.roll-canvas{flex:1 1 0;min-width:70px}
  .lab .loop-markers button{height:35px}
-}
-@media (max-width:820px) and (orientation:landscape){
- .lab .speed-control .speed-presets{display:none}
 }
 @media (min-width:1101px){
  .lab .player-panel{justify-content:space-between;gap:var(--space-1)}
@@ -5386,7 +5380,6 @@ $effect(() => {
  .lab .player-panel>[data-part="Transport.PlayPause"],.lab .player-panel>[data-part="Transport.Previous"],.lab .player-panel>[data-part="Transport.Next"],.lab .player-panel>[data-part="Transport.Restart"]{flex:0.5 1 0}
  .lab .player-panel>[data-part="Transport.Loop"],.lab .player-panel>[data-part="Transport.Metronome"]{flex:0.7 1 0}
  .lab [data-part="Transport.Loop"]{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);padding-inline:var(--space-3)}
- .lab [data-part="Transport.Loop"]>.ui-icon{display:none}
  .lab .loop-count{min-width:1.5em;padding-inline:var(--space-1);color:var(--text-primary);font:600 var(--text-caption)/1 var(--font-mono);font-variant-numeric:tabular-nums}
  .lab .player-panel>button{padding-inline:0}
  .lab .player-panel>.roll-canvas{flex:1.65 1 0;min-width:0;width:0;height:43px!important}
@@ -5430,6 +5423,56 @@ $effect(() => {
 .lab .loop-markers button[data-part="Timeline.End"],
 .lab .player-panel>button[data-part="Audio.guitar"],
 .lab .player-panel>button[data-part="Transport.Metronome"]{flex:0 0 39px;width:39px;min-width:39px}
+
+/* Deep Dark surfaces use the same semantic roles in both themes. */
+.practice-app.lab { background:var(--bg-canvas); color:var(--text-primary) }
+.lab :is(.session-bar,.player-panel,.mic-panel) { background:var(--bg-surface); border-color:var(--border-subtle) }
+.lab .lane-panel,.lab .highway-wrap { background:var(--bg-stage); border-color:var(--border-subtle) }
+.lab .segmented,.lab .player-panel>.roll-canvas { background:var(--bg-canvas); border-color:var(--border-subtle) }
+.lab .picker-tools :is(select,button:not(.segment-active)),.lab .player-panel>button:not(.play-button),.lab .loop-markers button,.lab .lane-head-options :is(input,select) {
+ background:var(--bg-interactive); border-color:var(--border-subtle); color:var(--text-primary);
+}
+.lab .segmented button:not(.segment-active) { background:transparent; color:var(--text-muted) }
+.lab .player-panel>button.option-active:not(.play-button) {
+ color:var(--color-secondary); border-color:var(--color-secondary);
+ background:color-mix(in srgb,var(--color-secondary) 10%,var(--bg-interactive));
+}
+.lab .player-panel>button:not(.play-button):hover:enabled,.lab .picker-tools button:not(.segment-active):hover:enabled,.lab .loop-markers button:hover:enabled {
+ background:var(--bg-elevated); border-color:var(--border-control);
+}
+.lab .player-panel>button[data-part="Transport.Loop"] {
+ display:inline-flex; align-items:center; justify-content:center; gap:var(--space-1); min-width:max-content; flex:0 0 auto; padding-inline:var(--space-2)
+}
+.lab .loop-count { font:500 var(--text-caption) var(--font-mono); font-variant-numeric:tabular-nums }
+.lab .player-panel>.speed-control { min-width:160px; gap:2px }
+.lab .speed-control :global(.ui-slider-head) { display:none }
+.lab .speed-control :global(.ui-slider-input) { accent-color:var(--color-secondary); margin:0; min-height:20px; height:20px }
+.lab .header-stats span { background:var(--bg-interactive); color:var(--text-primary); border-color:var(--border-subtle) }
+.lab .ready-indicator { color:var(--color-secondary) }
+.lab .ready-indicator i { background:currentColor }
+.lab .picker-tools .picker-actions {gap:var(--space-1)}
+.lab .lane-head .lane-position {color:var(--text-muted);min-width:0;max-width:100%}
+.lab .lane-position .timing-readout {min-width:0;overflow:hidden;text-overflow:ellipsis}
+.lab .lane-position>span:last-child {flex:none}
+.lab .toast {background:var(--bg-elevated);border:1px solid var(--border-control);color:var(--text-primary);width:max-content;max-width:90vw;bottom:35%;pointer-events:none;box-shadow:var(--shadow-elevated)}
+@media(min-width:521px){
+ .lab .lane-head .lane-position {max-width:32%;flex-shrink:1}
+}
+.lab .speed-control .speed-presets {gap:1px}
+.lab .speed-control .speed-presets button { font:500 10px var(--font-mono); min-height:24px; background:transparent; border:1px solid transparent; color:var(--text-muted); padding:2px 0 }
+.lab .speed-control .speed-presets button:hover {background:var(--bg-elevated);color:var(--text-primary)}
+.lab .speed-control .speed-presets button.speed-active {color:var(--color-secondary); background:color-mix(in srgb,var(--color-secondary) 12%,transparent)}
+@media(max-width:1100px){
+ .lab .player-panel { flex-wrap:wrap; gap:var(--space-1); justify-content:center }
+ .lab .player-panel>.speed-control { flex:1 0 160px }
+ .lab .player-panel>button.transport-icon { min-width:32px; padding-inline:var(--space-1) }
+ .lab .player-panel>.roll-canvas {min-width:60px}
+}
+@media(max-width:600px){
+ .lab .player-panel>.roll-canvas { flex:1 1 100%;height:22px!important }
+ .lab .player-panel>.speed-control {flex:1 0 156px;min-width:156px}
+ .lab .player-panel>button.transport-icon {width:30px;min-width:30px}
+}
 
 /* Shared settings modal */
 .settings-modal {

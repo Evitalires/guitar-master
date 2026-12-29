@@ -4,7 +4,9 @@ export type HexColor = `#${string}`;
 /** Canvas-side mirror of the design tokens declared in src/ui/styles/theme.css. */
 export interface CanvasPalette {
   readonly bgCanvas: HexColor;
+  readonly bgStage: HexColor;
   readonly bgSurface: HexColor;
+  readonly bgInteractive: HexColor;
   readonly bgElevated: HexColor;
   readonly borderSubtle: HexColor;
   readonly colorPrimary: HexColor;
@@ -19,6 +21,7 @@ export interface CanvasPalette {
   /* 3D highway: fretboard plane */
   readonly highwaySurface: HexColor;
   readonly highwayEdge: HexColor;
+  readonly highwayGridInk: HexColor;
   readonly highwayStringWound: HexColor;
   readonly highwayStringPlain: HexColor;
   readonly highwayFretWire: HexColor;
@@ -97,9 +100,11 @@ export interface CanvasPalette {
  */
 export const PALETTE = {
   bgCanvas: "#0B0F17",
-  bgSurface: "#131824",
-  bgElevated: "#1A2130",
-  borderSubtle: "#232B3E",
+  bgStage: "#0E141E",
+  bgSurface: "#121824",
+  bgInteractive: "#192231",
+  bgElevated: "#202B3A",
+  borderSubtle: "#26303E",
   colorPrimary: "#F59E0B",
   colorSecondary: "#10B981",
   colorTertiary: "#A855F7",
@@ -111,6 +116,7 @@ export const PALETTE = {
 
   highwaySurface: "#0F1622",
   highwayEdge: "#2A3548",
+  highwayGridInk: "#A0AFC2",
   highwayStringWound: "#7B8699",
   highwayStringPlain: "#E2E8F0",
   highwayFretWire: "#39465E",
@@ -190,3 +196,11 @@ export function withAlpha(color: HexColor, alpha: number): string {
   const blue = Number.parseInt(color.slice(5, 7), 16);
   return `rgba(${red}, ${green}, ${blue}, ${value})`;
 }
+
+/** The Highway retains its dark drawing surface in both page themes. */
+export const HIGHWAY_GRID = {
+  string: withAlpha(PALETTE.highwayGridInk, 0.25),
+  measure: withAlpha(PALETTE.highwayGridInk, 0.3),
+  beat: withAlpha(PALETTE.highwayGridInk, 0.12),
+  subdivision: withAlpha(PALETTE.highwayGridInk, 0.08),
+} as const;

@@ -7,6 +7,7 @@ import {
   type HighwayBadge,
   type HighwayMarks,
   type HighwaySceneMode,
+  type MusicalGridStyle,
   type NotePillInterval,
   type NotePillState,
   type SlabSpecimen,
@@ -32,6 +33,7 @@ import { markProjection } from "./projection-marker";
 import type { TechniqueFeedback } from "./technique-pill";
 
 interface Props {
+  musicalGrid?: MusicalGridStyle;
   marks?: HighwayMarks;
   badge?: HighwayBadge;
   songStartX?: number;
@@ -80,6 +82,7 @@ interface Props {
 const STRING_COUNT = 6;
 
 let {
+  musicalGrid,
   ariaLabel,
   mode = "fretboard",
   diagrams = false,
@@ -280,6 +283,7 @@ function draw(timestamp = performance.now(), animated = false): void {
       marks?.lap === frameLap ? marks.events : undefined,
     );
   drawHighwayScene(context, {
+    musicalGrid,
     chordEntryBeat: frameLap === 0 ? clock?.getTraversalStart() : undefined,
     chordViewportBeat: clock ? viewportBeat : undefined,
     foreground,
@@ -410,6 +414,7 @@ $effect(() => {
   void showTimingBadge;
   void showInlays;
   void scene;
+  void musicalGrid;
   void showFretWires;
   void targets;
   void techniqueFeedback;

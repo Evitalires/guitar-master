@@ -6,11 +6,14 @@
 :root {
   color-scheme: dark;
 
-  /* Surfaces */
+  /* Surfaces — approved Deep Dark hierarchy:
+     Canvas -> Stage -> Panel -> Interactive -> Elevated, plus subtle borders. */
   --bg-canvas: #0b0f17;
-  --bg-surface: #131824;
-  --bg-elevated: #1a2130;
-  --border-subtle: #232b3e;
+  --bg-stage: #0e141e;
+  --bg-surface: #121824;
+  --bg-interactive: #192231;
+  --bg-elevated: #202b3a;
+  --border-subtle: #26303e;
 
   /* Accents */
   --color-primary: #f59e0b; /* Amber: active notes, primary CTAs, playhead */
@@ -20,9 +23,27 @@
   --color-neutral: #374151; /* Slate: neutral scale degrees, ghosts and muted marks */
   --ball-ring: #ffffff; /* Tempo ball outline */
 
+  /* Chromatic reference — Styleguide-only ascending 12-step indicator (V2).
+     Visual reference only; not wired to playback, data or production state. */
+  --chromatic-ref-1: #df7451;
+  --chromatic-ref-2: #e69b47;
+  --chromatic-ref-3: #e9c94b;
+  --chromatic-ref-4: #b7d45a;
+  --chromatic-ref-5: #72bc70;
+  --chromatic-ref-6: #42b9a4;
+  --chromatic-ref-7: #35b9d7;
+  --chromatic-ref-8: #4599cf;
+  --chromatic-ref-9: #668acb;
+  --chromatic-ref-10: #9389c9;
+  --chromatic-ref-11: #ae8ac7;
+  --chromatic-ref-12: #c099d0;
+
   /* Text */
   --text-primary: #f3f4f6;
   --text-muted: #9ca3af;
+  --text-danger: #ff9a96;
+  --color-control-primary: var(--color-primary);
+  --border-control: color-mix(in srgb, var(--text-muted) 74%, var(--bg-surface));
 
   /* Fretboard scale degrees (SPJ degree palette) */
   --fret-degree-1: #e8542b; /* Do: red-orange */
@@ -44,9 +65,15 @@
   /* Fretboard single-pitch tracking */
   --fret-tracked: #38bdf8; /* Blue accent: every octave of one pitch */
 
-  /* 3D highway: fretboard plane */
+  /* 3D highway: fretboard plane. Surface hierarchy tokens above own UI
+     laminations; this token remains the plane itself. */
   --highway-surface: #0f1622;
   --highway-edge: #2a3548;
+  --highway-grid-ink: #a0afc2;
+  --highway-grid-string: rgb(from var(--highway-grid-ink) r g b / 0.25);
+  --highway-grid-measure: rgb(from var(--highway-grid-ink) r g b / 0.3);
+  --highway-grid-beat: rgb(from var(--highway-grid-ink) r g b / 0.12);
+  --highway-grid-subdivision: rgb(from var(--highway-grid-ink) r g b / 0.08);
   --highway-string-wound: #7b8699;
   --highway-string-plain: #e2e8f0;
   --highway-fret-wire: #39465e;
@@ -167,8 +194,11 @@
 .practice-app.light,
 .sg-theme-light {
   color-scheme: light;
+  /* Preserve the existing light surfaces; new hierarchy roles reuse them. */
   --bg-canvas: #f2f3f7;
+  --bg-stage: var(--bg-canvas);
   --bg-surface: #ffffff;
+  --bg-interactive: var(--bg-elevated);
   --bg-elevated: #e9edf4;
   --border-subtle: #cbd3e0;
   --color-primary: #b45309;
@@ -178,6 +208,8 @@
   --color-neutral: #6b7280;
   --text-primary: #111827;
   --text-muted: #4b5563;
+  --text-danger: #991b1b;
+  --color-control-primary: #92400e;
   --ball-ring: #111827;
   --shadow-surface: 0 2px 8px rgb(15 23 42 / 0.12);
   --shadow-elevated: 0 8px 24px rgb(15 23 42 / 0.18);

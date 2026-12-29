@@ -4,12 +4,13 @@ import type { StatusKind } from "./types";
 interface Props {
   status: StatusKind;
   label: string;
+  variant?: "pill" | "dot";
 }
 
-let { status, label }: Props = $props();
+let { status, label, variant = "pill" }: Props = $props();
 </script>
 
-<span class="status-badge {status}">{label}</span>
+<span class="status-badge {status} {variant}">{label}</span>
 
 <style>
   .status-badge {
@@ -70,6 +71,24 @@ let { status, label }: Props = $props();
   }
 
   .error {
-    --status-tone: var(--color-danger);
+    --status-tone: var(--control-danger-text, var(--color-danger));
+  }
+
+  .status-badge.dot {
+    gap: 6px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .status-badge.dot::before {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--status-tone);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--status-tone) 22%, transparent);
   }
 </style>
