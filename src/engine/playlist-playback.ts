@@ -257,7 +257,9 @@ export function resolvePlaylistEntryPlayable(
 export function getScorablePlaylistEntryId(
   active: ActivePlaybackRef,
   playlist: PlaylistState,
+  resultsEntryId: string | null = active.entryId,
 ): string | null {
+  if (active.entryId !== resultsEntryId) return null;
   if (active.source !== "playlist" || !active.entryId || active.detached) {
     return null;
   }

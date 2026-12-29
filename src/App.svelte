@@ -29,6 +29,7 @@ import {
   computeStars,
   evaluateTimingFeedback,
 } from "./engine/grading";
+import { type InputRoute, inputRoute, ownsAttack } from "./engine/input-route";
 import {
   type IntonationProfile,
   compensatedPitch,
@@ -940,6 +941,7 @@ function recordTargets(origin: number, fromBeat = player.start) {
   listenerLog.begin(
     {
       entryId: seg?.entryId ?? null,
+      inputRoute: appliedRoute,
       segmentId: seg?.segmentId ?? null,
       traversal: player.clock.getTraversal(),
       lap,
@@ -1443,7 +1445,22 @@ function markNote(
   }
 }
 
+let appliedRoute: InputRoute = "note";
+function syncInputRoute() {
+  appliedRoute = inputRoute(
+    tuningOpen,
+    mixedStudy,
+    playlistChord,
+    events[0]?.kind === "chord",
+  );
+  mic.setPolyphonic(appliedRoute === "chord");
+  mic.setStudy(appliedRoute === "study");
+  return appliedRoute;
+}
+
+let resultsEntryId: string | null = null;
 function clearResults(newLap = false) {
+  resultsEntryId = activePlayback.entryId;
   resolvedBass = undefined;
   pendingBass = undefined;
   listener =
@@ -1536,10 +1553,7 @@ function rebuildPass(changeSource?: () => void): void {
     : buildPassFromQueue(activeQueueItems, stage);
   events = pass.events;
   totalBeats = pass.totalBeats;
-  mic.setPolyphonic(
-    !tuningOpen && !playlistChord && events[0]?.kind === "chord",
-  );
-  mic.setStudy(!tuningOpen && (mixedStudy || playlistChord));
+  syncInputRoute();
   rollState.cameraX = null;
   history = [];
   loopStartBeat = loopEndBeat = null;
@@ -1670,10 +1684,7 @@ function activateSessionSegment(segment: SessionSegment, entry: PlaylistEntry) {
   scenario = "off";
   events = segment.events.map(({ event }) => event);
   totalBeats = sessionTransport?.getTimeline().totalBeats ?? segment.endBeat;
-  mic.setPolyphonic(
-    !tuningOpen && !playlistChord && events[0]?.kind === "chord",
-  );
-  mic.setStudy(!tuningOpen && (mixedStudy || playlistChord));
+  syncInputRoute();
   clearResults();
   playheadBeat = currentBeatUi = segment.startBeat;
   setFeedbackMessage(segment.title);
@@ -2377,6 +2388,12 @@ function observeStudy(frame: DspAnalysisMessage, context: AudioContext) {
     }
   }
   if (
+    sessionActive &&
+    sessionSegment &&
+    !ownsAttack(sessionSegment.startBeat, sessionSegment.endBeat, pos.beat)
+  )
+    return;
+  if (
     pos.beat < player.start &&
     !(
       player.start === 0 &&
@@ -2741,6 +2758,17 @@ function handleMicAnalysis(snapshot: MicAnalysisSnapshot): void {
         )
       : undefined;
   if (playlistChord && !sessionPickup) return;
+  // Late worker deliveries cannot score the next entry. Loop pickups have
+  // their own entry and lap checks before they are applied.
+  if (
+    sessionActive &&
+    sessionSegment &&
+    position &&
+    !waitMode &&
+    !sessionPickup &&
+    !ownsAttack(sessionSegment.startBeat, sessionSegment.endBeat, position.beat)
+  )
+    return;
   const pickup =
     sessionPickup ??
     (position &&
@@ -3205,9 +3233,13 @@ function completePass(lapStart?: number): void {
     setFeedbackMessage(`${Math.round(score * 100)}% · practice only`);
     return;
   }
-  bestScore = Math.max(bestScore, score);
-  const scorableId = getScorablePlaylistEntryId(activePlayback, playlistState);
+  const scorableId = getScorablePlaylistEntryId(
+    activePlayback,
+    playlistState,
+    resultsEntryId,
+  );
   if (scorableId) {
+    bestScore = Math.max(bestScore, score);
     saved = {
       ...saved,
       bestScores: {
@@ -3426,8 +3458,7 @@ function toggleWait() {
   resetPass();
   waitMode = !waitMode;
   if (sessionSegment?.kind === "chord" && sessionActive) {
-    mic.setPolyphonic(waitMode);
-    mic.setStudy(playlistChord);
+    syncInputRoute();
     clearResults();
   }
   setFeedbackMessage(waitMode ? "Wait mode · no timing score" : "Play along");
@@ -3563,6 +3594,8 @@ function seekWaitPosition(beat: number, at: number): void {
 function handleTransportShortcut(event: KeyboardEvent): void {
   if (
     event.defaultPrevented ||
+    (event.target instanceof HTMLElement &&
+      event.target.closest("dialog[open]")) ||
     event.repeat ||
     event.ctrlKey ||
     event.metaKey ||
@@ -3917,8 +3950,7 @@ function openTuner() {
   stopReview();
   tuningOpen = true;
   startedForTuner = micStatus === "off" || micStatus === "error";
-  mic.setPolyphonic(false);
-  mic.setStudy(false);
+  syncInputRoute();
   mic.setTuning(true);
   updateMicFloor();
   tuner.open();
@@ -3926,12 +3958,11 @@ function openTuner() {
 
 function finishTuner() {
   mic.setTuning(false);
-  mic.setStudy(mixedStudy || playlistChord);
   tuningOpen = false;
+  syncInputRoute();
   if (startedForTuner && (mic.isActive() || micStatus === "calibrating")) {
     void toggleMic();
   } else {
-    mic.setPolyphonic(!playlistChord && events[0]?.kind === "chord");
     updateMicFloor();
   }
   startedForTuner = false;
@@ -3952,9 +3983,10 @@ async function toggleMic(): Promise<void> {
     if (request !== pendingMic || disposed) return;
     audio = context;
     lastAttack = -1;
+    const initialPolyphonicMode = syncInputRoute() === "chord";
     await mic.start(
       context,
-      !tuningOpen && !playlistChord && events[0]?.kind === "chord",
+      initialPolyphonicMode,
       {
         onStatus: handleMicStatus,
         onAnalysis: handleMicAnalysis,

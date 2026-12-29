@@ -21,6 +21,7 @@ type Observation = {
 };
 type Study = { observations: readonly Observation[] };
 type Pass = {
+  inputRoute?: import("./input-route").InputRoute;
   entryId: string | null;
   segmentId: string | null;
   traversal: number;

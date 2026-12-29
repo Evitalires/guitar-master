@@ -83,6 +83,25 @@ function closed() {
   if (returnFocus?.isConnected) returnFocus.focus();
 }
 let search = $state<HTMLInputElement>();
+function navigateViews(event: KeyboardEvent) {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  switch (event.key) {
+    case "Home":
+      tab = "queue";
+      break;
+    case "End":
+      tab = "library";
+      break;
+    case "ArrowLeft":
+    case "ArrowRight":
+      tab = tab === "queue" ? "library" : "queue";
+      break;
+    default:
+      return;
+  }
+  event.preventDefault();
+  dialog?.querySelector<HTMLButtonElement>(`#routine-${tab}`)?.focus();
+}
 function showSearch() {
   tab = "library";
   requestAnimationFrame(() => search?.focus());
@@ -109,13 +128,13 @@ function drop(event: DragEvent, to: number) {
   <div class="pm-head" data-part="Routine.Title">
     <div class="pm-heading"><h3>Your playlist</h3><small>{count}</small></div>
     <div class="pm-tabs" role="tablist" aria-label="Playlist views">
-      <button type="button" role="tab" aria-selected={tab === "queue"} data-part="Routine.Queue" onclick={() => (tab = "queue")}>Queue</button>
-      <button type="button" role="tab" aria-selected={tab === "library"} data-part="Routine.Browse" onclick={() => (tab = "library")}>Library</button>
+      <button type="button" role="tab" id="routine-queue" aria-controls="routine-panel" tabindex={tab === "queue" ? 0 : -1} onkeydown={navigateViews} aria-selected={tab === "queue"} data-part="Routine.Queue" onclick={() => (tab = "queue")}>Queue</button>
+      <button type="button" role="tab" id="routine-library" aria-controls="routine-panel" tabindex={tab === "library" ? 0 : -1} onkeydown={navigateViews} aria-selected={tab === "library"} data-part="Routine.Browse" onclick={() => (tab = "library")}>Library</button>
     </div>
     <button type="button" class="pm-bare" aria-label="Search library" onclick={showSearch}><PlaylistIcon name="search" size={18} /></button>
     <button type="button" class="pm-bare" aria-label="Close playlist" data-part="Routine.Close" onclick={close}><PlaylistIcon name="x" size={18} /></button>
   </div>
-  <div class="pm-body" role="tabpanel">
+  <div class="pm-body" role="tabpanel" id="routine-panel" aria-labelledby={`routine-${tab}`}>
     {#if tab === "queue"}
       {#each sections as section (section.label)}
         <p class="pm-label">{section.label}</p>

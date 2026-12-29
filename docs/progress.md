@@ -9,6 +9,12 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 ## Hitos y bloqueos recientes
 
+- **2026-12-28 · UST P6–P7 · Entrega de software**
+  - Cambios · Reanudación autorizada de L-056. Rutas de entrada, atribución por ID, teclado y revisión de octava con evidencia nueva. [Matriz y capas](phase-0/ust-p6-p7.md). LS.8 y guitarra de P3 siguen abiertas.
+  - Verificación · bun test focalizado de entrada y componentes pasó con 85 pruebas. Las 6 pruebas de ventana y generalización pasaron con 518 aserciones.
+  - Visual · Tras dos fallos de Bass correction (0) en paisaje con Mi3 ambiguo en lugar de Mi2, Chrome confirmó un Mi2 en escritorio, paisaje y retrato. Nueve transiciones y navegación de teclado correctas en cada ejecución.
+  - Incidente · L-056
+
 - **2026-12-28 · UST P5 · 12-Bar Blues in A**
   - Cambios · Doce compases editables en Warm-ups. LS.8 aplazada por el usuario hasta la nueva guitarra, obligatoria antes de P6.
   - Verificación · bun test tests/playlist-presets.test.ts pasó con 2 pruebas y 48 aserciones de timeline, repetición, edición, persistencia e intercambio.
@@ -32,12 +38,18 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
   - Verificación · Línea base `bun run verify --build`: `svelte-check` 0 errores/avisos (238 archivos), `bun test` 551 pass/0 fail (60 archivos, 126 624 `expect`), build 2,58 s. `bun run verify` tras la documentación.
   - Visual · Sin capturas ni cambios visuales en V0. **Aprobación (2026-12-25):** jerarquía Canvas `#0B0F17`, Stage `#0E141E`, Panel `#121824`, Interactive `#192231`, Elevated `#202B3A`, borde sutil `#26303E`; reconciliación V1 preservando arquitectura dual, tokens musicales y tema claro; evidencia en `docs/chromatic-ink-evidence/`; V1–V4 en paralelo, V5 tras `PL-P6`/`UST P4`, V6 tras estabilizar Playlist; V5 elimina ocultamientos de Loop/presets. Investigación de historial (`git log --branches --remotes`): sin antecedente funcional del indicador cromático de 12 barras ni separador vertical; se aprueba solo como referencia visual en Styleguide (V2), sin adopción en producción hasta aprobación funcional explícita.
   - Incidente · ninguno
-- **2026-12-23 · PL-PLAYLIST · Fase 2 (Integración de reproducción)**
+- **PL-PLAYLIST · 2026-12-23 · Fase 2 (Integración de reproducción)**
   - Cambios · Creado `src/engine/playlist-playback.ts` (`ActivePlaybackRef`, `createPlaylistPlaybackRef`, `createDetachedPlaybackRef`, `detachPlaybackAfterRemoval`, `detachPlaybackAfterClear`, `shouldRebuildAfterPlaylistMutation`, `resolveProgressionAfterPass`, `resolvePlaylistEntryPlayable`, `getScorablePlaylistEntryId`, `completionMessageForReason`). Integrado en `src/App.svelte` reemplazando `practiceSession` por `playlistState` + `activePlayback` desacoplado: añadir, reordenar, mover o eliminar entradas no activas nunca llama a `rebuildPass()`; eliminar la entrada activa o vaciar durante la reproducción (`clearPlaylistEntries`) desacopla el snapshot y termina limpiamente al acabar la pasada; `completePass()` puntúa usando `getScorablePlaylistEntryId`; `advanceQueue()` progresa sobre artefactos heterogéneos incluidas canciones; hidratación con `migratePersistedPlaylist` y export/import con `parseImportedPlaylistJson`. Pruebas de regresión nuevas en `tests/playlist-playback.test.ts` (8 pruebas). Sin cambios visuales de Playlist (`PL-P3`+).
   - Verificación · `bun run check` (0 errores, 0 avisos en 227 archivos), pruebas focalizadas (75 pass, 0 fail, 18 978 aserciones en 7 archivos), `bun test` (516 pass, 0 fail, 125 885 aserciones en 56 archivos) y `bun run build` (2,61 s).
   - Visual · sin cambios de UI; se conserva la interfaz heredada de `Routine` hasta `PL-P3`–`PL-P6`.
   - Incidente · ninguno
 ### Archivo histórico
+
+- **UST P6–P7 · 2026-12-28 · Cortafuegos**
+  - Cambios · Enrutamiento y atribución por entrada en curso. LS.8 se aplaza hasta el cierre de P7. Pendientes evaluación de capas, revisión de codificación, teclado, móvil, verificación completa y build.
+  - Verificación · bun test focalizado de entrada, reproducción, estudio e informes pasó con 57 pruebas. Biome señaló lint/style/useTemplate en PlaylistModal.svelte. La edición falló al leer CP1252 y bun run check repitió el error en la línea 103. Reanudación autorizada y selector corregido.
+  - Visual · Chrome de escritorio antes del cambio de teclado confirmó nueve transiciones, un flujo sintético y 269 objetivos. Guitarra pendiente.
+  - Incidente · L-055
 
 - **PL-PLAYLIST · 2026-12-23 · Fase 1 (Base de dominio)**
   - Cambios · Creado `src/engine/playlist.ts` con estado unificado `PlaylistState`, identidad única estable por entrada (duplicados permitidos), unión discriminada para las 8 categorías (`song`, `scale`, `chord`, `technique`, `rhythm`, `genre`, `ear`, `warmup`), mutaciones puras (`createPlaylistEntry`, `appendPlaylistEntries`, `insertPlaylistEntry`, `duplicatePlaylistEntry`, `selectPlaylistEntry`, `removePlaylistEntry`, `reorderPlaylistEntries`, `movePlaylistEntry`, `updatePlaylistEntryConfig`, `clearPlaylist`, `replacePlaylistEntries`, `resolvePlaylistAfterHydration`), selectores, validación runtime y conversión bidireccional con `QueueItem`. Actualizado `src/storage/db.ts` con `CURRENT_PLAYLIST_VERSION = 2`, `migratePersistedPlaylist`, `parseImportedPlaylistJson` y soporte compatible en `exportSessionJson`/`loadAppState`, distinguiendo vacío por defecto de vacío intencional sin re-semblar ejercicios. Sin cambios en `App.svelte` ni reproducción (`PL-P2`).

@@ -194,7 +194,21 @@ async function run() {
   let targets = 0;
   if (segments.length !== matrix.playlist.entries.length)
     throw Error(`Recorded ${segments.length} segments`);
+  const expectedRoutes = [
+    "note",
+    "note",
+    "study",
+    "note",
+    "study",
+    "study",
+    "study",
+    "study",
+    "study",
+    "note",
+  ];
   for (const [i, segment] of segments.entries()) {
+    if (segment.inputRoute !== expectedRoutes[i])
+      throw Error(`Wrong route for ${segment.entryId}: ${segment.inputRoute}`);
     if (
       !segment.targets.some(
         (n: { signal?: { frames: number } }) => n.signal?.frames,
@@ -219,7 +233,11 @@ async function run() {
   await report(
     `Exported ${segments.length} segments, ${targets} written targets`,
   );
-  if (opens !== 1 || !app.querySelector('[data-part="Audio.Detection"]'))
+  if (
+    stream.stream.getAudioTracks()[0]?.readyState !== "live" ||
+    opens !== 1 ||
+    !app.querySelector('[data-part="Audio.Detection"]')
+  )
     throw Error("Microphone continuity");
   click(app, "#settings-tab-playback");
   await sleep(50);
@@ -522,7 +540,38 @@ async function run() {
   await sleep(100);
   click(app, '[data-part="Routine.Open"]');
   await sleep(100);
-  click(app, '[data-part="Routine.Browse"]');
+  click(app, '[data-part="Routine.Queue"]');
+  await sleep(40);
+  const queueTab = app.querySelector<HTMLButtonElement>(
+    '[data-part="Routine.Queue"]',
+  );
+  queueTab?.focus();
+  for (const [key, view] of [
+    ["ArrowRight", "library"],
+    ["Home", "queue"],
+    ["End", "library"],
+    ["ArrowLeft", "queue"],
+    ["ArrowRight", "library"],
+  ] as const) {
+    app.activeElement?.dispatchEvent(
+      new win.KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await sleep(35);
+    const focused = app.activeElement;
+    if (
+      focused?.id !== `routine-${view}` ||
+      focused.getAttribute("aria-selected") !== "true" ||
+      focused.getAttribute("tabindex") !== "0" ||
+      app.querySelector("#routine-panel")?.getAttribute("aria-labelledby") !==
+        focused.id
+    )
+      throw Error(`Playlist keyboard navigation ${key}`);
+  }
+  await report("Queue and Library keyboard focus and selection verified");
   await until(
     () => app.querySelector('[data-part="Routine.Filter.warmup"]'),
     "Warm-ups",
@@ -644,13 +693,28 @@ async function run() {
         "Provisional octave rejection",
         1200,
       );
-    await until(() => cue() === "Correct", `Bass correction (${delay})`, 1500);
+    const failure = await until(
+      () => cue() === "Correct",
+      `Bass correction (${delay})`,
+      1500,
+    ).catch((error: unknown) => ({ error, cue: cue() }));
     click(app, play);
     await diagnostics();
     const bassExport = action(app, "Download JSON");
     if (!bassExport) throw Error("Missing bass report");
     bassExport.click();
     const bassReport = JSON.parse(await exported.text()).loops[0];
+    if (failure) {
+      await report(
+        JSON.stringify({
+          cue: failure.cue,
+          rate: source.sampleRate,
+          attempts: bassReport.attempts,
+          target: bassReport.notes[0],
+        }),
+      );
+      throw failure.error;
+    }
     if (delay === "detuned") {
       const [unclear, correct] = bassReport.attempts;
       if (

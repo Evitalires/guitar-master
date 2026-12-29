@@ -254,12 +254,22 @@ export class CaptureAnalyzer {
             frame.rms >= frame.threshold &&
             frame.rms < 0.95 &&
             frame.rms < review.level * 1.9 &&
-            frame.clarity >= 0.9 &&
+            // Stay within the shortest bassRecheck deadline.
+            frame.endFrame - review.onset <= this.rate * 0.26 &&
             Math.abs(frame.reading?.cents ?? 100) <= 35
           ) {
             // A late-in-block attack may leave part of the previous
             // note in the FFT. Wait for a full window owned by this onset.
-            if (frame.endFrame - review.onset < WINDOW) {
+            if (frame.clarity < 0.9) {
+              // Same onset and octave, but a disturbed window. Drop every
+              // vote and require three fresh full windows before the deadline.
+              this.review = {
+                ...review,
+                level: frame.rms,
+                support: 0,
+                frames: 0,
+              };
+            } else if (frame.endFrame - review.onset < WINDOW) {
               review.level = frame.rms;
               this.review = review;
             } else {
@@ -279,6 +289,13 @@ export class CaptureAnalyzer {
                 if (review.frames === 3) {
                   if (review.support >= 0.6) frame.bassCandidate = upper - 12;
                 } else this.review = review;
+              } else {
+                this.review = {
+                  ...review,
+                  level: frame.rms,
+                  support: 0,
+                  frames: 0,
+                };
               }
             }
           }

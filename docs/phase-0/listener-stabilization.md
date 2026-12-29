@@ -1,6 +1,6 @@
 # Listener Stabilization · UST
 
-Puerta obligatoria antes de P6 de la [hoja de ruta](roadmap.md#iniciativa--practice-lab--unified-session-timeline). Se conserva ADR-015. LS.0 establece el protocolo y la referencia local. LS.1–7 implementados en la rama correctiva y verificados con pruebas automatizadas y navegador. Pendiente LS.8 con guitarra.
+Puerta obligatoria para cerrar P7 de la [hoja de ruta](roadmap.md#iniciativa--practice-lab--unified-session-timeline). Se conserva ADR-015. LS.0 establece el protocolo y la referencia local. LS.1–7 implementados en la rama correctiva y verificados con pruebas automatizadas y navegador. Pendiente LS.8 con guitarra.
 
 ## LS.0 · Evidencia y límites
 
@@ -238,3 +238,9 @@ Cada paso depende del anterior. Antes de corregir, reproducir el fallo en una pr
 ### Reprogramación aprobada · P5
 
 LS.8 queda abierta hasta disponer de la nueva guitarra. Se autoriza P5. Los bloqueos históricos de P5 pasan a P6 sin modificar los umbrales, las mediciones ni la aceptación requeridas.
+
+### Reprogramación aprobada · P6–P7
+
+El usuario autorizó completar la funcionalidad y las comprobaciones de software antes de adquirir otra guitarra. LS.8 conserva todos los requisitos y pasa al cierre de P7. Véase la [entrega de Playlist](ust-p6-p7.md).
+
+L-056 se reprodujo en laboratorio con una discontinuidad de fase. Cuando la misma octava conserva nivel, afinación y ataque, una ventana sin evidencia descarta los votos previos. Se exigen tres ventanas completas nuevas dentro de los primeros 260 ms desde el ataque. Se conservan los límites de claridad y afinación. No se ha identificado la causa exacta de la discontinuidad original de Chrome ni se ha validado la corrección con guitarra.

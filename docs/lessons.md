@@ -13,6 +13,18 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 - **Regla preventiva:** Regla concreta o check automático para que no vuelva a ocurrir.
 ```
 
+### [2026-12-28] L-056 [pruebas] Diagnóstico de octava en Chrome
+
+- **Síntoma:** Bass correction (0) agotaba la espera sin explicar qué había detectado la aplicación.
+- **Causa raíz:** El test abortaba antes de exportar los intentos. El informe recuperado muestra ambigüedad de octava Mi3/Mi2. La causa del error de reconocimiento sigue abierta.
+- **Regla preventiva:** Capturar la decisión y la evidencia de tono antes de propagar el fallo sin ampliar la ventana ni alterar la señal.
+
+### [2026-12-28] L-055 [verificación] Edición UTF-8 incompleta en Windows
+
+- **Síntoma:** Biome repitió lint/style/useTemplate en PlaylistModal.svelte después del intento de corrección.
+- **Causa raíz:** Python leyó el segundo archivo como CP1252 y abortó con UnicodeDecodeError en 0x8f. La verificación continuó sin haberse aplicado el cambio.
+- **Regla preventiva:** Usar UTF-8 explícito para lectura y escritura, comprobar el diff y detener la cadena si la edición falla.
+
 ### [2026-12-27] L-054 [pruebas] Declaraciones duplicadas en el navegador
 - **Síntoma:** Vite y TypeScript rechazaron variables locales repetidas en listener-browser.ts.
 - **Causa raíz:** La generación de señal compartía el ámbito de run con controles y mediciones de cuadros.

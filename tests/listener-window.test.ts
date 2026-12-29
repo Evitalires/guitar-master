@@ -60,6 +60,44 @@ test("dominant fourth partial resolves on a single continuous pluck, never from 
             0.11 * Math.sin(9 * p))
         );
       };
+      if (midi === 40 && rate === 48000) {
+        for (const shift of [-480, -128, 128, 480]) {
+          const disturbed = capture(
+            (t) => wave(t * rate < 3072 ? t : t + shift / rate),
+            0.3,
+            false,
+            rate,
+          );
+          expect(disturbed.attacks).toHaveLength(1);
+          const reviews = disturbed.messages.filter((f) => f.bassReview);
+          expect(reviews.map((f) => f.bassReview?.frames)).toEqual([1, 2, 3]);
+          expect(reviews.map((f) => f.bassCandidate)).toEqual([
+            undefined,
+            undefined,
+            40,
+          ]);
+          const onset = disturbed.attacks[0]?.attackSample;
+          if (onset == null) throw Error("Missing disturbed onset");
+          expect(reviews[2]?.bassReview?.onset).toBe(onset);
+        }
+        const octave = (t: number) =>
+          0.1 * Math.sin(4 * Math.PI * midiToFrequency(midi) * t);
+        for (const tail of [
+          octave,
+          () => 0,
+          (t: number) => (t < 0.27 ? octave(t) : wave(t)),
+        ]) {
+          const stopped = capture(
+            (t) => (t * rate < 3072 ? wave(t) : tail(t)),
+            0.5,
+            false,
+            rate,
+          );
+          expect(stopped.messages.some((f) => f.bassCandidate === 40)).toBe(
+            false,
+          );
+        }
+      }
       if (midi === 40)
         for (let offset = 0; offset < 1024; offset += 32) {
           const delayed = capture(
