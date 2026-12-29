@@ -12,11 +12,13 @@ if (!browser) throw Error("Supply a local Chrome executable");
 const profile = await mkdtemp(join(tmpdir(), "gm-ls7-"));
 const done = Promise.withResolvers();
 const runId = randomUUID();
+const suite =
+  process.argv[3] === "tuner" ? "tuner-browser" : "listener-browser";
 const viewport = ["portrait", "landscape"].includes(process.argv[3])
   ? process.argv[3]
   : "desktop";
 const server = await createServer({
-  server: { host: "127.0.0.1", port: 0, strictPort: true },
+  server: { host: "127.0.0.1", port: 5183, strictPort: false },
   plugins: [
     {
       name: "local-listener-result",
@@ -57,7 +59,7 @@ const child = spawn(
     "--autoplay-policy=no-user-gesture-required",
     "--window-size=1440,960",
     `--user-data-dir=${profile}`,
-    `${url}tests/visual/listener-browser.html?viewport=${viewport}#${runId}`,
+    `${url}tests/visual/${suite}.html?viewport=${viewport}#${runId}`,
   ],
   { windowsHide: true, stdio: "ignore" },
 );

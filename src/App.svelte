@@ -3152,7 +3152,8 @@ const monitorLabel = $derived(
           : "Timed",
 );
 function handleMicSignal(snapshot: MicSignalSnapshot): void {
-  if (tuningOpen && micStatus === "listening") tuner?.signal(snapshot);
+  if (tuningOpen && micStatus === "listening" && nowMs() > referenceUntil)
+    tuner?.signal(snapshot);
   // The worker meter still carries the original upper partial after
   // octave recovery. Keep the resolved pitch only for this sounding note.
   if (
@@ -3409,6 +3410,7 @@ function stopReview() {
 }
 
 function stopReference() {
+  toneRequest++;
   synth.stop();
   if (referenceUntil > nowMs()) referenceUntil = nowMs() + 1250;
 }
@@ -3941,6 +3943,29 @@ function updateMicFloor() {
   mic.setFloor(requestedFloor);
 }
 
+let preferredInput = $state("");
+let toneRequest = 0;
+async function tunerReference(hz: number | null) {
+  stopReference();
+  const request = toneRequest;
+  if (!hz || !tuningOpen) return;
+  try {
+    const ctx = await synth.resume();
+    if (request !== toneRequest || !tuningOpen || disposed) return;
+    audio = ctx;
+    referenceUntil = synth.tone(hz) + 250;
+  } catch {
+    if (request === toneRequest) return false;
+  }
+}
+
+function changeTunerInput(id: string) {
+  preferredInput = id;
+  if (micStatus !== "listening") return;
+  mic.stop({ onStatus: handleMicStatus });
+  void toggleMic();
+}
+
 function openTuner() {
   intonation = undefined;
   calibrationSession = false;
@@ -3948,15 +3973,18 @@ function openTuner() {
   if (!tuner || !enabled("microphone")) return;
   pausePlayback();
   stopReview();
+  stopReference();
   tuningOpen = true;
   startedForTuner = micStatus === "off" || micStatus === "error";
   syncInputRoute();
   mic.setTuning(true);
   updateMicFloor();
   tuner.open();
+  if (startedForTuner) void toggleMic();
 }
 
 function finishTuner() {
+  stopReference();
   mic.setTuning(false);
   tuningOpen = false;
   syncInputRoute();
@@ -4048,6 +4076,7 @@ async function toggleMic(): Promise<void> {
           persist();
         },
       },
+      preferredInput,
     );
   } catch {
     if (request === pendingMic && !disposed)
@@ -4502,7 +4531,7 @@ $effect(() => {
 
 <div class="practice-app" class:lab use:practiceHints={lab} data-part="Practice" class:light={theme === "light"} class:playing={isPlaying} class:recording={recording==="recording"}>
 {#if lab && visible("microphone")}
-  <GuitarTuner bind:this={tuner} status={micStatus} message={micMessage} connect={toggleMic} finish={finishTuner}/>
+  <GuitarTuner bind:this={tuner} status={micStatus} message={micMessage} connect={toggleMic} finish={finishTuner} input={preferredInput} changeInput={changeTunerInput} reference={tunerReference}/>
 {/if}
 {#if visible("header") && !lab}
 <header inert={!enabled("header")} data-part="Header" class="app-header">

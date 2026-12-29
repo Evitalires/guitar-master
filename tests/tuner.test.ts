@@ -3,6 +3,7 @@ import { frequencyToPitchReading } from "../src/engine/theory";
 import {
   NOTE_FLOOR,
   OPEN_STRINGS,
+  PitchLock,
   TUNER_FLOOR,
   TuningPlucks,
   emptyLevels,
@@ -10,6 +11,7 @@ import {
   medianResponse,
   stringFloor,
   tune,
+  tuningStrings,
 } from "../src/engine/tuner";
 import {
   CaptureAnalyzer,
@@ -17,6 +19,42 @@ import {
 } from "../src/workers/capture";
 
 import { restoreTuning } from "../src/storage/tuning";
+
+test("alternate tunings keep physical string order and reference pitch", () => {
+  for (const [name, notes] of [
+    ["Standard", [40, 45, 50, 55, 59, 64]],
+    ["Drop D", [38, 45, 50, 55, 59, 64]],
+    ["E♭ Standard", [39, 44, 49, 54, 58, 63]],
+    ["Open G", [38, 43, 50, 55, 59, 62]],
+  ] as const) {
+    for (const a4 of [432, 440, 445]) {
+      const strings = tuningStrings(name, a4);
+      expect(strings.map((s) => s.midi)).toEqual([...notes]);
+      for (const [i, s] of strings.entries()) {
+        expect(s.row).toBe(5 - i);
+        const reading = frequencyToPitchReading(s.hz);
+        if (!reading) throw Error("Expected a valid string frequency");
+        expect(tune(reading, null, strings, a4)?.cents).toBe(0);
+        expect(tune(reading, s.row, strings, a4)?.target.row).toBe(s.row);
+      }
+    }
+  }
+  const a = frequencyToPitchReading(432);
+  if (!a) throw Error("Expected a valid reference");
+  expect(tune(a, null)).toBeNull();
+  expect(tune(a, null, OPEN_STRINGS, 432, true)?.target.name).toBe("A4");
+});
+
+test("lock needs stable pitch and releases on a new note or large drift", () => {
+  const lock = new PitchLock();
+  expect(lock.update(40, 3, 0)).toBe(false);
+  expect(lock.update(40, 2, 149)).toBe(false);
+  expect(lock.update(40, 1, 150)).toBe(true);
+  expect(lock.update(40, -5, 180)).toBe(true);
+  expect(lock.update(40, -6, 200)).toBe(false);
+  expect(lock.update(40, 0, 210)).toBe(false);
+  expect(lock.update(45, 0, 400)).toBe(false);
+});
 
 function capture(room = 0, observe?: (data: DspAnalysisMessage) => void) {
   const analyzer = new CaptureAnalyzer(48000, false);
@@ -204,3 +242,71 @@ test("tuner-only responses follow stable input and survive local profile restore
   expect(data.profiles[0]?.response?.[0]).toEqual(r);
   expect(data.profiles[0]?.response?.[1]).toBeNull();
 });
+
+test("tuner resolves a dominant fourth partial without folding real E3 or altering practice", () => {
+  for (const rate of [44100, 48000]) {
+    const a = new CaptureAnalyzer(rate, false);
+    let start = 0;
+    function feed(seconds: number, wave: (phase: number) => number) {
+      const frames: DspAnalysisMessage[] = [];
+      const samples = Float32Array.from(
+        { length: Math.ceil((rate * seconds) / 1024) * 1024 },
+        (_, i) => wave((2 * Math.PI * (440 * 2 ** (-29 / 12)) * i) / rate),
+      );
+      a.push(samples, start, (f) => frames.push(f));
+      start += samples.length;
+      return frames;
+    }
+    feed(2.1, () => 0);
+    const bass = (p: number) =>
+      0.1 *
+      (0.12 * Math.sin(p) +
+        0.61 * Math.sin(2 * p) +
+        Math.sin(4 * p) +
+        0.14 * Math.sin(7 * p) +
+        0.11 * Math.sin(9 * p));
+    a.setTuning(true);
+    const resolved = feed(0.5, bass).slice(-6);
+    expect(resolved.map((f) => f.reading?.nearestMidi)).toEqual(
+      Array(6).fill(40),
+    );
+    expect(resolved.every((f) => f.tunerOnly)).toBe(true);
+    feed(0.16, () => 0);
+    expect(
+      feed(0.4, (p) => 0.1 * Math.sin(2 * p))
+        .slice(-6)
+        .every((f) => f.reading?.nearestMidi === 52),
+    ).toBe(true);
+    a.setTuning(false);
+    feed(0.16, () => 0);
+    const practice = feed(0.5, bass);
+    expect(practice.every((f) => !f.tunerOnly && !f.tuning)).toBe(true);
+    expect(practice.at(-1)?.reading?.nearestMidi).toBe(52);
+  }
+});
+for (const reference of [432, 440, 445]) {
+  test(`all six worker targets track direction at A4 = ${reference} Hz`, () => {
+    const frames: DspAnalysisMessage[] = [];
+    const { analyzer, play } = capture(0, (f) => frames.push(f));
+    analyzer.setTuning(true);
+    for (const s of tuningStrings("Standard", reference)) {
+      for (const cents of [-14, 0, 14]) {
+        play(15, 0.09, s.hz * 2 ** (cents / 1200));
+        const f = frames.at(-1);
+        if (!f?.reading) throw Error("No tuner reading");
+        const detected = tune(
+          f.reading,
+          null,
+          tuningStrings("Standard", reference),
+          reference,
+        );
+        expect(detected?.target.row).toBe(s.row);
+        expect(Math.abs((detected?.cents ?? 100) - cents)).toBeLessThanOrEqual(
+          1,
+        );
+        if (cents === 0) expect(f.tuning).toBeDefined();
+        play(6);
+      }
+    }
+  });
+}

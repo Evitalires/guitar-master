@@ -10,6 +10,7 @@ export type MicAnalysisSnapshot = DspAnalysisMessage & {
   deliveredMs: number;
 };
 export interface MicSignalSnapshot {
+  readonly rms?: number;
   readonly reading: DspAnalysisMessage["reading"];
   readonly level: number;
   readonly activity?: number;
@@ -161,24 +162,31 @@ export class MicController {
     ctx: AudioContext,
     polyphonic: boolean,
     callbacks: MicControllerCallbacks,
+    deviceId?: string,
   ): Promise<boolean> {
     if (this.active) return false;
     this.active = true;
     this.polyphonic = polyphonic;
     const generation = ++this.generation;
     const current = () => generation === this.generation;
-    const fail = () => {
+    const fail = (reason?: unknown) => {
       if (!current()) return;
       this.stop();
       callbacks.onStatus(
         "error",
-        "Input unavailable. Retry or keep practising by tapping.",
+        reason instanceof DOMException && reason.name === "NotAllowedError"
+          ? "Microphone permission denied."
+          : reason instanceof DOMException &&
+              ["NotFoundError", "OverconstrainedError"].includes(reason.name)
+            ? "Selected input unavailable."
+            : "Input disconnected or unavailable.",
       );
     };
     callbacks.onStatus("calibrating", "Waiting for microphone access…");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
+          ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
           echoCancellation: false,
           noiseSuppression: false,
           autoGainControl: false,
@@ -253,12 +261,15 @@ export class MicController {
             this.measurement.finish(data.delay);
           return;
         }
+        // Discard packets queued before opening or closing the tuner.
+        if (!!data.tunerOnly !== this.tuning) return;
         const deliveredMs = ctx.currentTime * 1000;
         callbacks.onInputFrame?.(data);
         if (deliveredMs - lastMeter >= (this.tuning ? 50 : 100)) {
           monitor();
           lastMeter = deliveredMs;
           callbacks.onSignal({
+            rms: data.rms,
             reading:
               data.clarity >= 0.9 && data.rms < MIC_RMS_LIMIT
                 ? data.reading
@@ -288,6 +299,7 @@ export class MicController {
           }
         }
         if (
+          !data.tunerOnly &&
           data.attackSample !== null &&
           this.threshold !== null &&
           data.rms >= this.threshold
@@ -300,8 +312,8 @@ export class MicController {
       };
       source.connect(worklet);
       return true;
-    } catch {
-      fail();
+    } catch (error) {
+      fail(error);
       return false;
     }
   }

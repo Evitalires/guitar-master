@@ -9,6 +9,12 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 ## Hitos y bloqueos recientes
 
+- **2026-12-29 · M1 · Afinador**
+  - Cambios · A4 de 432 a 445 Hz, referencia por cuerda, selección de entrada y corrección de octava aislada de la práctica.
+  - Verificación · bun test focalizado pasó con 52 pruebas y 1449 aserciones. En práctica, Chrome detectó Mi3 en vez de Mi2 con cuarto armónico dominante. Validación física pendiente.
+  - Visual · Chrome con micrófono simulado y referencia de 110 Hz. [Vertical](tuner-evidence/tuner-360.png) y [horizontal](tuner-evidence/tuner-844.png).
+  - Incidente · ninguno
+
 - **2026-12-28 · Chromatic Ink · V4–V7**
   - Cambios · V4 y PL-P6 aprobados. Adopción local del sistema Deep Dark sobre UST con rejilla compartida y transporte protegido. [Entrega](phase-0/chromatic-ink-deep-dark.md#15-integracion-y-entrega).
   - Verificación · bun test focalizado pasó con 118 pruebas y 2145 aserciones en 11 archivos.
@@ -33,7 +39,7 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
   - Visual · Chrome verificó una pulsación simulada de Mi2 con una única confirmación exportada y Mock Loop.
   - Incidente · L-054
 
-- **2026-12-26 · UST · Bloqueo de Staff + TAB en P3**
+- **Archivo · 2026-12-26 · UST · Bloqueo de Staff + TAB en P3**
   - Cambios · Se añadió una variante reproducible de la matriz en Staff + TAB. El cortafuegos detuvo las correcciones después de dos reproducciones de la omisión de `seg_matrix-7`. Falta diagnosticar si el marcador del canvas omite el segmento o si el muestreo del navegador no lo observa. No se cambió producción.
   - Verificación · `bun test tests/unified-stage.test.ts tests/phase-4-player-lab.test.ts`: 19 pass, 0 fail, 18 211 aserciones.
   - Visual · En Chromium a 240 BPM × 2, el primer ensayo y la repetición tras mejorar la sonda de señal devolvieron `Unexpected projected segments` con `seg_matrix-7` ausente. Un ensayo a 160 BPM × 1,5 completó la comprobación de proyecciones pero registró `Missing or late app output: 29.33 ms` con la sonda anterior. No se certifica Staff + TAB.

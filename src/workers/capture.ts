@@ -12,6 +12,7 @@ import {
 } from "./dsp-core";
 
 export interface DspAnalysisMessage {
+  tunerOnly?: true;
   sustainInterrupted?: {
     onset: number;
     reason: "below gate" | "clipped" | "new attack" | "short history";
@@ -148,12 +149,50 @@ export class CaptureAnalyzer {
   private threshold: number | null = null;
   private study = false;
   private tuning = false;
+  private tunerUpper?: number;
+  private tunerVotes = 0;
+  private tunerSupport = 0;
   private readonly history = new Float32Array(2 * WINDOW);
   private historyLength = 0;
   private sustainOnset: number | null = null;
   setTuning(enabled: boolean) {
     this.tuning = enabled;
+    this.tunerUpper = undefined;
     this.review = undefined;
+  }
+
+  // The tuner has no expected pitch. Require independent spectral evidence
+  // for a lower octave before correcting a sustained upper partial.
+  private tuneFrame(frame: DspAnalysisMessage) {
+    frame.tunerOnly = true;
+    const upper = frame.reading?.nearestMidi;
+    if (frame.attackSample !== null || upper !== this.tunerUpper) {
+      this.tunerVotes = this.tunerSupport = 0;
+      this.tunerUpper = upper;
+    }
+    if (
+      upper === undefined ||
+      upper < 52 ||
+      upper > 67 ||
+      !frame.frequency ||
+      frame.clarity < 0.9 ||
+      frame.rms >= 0.95 ||
+      this.filled < WINDOW
+    ) {
+      this.tunerUpper = undefined;
+      return;
+    }
+    const support = octaveSupport(upper, spectralPeaks(this.window, this.rate));
+    if (!support) {
+      this.tunerUpper = undefined;
+      return;
+    }
+    this.tunerVotes++;
+    this.tunerSupport += support;
+    if (this.tunerVotes >= 3 && this.tunerSupport >= 0.6) {
+      frame.frequency /= 2;
+      frame.reading = frequencyToPitchReading(frame.frequency);
+    }
   }
 
   private strumOnset: number | null = null;
@@ -207,6 +246,7 @@ export class CaptureAnalyzer {
       firstFrame > 0 && overlap > 0 && overlap <= WINDOW ? overlap : 0;
     if (skip >= samples.length) return;
     if (firstFrame + skip !== this.nextFrame) {
+      this.tunerUpper = undefined;
       this.strumOnset = null;
       this.sustainOnset = null;
       this.filled = 0;
@@ -330,13 +370,16 @@ export class CaptureAnalyzer {
           this.finishStrum(frame);
           this.sustain(frame);
         }
+        if (this.tuning) this.tuneFrame(frame);
         if (
           this.tuning &&
           frame.frequency &&
           frame.clarity >= 0.9 &&
           frame.rms < 0.95 &&
           frame.reading &&
-          Math.abs(frame.reading.cents) <= 3
+          // A4 can range from 432 to 445 Hz. The tuner applies the final
+          // ±3 cent gate relative to the selected reference.
+          Math.abs(frame.reading.cents) <= 36
         ) {
           const h = stringHarmonics(this.window, this.rate, frame.frequency);
           if (h) frame.tuning = { ...h, noise: this.noiseGate / 2.5 };

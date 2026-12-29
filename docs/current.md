@@ -1,4 +1,4 @@
-# Estado actual — 2026-12-28
+# Estado actual — 2026-12-29
 
 [Fase 6](phase-6.md) abierta. Pendientes: acústica, rendimiento, dispositivos y visual.
 
@@ -10,6 +10,7 @@
 - Staff pitch: guitarra/concierto (ADR-012). [Progreso](progress.md), [modelos](model-routing.md).
 - [PL-PLAYLIST](phase-0/roadmap.md#iniciativa--practice-lab--unified-playlist-system-pl-playlist): PL-P3–P6 aprobados. Pendientes PL-P7 y PL-P8.
 - UST P3 falta guitarra. P4 aprobado visualmente. P5 en Warm-ups. [LS.8](phase-0/listener-stabilization.md) antes de cerrar P7 con guitarra nueva. [P6–7](phase-0/ust-p6-p7.md) verificados por software.
-- [Chromatic Ink — Deep Dark](phase-0/roadmap.md#iniciativa--chromatic-ink--deep-dark): V0–V7 integrados y verificados en `integration/chromatic-ink`.
+- Chromatic Ink V0–V7 integrado y verificado.
+- M1 afinador: Chrome sintético OK. Pendiente guitarra y revisión de graves en práctica.
 
 Máx. 1400 caracteres.

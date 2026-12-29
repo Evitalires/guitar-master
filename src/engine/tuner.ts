@@ -10,7 +10,13 @@ export class TuningPlucks {
   private pending = false;
   private peak = 0;
 
-  push(frame: DspAnalysisMessage, ms: number, row: number | null) {
+  push(
+    frame: DspAnalysisMessage,
+    ms: number,
+    row: number | null,
+    strings = OPEN_STRINGS,
+    a4 = 440,
+  ) {
     const { rms, threshold, reading, clarity } = frame;
     const previous = this.previous;
     this.previous = rms;
@@ -36,7 +42,7 @@ export class TuningPlucks {
       !(clarity >= 0.9 && clarity <= 1)
     )
       return;
-    const hit = tune(reading, row);
+    const hit = tune(reading, row, strings, a4);
     if (!hit || Math.abs(hit.cents) > IN_TUNE) return;
     this.pending = false;
     return { ...hit, rms: this.peak };
@@ -64,18 +70,67 @@ export function stringFloor(level: number | null | undefined) {
   return Math.max(TUNER_FLOOR, Math.min(NOTE_FLOOR, level / 3));
 }
 
-export function tune(reading: PitchReading, row: number | null) {
-  let target = OPEN_STRINGS.find((s) => s.row === row);
+export const presets = {
+  Standard: [64, 59, 55, 50, 45, 40],
+  "Drop D": [64, 59, 55, 50, 45, 38],
+  "E♭ Standard": [63, 58, 54, 49, 44, 39],
+  "Open G": [62, 59, 55, 50, 43, 38],
+};
+export type Preset = keyof typeof presets;
+function tuningTarget(midi: number, row: number, a4: number) {
+  return {
+    row,
+    midi,
+    name: pitchLabel(midi),
+    hz: a4 * 2 ** ((midi - 69) / 12),
+  };
+}
+export function tuningStrings(preset: Preset, a4: number) {
+  return presets[preset]
+    .map((midi, row) => tuningTarget(midi, row, a4))
+    .reverse();
+}
+export function tune(
+  reading: PitchReading,
+  row: number | null,
+  strings = OPEN_STRINGS,
+  a4 = 440,
+  chromatic = false,
+) {
+  const midi = reading.midi - 12 * Math.log2(a4 / 440);
+  if (!Number.isFinite(midi)) return null;
+  let target = strings.find((s) => s.row === row);
   if (row === null)
-    target = OPEN_STRINGS.reduce((a, b) =>
-      Math.abs(a.midi - reading.midi) <= Math.abs(b.midi - reading.midi)
-        ? a
-        : b,
+    target = strings.reduce((a, b) =>
+      Math.abs(a.midi - midi) <= Math.abs(b.midi - midi) ? a : b,
     );
-  if (!target || !Number.isFinite(reading.midi)) return null;
-  const cents = Math.round((reading.midi - target.midi) * 100);
+  if (chromatic) target = tuningTarget(Math.round(midi), -1, a4);
+  if (!target) return null;
+  const cents = Math.round((midi - target.midi) * 100) || 0;
   if (Math.abs(cents) > 150) return null;
   return { target, cents, hz: midiToFrequency(reading.midi) };
+}
+
+/** The live display is damped independently of the raw three-pluck gate. */
+export class PitchLock {
+  private since?: number;
+  private midi?: number;
+  private locked = false;
+  update(midi: number, cents: number, now: number) {
+    if (this.midi !== midi || Math.abs(cents) > 5) {
+      this.since = undefined;
+      this.locked = false;
+    }
+    this.midi = midi;
+    if (!this.locked) {
+      if (Math.abs(cents) > IN_TUNE) this.since = undefined;
+      else {
+        this.since ??= now;
+        this.locked = now - this.since >= 150;
+      }
+    }
+    return this.locked;
+  }
 }
 
 /** Call once per distinct attack, never from the sustained pitch meter. */
