@@ -138,7 +138,7 @@ describe("core UI components", () => {
   it("keeps navigational and transport active states on the amber token", async () => {
     const topNav = await readComponent("TopNav.svelte");
     expect(topNav).toMatch(/\.tab\.active\s*{[^}]*var\(--color-primary\)/);
-    expect(topNav).toMatch(/\.tab\.active\s*{[^}]*var\(--bg-canvas\)/);
+    expect(topNav).toContain("tab-wave");
 
     const transport = await readComponent("TransportBar.svelte");
     expect(transport).toContain("accent-color: var(--color-primary)");

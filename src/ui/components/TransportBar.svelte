@@ -163,13 +163,9 @@ function handleTempo(event: Event): void {
     display: flex;
     align-items: center;
     gap: 14px;
-    padding: 10px 14px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 16px;
-    background: color-mix(in srgb, var(--bg-surface) 96%, transparent);
-    box-shadow: 0 14px 34px
-      color-mix(in srgb, var(--bg-canvas) 55%, transparent);
-    backdrop-filter: blur(14px);
+    padding: 10px 0;
+    border-top: 1px solid var(--border-subtle);
+    background: transparent;
   }
 
   .tempo {

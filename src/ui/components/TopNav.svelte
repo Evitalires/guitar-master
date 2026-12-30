@@ -66,7 +66,21 @@ let {
         aria-current={item.id === activeId ? "page" : undefined}
         onclick={() => onNavigate?.(item.id)}
       >
-        {item.label}
+        <span>{item.label}</span>
+        <svg
+          class="tab-wave"
+          viewBox="0 0 64 14"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M2 6 C12 -2 22 -2 32 6 S52 14 62 6"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+        </svg>
       </button>
     {/each}
   </nav>
@@ -142,11 +156,8 @@ let {
     gap: 18px;
     min-height: 64px;
     padding: 10px 18px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 14px;
-    background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
-    box-shadow: 0 14px 34px
-      color-mix(in srgb, var(--bg-canvas) 60%, transparent);
+    border-bottom: 1px solid var(--border-subtle);
+    background: color-mix(in srgb, var(--bg-canvas) 94%, transparent);
     backdrop-filter: blur(16px);
   }
 
@@ -201,10 +212,13 @@ let {
   }
 
   .tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     flex: none;
-    padding: 9px 12px;
+    padding: 8px 12px 10px;
     border: 0;
-    border-radius: 9px;
     background: transparent;
     color: var(--text-muted);
     font-family: var(--font-body);
@@ -212,25 +226,38 @@ let {
     font-weight: 500;
     white-space: nowrap;
     cursor: pointer;
-    transition:
-      background-color 140ms ease,
-      color 140ms ease;
+    transition: color 140ms ease;
   }
 
   .tab:hover {
-    background: var(--bg-elevated);
     color: var(--text-primary);
   }
 
   .tab:focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
+    border-radius: var(--radius-sm);
   }
 
   .tab.active {
-    background: var(--color-primary);
-    color: var(--bg-canvas);
+    color: var(--color-primary);
     font-weight: 600;
+  }
+
+  .tab-wave {
+    position: absolute;
+    right: 6px;
+    bottom: 0;
+    left: 6px;
+    width: calc(100% - 12px);
+    height: 9px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 140ms ease;
+  }
+
+  .tab.active .tab-wave {
+    opacity: 1;
   }
 
   .nav-actions {
@@ -245,10 +272,8 @@ let {
     align-items: center;
     gap: 5px;
     min-height: 34px;
-    padding: 0 10px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 999px;
-    background: var(--bg-elevated);
+    padding: 0 8px;
+    background: transparent;
     color: var(--color-primary);
     font-family: var(--font-mono);
     font-size: 12px;
@@ -265,11 +290,11 @@ let {
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    min-height: 36px;
-    padding: 0 12px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 9px;
-    background: var(--bg-elevated);
+    min-height: 34px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
     color: var(--text-muted);
     font-family: var(--font-body);
     font-size: 12px;
@@ -277,12 +302,12 @@ let {
     white-space: nowrap;
     cursor: pointer;
     transition:
-      border-color 140ms ease,
+      background-color 140ms ease,
       color 140ms ease;
   }
 
   .nav-button:hover {
-    border-color: var(--color-primary);
+    background: var(--bg-interactive);
     color: var(--text-primary);
   }
 

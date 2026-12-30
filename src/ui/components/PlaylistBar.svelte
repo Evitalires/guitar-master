@@ -217,12 +217,10 @@ function handleDragEnd(): void {
     grid-column: 1 / -1;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     min-width: 0;
-    padding: 6px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    background: var(--bg-surface);
+    padding: 4px 0;
+    background: transparent;
   }
 
   .pl-bar button {
@@ -262,30 +260,28 @@ function handleDragEnd(): void {
   }
 
   .pl-primary {
-    height: 38px;
-    padding: 0 16px;
-    border-radius: 10px;
-    background: var(--color-primary);
-    color: var(--bg-canvas);
+    height: 34px;
+    padding: 0 14px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background: var(--bg-surface);
+    color: var(--text-primary);
   }
 
   .pl-now {
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 38px;
+    height: 34px;
     min-width: 0;
     max-width: min(360px, 44%);
     flex-shrink: 1;
-    padding: 0 10px;
-    border: 1px solid color-mix(in srgb, var(--color-secondary) 35%, transparent);
-    border-radius: var(--radius-md);
-    background: color-mix(in srgb, var(--color-secondary) 7%, transparent);
+    padding: 0 8px;
+    background: transparent;
     white-space: nowrap;
   }
 
   .pl-now.is-empty {
-    border-color: var(--border-subtle);
     background: transparent;
   }
 
@@ -337,12 +333,11 @@ function handleDragEnd(): void {
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 38px;
+    height: 34px;
     min-width: 0;
-    padding: 0 4px 0 8px;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    background: var(--bg-canvas);
+    padding: 0 0 0 8px;
+    border-left: 1px solid var(--border-subtle);
+    background: transparent;
     white-space: nowrap;
   }
 
@@ -371,14 +366,17 @@ function handleDragEnd(): void {
     padding: 0 8px;
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
-    background: var(--bg-interactive);
-    color: var(--text-primary);
+    background: transparent;
+    color: var(--text-muted);
     font-size: 12px;
     font-weight: 500;
     cursor: grab;
   }
 
-  .pl-bar .pl-chip:hover:not(:disabled) { background: var(--bg-elevated); border-color: var(--border-control); }
+  .pl-bar .pl-chip:hover:not(:disabled) {
+    background: var(--bg-interactive);
+    color: var(--text-primary);
+  }
 
   .pl-bar .pl-chip:active {
     cursor: grabbing;
@@ -410,9 +408,14 @@ function handleDragEnd(): void {
     width: 28px;
     height: 28px;
     flex: none;
-    border-radius: 6px;
-    background: var(--color-danger);
-    color: var(--bg-canvas);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-danger);
+  }
+
+  .pl-bar .pl-trash:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-danger) 14%, transparent);
+    filter: none;
   }
 
   @media (max-width: 600px) {

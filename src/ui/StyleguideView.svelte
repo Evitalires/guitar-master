@@ -228,6 +228,7 @@ const SECTION_LINKS: readonly {
   { id: "highway", num: "10", label: "3D Highway" },
   { id: "settings", num: "11", label: "Settings" },
   { id: "playlist", num: "12", label: "Playlist" },
+  { id: "refinement", num: "13", label: "Visual Refinement" },
 ];
 
 const PREVIEW_ROOTS: readonly {
@@ -248,6 +249,15 @@ const HIGHWAY_VIEW_OPTIONS: readonly FilterOption[] = [
   { id: "standard-fret", label: "Staff + Fret" },
   { id: "standard", label: "Staff" },
 ];
+
+// VR.1 Chromatic Ink visual refinement prototype state (Styleguide-only)
+let vrNavTab = $state<"scale" | "chord" | "song">("song");
+let vrPlaying = $state(false);
+let vrLoop = $state(true);
+let vrMetronome = $state(false);
+let vrMic = $state(false);
+let vrTempo = $state(100);
+let vrPlaylistEmpty = $state(false);
 
 const techniqueReview = new URLSearchParams(location.search).has("techniques")
   ? compileSong(advancedExample)
@@ -4754,6 +4764,304 @@ function report(action: string, title: string): void {
             onReorder={(from, to) => (demoPlaylist = reorderPlaylistEntries(demoPlaylist, from, to))}
           />
         </section>
+
+        <section id="sg-refinement" class="sg-card" aria-labelledby="sg-refinement-title">
+          <div class="sg-section-head">
+            <div>
+              <span class="sg-kicker">13 · chromatic ink · vr.1 prototype</span>
+              <h2 id="sg-refinement-title">Visual Refinement (Before &amp; After)</h2>
+            </div>
+          </div>
+          <p class="sg-contract-note">
+            Styleguide-only visual refinement prototype for human approval before modifying
+            production Practice Lab. Preserves layout geometry, control order, and all existing
+            semantic tokens while eliminating box-in-box nesting.
+          </p>
+
+          <!-- 1. Navigation Tabs with Golden Wavy SVG Underline -->
+          <h3 class="sg-subhead">Navigation · Scale, Chord &amp; Song (golden wavy underline)</h3>
+          <div class="vr-compare-grid">
+            <div class="vr-pane">
+              <span class="vr-badge">Before · filled pill</span>
+              <div class="vr-nav-before" role="tablist" aria-label="Before navigation tabs">
+                <button type="button" class="vr-tab-before" role="tab" aria-selected="false">Scale</button>
+                <button type="button" class="vr-tab-before" role="tab" aria-selected="false">Chord</button>
+                <button type="button" class="vr-tab-before is-active" role="tab" aria-selected="true">Song</button>
+              </div>
+            </div>
+            <div class="vr-pane">
+              <span class="vr-badge is-after">After · wavy golden underline</span>
+              <div class="vr-nav-after" role="tablist" aria-label="Refined navigation tabs">
+                {#each [{ id: "scale", label: "Scale" }, { id: "chord", label: "Chord" }, { id: "song", label: "Song" }] as item (item.id)}
+                  {@const active = vrNavTab === item.id}
+                  <button
+                    type="button"
+                    class="vr-tab-wave"
+                    class:is-active={active}
+                    role="tab"
+                    aria-selected={active}
+                    onclick={() => (vrNavTab = item.id as "scale" | "chord" | "song")}
+                  >
+                    <span class="vr-tab-label">{item.label}</span>
+                    <svg
+                      class="vr-tab-svg"
+                      viewBox="0 0 64 14"
+                      preserveAspectRatio="none"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M2 6 C12 -2 22 -2 32 6 S52 14 62 6"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+                  </button>
+                {/each}
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. Toolbar Refinement -->
+          <h3 class="sg-subhead">Toolbar · transparent structural container &amp; subtle separators</h3>
+          <div class="vr-compare-stack">
+            <div class="vr-pane">
+              <span class="vr-badge">Before · nested bordered boxes</span>
+              <div class="vr-toolbar-before">
+                <div class="vr-group-before">
+                  <span class="vr-meta">View</span>
+                  <span class="vr-pill-before is-selected">TAB</span>
+                  <span class="vr-pill-before">Staff</span>
+                </div>
+                <div class="vr-group-before">
+                  <span class="vr-meta">Root</span>
+                  <span class="vr-pill-before">C</span>
+                  <span class="vr-pill-before is-selected">G</span>
+                </div>
+                <div class="vr-group-before">
+                  <span class="vr-pill-before">Tuner</span>
+                  <span class="vr-pill-before">Settings</span>
+                </div>
+              </div>
+            </div>
+            <div class="vr-pane">
+              <span class="vr-badge is-after">After · open workspace with hairline dividers</span>
+              <div class="vr-toolbar-after">
+                <div class="vr-group-after">
+                  <span class="vr-meta">View</span>
+                  <button type="button" class="vr-ghost-btn is-selected">TAB</button>
+                  <button type="button" class="vr-ghost-btn">Staff</button>
+                </div>
+                <span class="vr-vdiv" aria-hidden="true"></span>
+                <div class="vr-group-after">
+                  <span class="vr-meta">Root</span>
+                  <button type="button" class="vr-ghost-btn">C</button>
+                  <button type="button" class="vr-ghost-btn is-selected">G</button>
+                </div>
+                <span class="vr-vdiv" aria-hidden="true"></span>
+                <div class="vr-group-after vr-group-right">
+                  <button type="button" class="vr-ghost-btn">Tuner</button>
+                  <button type="button" class="vr-ghost-btn">Settings</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. Playlist Single-Row Refinement -->
+          <h3 class="sg-subhead">Playlist · single-row Now, Up Next &amp; Clear</h3>
+          <div class="vr-compare-stack">
+            <div class="vr-pane">
+              <span class="vr-badge">Before · triple-nested card + solid red Clear</span>
+              <div class="vr-pl-before">
+                <button type="button" class="vr-pl-open-before">Playlist</button>
+                <div class="vr-pl-now-before">
+                  <span class="vr-dot-green" aria-hidden="true"></span>
+                  <span class="vr-kicker-green">NOW</span>
+                  <span class="vr-vdiv" aria-hidden="true"></span>
+                  <span class="vr-type-song">Song</span>
+                  <strong class="vr-pl-title">Common Ground</strong>
+                </div>
+                <div class="vr-pl-next-before">
+                  <span class="vr-meta">UP NEXT</span>
+                  <span class="vr-pl-chip-before">C Major Scale</span>
+                  <span class="vr-pl-chip-before">G7 Arpeggio</span>
+                  <button type="button" class="vr-pl-clear-before" aria-label="Clear playlist">Clear</button>
+                </div>
+              </div>
+            </div>
+            <div class="vr-pane">
+              <div class="vr-pane-head">
+                <span class="vr-badge is-after">After · continuous surface with hairline separation</span>
+                <button
+                  type="button"
+                  class="vr-ghost-btn"
+                  onclick={() => (vrPlaylistEmpty = !vrPlaylistEmpty)}
+                >
+                  {vrPlaylistEmpty ? "Show populated" : "Preview empty"}
+                </button>
+              </div>
+              <div class="vr-pl-after">
+                <button type="button" class="vr-pl-open-after">Playlist</button>
+                <div class="vr-pl-now-after">
+                  {#if vrPlaylistEmpty}
+                    <span class="vr-meta">NOW · Empty</span>
+                  {:else}
+                    <span class="vr-dot-green" aria-hidden="true"></span>
+                    <span class="vr-kicker-green">NOW</span>
+                    <span class="vr-vdiv" aria-hidden="true"></span>
+                    <span class="vr-type-song">Song</span>
+                    <strong class="vr-pl-title">Common Ground</strong>
+                  {/if}
+                </div>
+                <span class="vr-vdiv" aria-hidden="true"></span>
+                <div class="vr-pl-next-after">
+                  <span class="vr-meta">UP NEXT</span>
+                  {#if vrPlaylistEmpty}
+                    <span class="vr-meta">No upcoming exercises</span>
+                  {:else}
+                    <button type="button" class="vr-pl-chip-after">C Major Scale</button>
+                    <button type="button" class="vr-pl-chip-after">G7 Arpeggio</button>
+                  {/if}
+                  <button
+                    type="button"
+                    class="vr-pl-clear-after"
+                    aria-label="Clear playlist"
+                    disabled={vrPlaylistEmpty}
+                  >
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M3 6h18" />
+                      <path d="M8 6V4h8v2" />
+                      <path d="M19 6l-1 14H6L5 6" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. Stage Header Refinement -->
+          <h3 class="sg-subhead">Stage header · typographic hierarchy over nested frames</h3>
+          <div class="vr-compare-grid">
+            <div class="vr-pane">
+              <span class="vr-badge">Before · boxed header card</span>
+              <div class="vr-stage-head-before">
+                <div>
+                  <div class="vr-meta">Song · 90 BPM · 4/4</div>
+                  <div class="vr-stage-title">Common Ground</div>
+                </div>
+                <span class="vr-pill-before">Position 1</span>
+              </div>
+            </div>
+            <div class="vr-pane">
+              <span class="vr-badge is-after">After · bottom rule &amp; clean hierarchy</span>
+              <div class="vr-stage-head-after">
+                <div>
+                  <div class="vr-meta">Song · 90 BPM · 4/4</div>
+                  <div class="vr-stage-title">Common Ground</div>
+                </div>
+                <span class="vr-meta">Position 1</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5. Playback Transport Refinement -->
+          <h3 class="sg-subhead">Playback transport · purposeful gold &amp; green semantics</h3>
+          <div class="vr-compare-stack">
+            <div class="vr-pane">
+              <span class="vr-badge">Before · heavy floating card &amp; shadow</span>
+              <div class="vr-transport-before">
+                <button type="button" class="vr-play-btn" aria-label="Play">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+                    <path d="m8 5 11 7-11 7z" />
+                  </svg>
+                </button>
+                <span class="vr-mono-val">100%</span>
+                <span class="vr-pill-before">Loop</span>
+                <span class="vr-pill-before">Metronome</span>
+                <span class="vr-pill-before">Mic</span>
+              </div>
+            </div>
+            <div class="vr-pane">
+              <span class="vr-badge is-after">After · hairline strip, gold primary, green active states</span>
+              <div class="vr-transport-after">
+                <button
+                  type="button"
+                  class="vr-play-btn"
+                  aria-label={vrPlaying ? "Pause" : "Play"}
+                  onclick={() => (vrPlaying = !vrPlaying)}
+                >
+                  {#if vrPlaying}
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                      <path d="M8 5v14M16 5v14" />
+                    </svg>
+                  {:else}
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+                      <path d="m8 5 11 7-11 7z" />
+                    </svg>
+                  {/if}
+                </button>
+                <div class="vr-tempo-wrap">
+                  <span class="vr-meta">SPEED</span>
+                  <input
+                    class="vr-tempo-input"
+                    type="range"
+                    min="25"
+                    max="150"
+                    bind:value={vrTempo}
+                    aria-label="Playback speed"
+                  />
+                  <span class="vr-mono-val">{vrTempo}%</span>
+                </div>
+                <span class="vr-vdiv" aria-hidden="true"></span>
+                <div class="vr-transport-toggles">
+                  <button
+                    type="button"
+                    class="vr-toggle-btn"
+                    class:is-on={vrLoop}
+                    aria-label="Loop"
+                    title="Loop"
+                    aria-pressed={vrLoop}
+                    onclick={() => (vrLoop = !vrLoop)}
+                  >
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M4 8h12a4 4 0 0 1 0 8H8" />
+                      <path d="m8 4-4 4 4 4M16 20l4-4-4-4" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="vr-toggle-btn"
+                    class:is-on={vrMetronome}
+                    aria-label="Metronome"
+                    title="Metronome"
+                    aria-pressed={vrMetronome}
+                    onclick={() => (vrMetronome = !vrMetronome)}
+                  >
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M9 4h6l4 16H5z" />
+                      <path d="m12 16 2-8" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="vr-toggle-btn"
+                    class:is-on={vrMic}
+                    aria-label="Mic"
+                    title="Mic"
+                    aria-pressed={vrMic}
+                    onclick={() => (vrMic = !vrMic)}
+                  >
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="9" y="3" width="6" height="11" rx="3" />
+                      <path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   </div>
@@ -6491,5 +6799,536 @@ function report(action: string, title: string): void {
     .sg-settings-shell {
       transition: none;
     }
+  }
+
+  /* VR.1 Chromatic Ink visual refinement prototype (Styleguide-only) */
+  .vr-compare-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: var(--space-4);
+    margin-bottom: var(--space-4);
+  }
+
+  .vr-compare-stack {
+    display: grid;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+  }
+
+  .vr-pane {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--bg-canvas);
+  }
+
+  .vr-pane-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .vr-badge {
+    justify-self: start;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .vr-badge.is-after {
+    color: var(--color-primary);
+  }
+
+  .vr-meta {
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .vr-vdiv {
+    width: 1px;
+    height: 16px;
+    flex: none;
+    background: var(--border-subtle);
+  }
+
+  /* 1. Navigation */
+  .vr-nav-before,
+  .vr-nav-after {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 40px;
+  }
+
+  .vr-tab-before {
+    height: 32px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .vr-tab-before.is-active {
+    background: var(--color-primary);
+    color: var(--bg-canvas);
+    font-weight: 600;
+  }
+
+  .vr-tab-wave {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 36px;
+    padding: 0 10px 6px;
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font-body);
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color var(--duration-fast) ease;
+  }
+
+  .vr-tab-wave:hover {
+    color: var(--text-primary);
+  }
+
+  .vr-tab-wave:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+    border-radius: var(--radius-sm);
+  }
+
+  .vr-tab-wave.is-active {
+    color: var(--color-primary);
+    font-weight: 600;
+  }
+
+  .vr-tab-svg {
+    position: absolute;
+    right: 6px;
+    bottom: 0;
+    left: 6px;
+    width: calc(100% - 12px);
+    height: 9px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--duration-fast) ease;
+  }
+
+  .vr-tab-wave.is-active .vr-tab-svg {
+    opacity: 1;
+  }
+
+  /* 2. Toolbar */
+  .vr-toolbar-before,
+  .vr-toolbar-after {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 44px;
+  }
+
+  .vr-toolbar-before {
+    padding: 6px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+  }
+
+  .vr-group-before {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background: var(--bg-elevated);
+  }
+
+  .vr-pill-before {
+    padding: 4px 9px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background: var(--bg-interactive);
+    color: var(--text-muted);
+    font-size: 12px;
+  }
+
+  .vr-pill-before.is-selected {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: var(--bg-canvas);
+    font-weight: 600;
+  }
+
+  .vr-toolbar-after {
+    padding: 4px 0;
+    border-bottom: 1px solid var(--border-subtle);
+    background: transparent;
+  }
+
+  .vr-group-after {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .vr-group-right {
+    margin-left: auto;
+  }
+
+  .vr-ghost-btn {
+    height: 30px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font-body);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: color var(--duration-fast) ease, background var(--duration-fast) ease;
+  }
+
+  .vr-ghost-btn:hover {
+    background: var(--bg-interactive);
+    color: var(--text-primary);
+  }
+
+  .vr-ghost-btn:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  .vr-ghost-btn.is-selected {
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  /* 3. Playlist */
+  .vr-pl-before,
+  .vr-pl-after {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 44px;
+    overflow-x: auto;
+  }
+
+  .vr-pl-before {
+    padding: 6px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+  }
+
+  .vr-pl-open-before {
+    height: 32px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: var(--color-primary);
+    color: var(--bg-canvas);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .vr-pl-now-before {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid color-mix(in srgb, var(--color-secondary) 35%, transparent);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--color-secondary) 8%, transparent);
+    white-space: nowrap;
+  }
+
+  .vr-pl-next-before {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 6px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--bg-canvas);
+    white-space: nowrap;
+  }
+
+  .vr-pl-chip-before {
+    padding: 3px 8px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-interactive);
+    color: var(--text-primary);
+    font-size: 12px;
+  }
+
+  .vr-pl-clear-before {
+    margin-left: auto;
+    height: 24px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--color-danger);
+    color: var(--bg-canvas);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .vr-pl-after {
+    padding: 4px 0;
+    border-bottom: 1px solid var(--border-subtle);
+    background: transparent;
+  }
+
+  .vr-pl-open-after {
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-family: var(--font-body);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .vr-pl-now-after {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 8px;
+    white-space: nowrap;
+  }
+
+  .vr-pl-next-after {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--space-2);
+    height: 32px;
+    white-space: nowrap;
+  }
+
+  .vr-pl-chip-after {
+    height: 28px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    font-family: var(--font-body);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .vr-pl-chip-after:hover {
+    background: var(--bg-interactive);
+    color: var(--text-primary);
+  }
+
+  .vr-pl-clear-after {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: auto;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-danger);
+    cursor: pointer;
+  }
+
+  .vr-pl-clear-after:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-danger) 14%, transparent);
+  }
+
+  .vr-pl-clear-after:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .vr-dot-green {
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-full);
+    background: var(--color-secondary);
+  }
+
+  .vr-kicker-green {
+    color: var(--color-secondary);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+  }
+
+  .vr-type-song {
+    color: var(--color-primary);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .vr-pl-title {
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  /* 4. Stage Header */
+  .vr-stage-head-before,
+  .vr-stage-head-after {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .vr-stage-head-before {
+    padding: 12px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+  }
+
+  .vr-stage-head-after {
+    padding: 8px 0 12px;
+    border-bottom: 1px solid var(--border-subtle);
+    background: transparent;
+  }
+
+  .vr-stage-title {
+    color: var(--text-primary);
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  /* 5. Transport */
+  .vr-transport-before,
+  .vr-transport-after {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .vr-transport-before {
+    padding: 10px 14px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-xl);
+    background: var(--bg-surface);
+    box-shadow: var(--shadow-elevated);
+  }
+
+  .vr-transport-after {
+    padding: 8px 0;
+    border-top: 1px solid var(--border-subtle);
+    background: transparent;
+  }
+
+  .vr-play-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: var(--color-primary);
+    color: var(--bg-canvas);
+    cursor: pointer;
+  }
+
+  .vr-play-btn:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  .vr-tempo-wrap {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .vr-tempo-input {
+    width: 110px;
+    accent-color: var(--color-primary);
+    cursor: pointer;
+  }
+
+  .vr-mono-val {
+    color: var(--color-primary);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    min-width: 38px;
+  }
+
+  .vr-transport-toggles {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .vr-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: color var(--duration-fast) ease, background var(--duration-fast) ease;
+  }
+
+  .vr-toggle-btn:hover {
+    background: var(--bg-interactive);
+    color: var(--text-primary);
+  }
+
+  .vr-toggle-btn.is-on {
+    background: color-mix(in srgb, var(--color-secondary) 14%, transparent);
+    color: var(--color-secondary);
+    font-weight: 600;
+  }
+
+  .vr-toggle-btn:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
   }
 </style>

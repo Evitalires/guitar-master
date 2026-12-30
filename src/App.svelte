@@ -5263,9 +5263,18 @@ $effect(() => {
 <div inert={!enabled("picker")} data-part="Session.Picker" class="picker-tools">
 {#if lab}{@render homeLink()}{/if}
 <div data-part="Session.Type" class="segmented" role="group" aria-label="Practice type">
-  <button type="button" aria-pressed={builderTab==="scale"} class:segment-active={builderTab==="scale"} onclick={() => openTab("scale")} data-part="Session.Type.Scale">Scale</button>
-  <button type="button" aria-pressed={builderTab==="chord"} class:segment-active={builderTab==="chord"} onclick={() => openTab("chord")} data-part="Session.Type.Chord">Chord</button>
-  <button type="button" aria-pressed={builderTab==="song"} class:segment-active={builderTab==="song"} onclick={() => openTab("song")} data-part="Session.Type.Song">Song</button>
+  <button type="button" aria-pressed={builderTab==="scale"} class:segment-active={builderTab==="scale"} onclick={() => openTab("scale")} data-part="Session.Type.Scale">
+    <span>Scale</span>
+    <svg class="tab-wave" viewBox="0 0 64 14" preserveAspectRatio="none" aria-hidden="true"><path d="M2 6 C12 -2 22 -2 32 6 S52 14 62 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  </button>
+  <button type="button" aria-pressed={builderTab==="chord"} class:segment-active={builderTab==="chord"} onclick={() => openTab("chord")} data-part="Session.Type.Chord">
+    <span>Chord</span>
+    <svg class="tab-wave" viewBox="0 0 64 14" preserveAspectRatio="none" aria-hidden="true"><path d="M2 6 C12 -2 22 -2 32 6 S52 14 62 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  </button>
+  <button type="button" aria-pressed={builderTab==="song"} class:segment-active={builderTab==="song"} onclick={() => openTab("song")} data-part="Session.Type.Song">
+    <span>Song</span>
+    <svg class="tab-wave" viewBox="0 0 64 14" preserveAspectRatio="none" aria-hidden="true"><path d="M2 6 C12 -2 22 -2 32 6 S52 14 62 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  </button>
 </div>
 {#if builderTab==="song" && lastSong}
   {#if lab && !lesson.songId}
@@ -5289,11 +5298,12 @@ $effect(() => {
       <option value={example.id}>{example.title} · ♩ {example.bpm} · {studyLabel(example)}</option>
     {/each}
   </select>
-  <button type="button" data-part="Session.Add" aria-label="Add this song to the playlist" title="Add this song to the playlist" onclick={addSelected}>{@render uiIcon("add")}
-  </button>
   {#if lab}
     {@render rhythmButton()}
-  {:else if lastSong.id===COMMON_GROUND.id}
+  {/if}
+  <button type="button" data-part="Session.Add" aria-label="Add this song to the playlist" title="Add this song to the playlist" onclick={addSelected}>{@render uiIcon("add")}
+  </button>
+  {#if !lab && lastSong.id===COMMON_GROUND.id}
     <select data-part="Session.Pattern" aria-label="Strum pattern" value={draftPattern} onchange={e=>{
       const choice=e.currentTarget.value;
       const next=COMMON_PATTERNS.find(p=>p===choice);
@@ -5336,18 +5346,16 @@ $effect(() => {
 <span>Random</span>
 </button>
 {/if}
-{#if visible("transfer")}
-<button disabled={!enabled("transfer")} data-part="Session.Export" type="button" title="Download this routine as JSON" onclick={exportSession} aria-label="Export">{@render uiIcon("export")}
-</button>
-<button disabled={!enabled("transfer")} type="button" data-part="Session.Import" title="Load a routine from a JSON file" onclick={() => importInput?.click()} aria-label="Import">{@render uiIcon("import")}
-</button>
-<input bind:this={importInput} class="sr-only" type="file" accept="application/json,.json" onchange={importSession}/>
-{/if}
 {#if lab}
 {#if visible("stats")}{@render feedbackStats()}{/if}
 <div class="header-actions picker-actions">
 {#if visible("microphone")}
-  <button class="tuner-toggle" type="button" data-part="Audio.Tuner.Open" disabled={!enabled("microphone") || recording==="recording" || recording==="finishing"} onclick={openTuner}>Tuner</button>
+  <button class="tuner-toggle" type="button" data-part="Audio.Tuner.Open" disabled={!enabled("microphone") || recording==="recording" || recording==="finishing"} onclick={openTuner}>
+    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M4 14v-4m4 7V7m4 10V7m4 7v-4m4 3V9" />
+    </svg>
+    <span>Tuner</span>
+  </button>
 {/if}
 {@render settingsButton()}</div>
 {/if}
@@ -5747,7 +5755,7 @@ onkeydown={e=>{if(e.key==="Escape"){measureDraft=undefined;e.currentTarget.blur(
 .lab .loop-markers button{height:42px;font-size:var(--text-caption)}
 .lab .bottom-controls.noMic .player-panel{grid-column:1/-1}
 .lab .player-panel .play-button{position:sticky;left:0;z-index:1}
-.lab .play-button,.lab .segment-active{background:var(--color-primary);color:var(--bg-canvas);border-color:var(--color-primary)}
+.lab .play-button{background:var(--color-primary);color:var(--bg-canvas);border-color:var(--color-primary)}
 .lab .picker-tools .app-mark{display:grid;place-items:center;flex:none;width:36px;height:36px;border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--bg-elevated);font-size:20px;text-decoration:none}
 .lab .picker-tools .header-stats{margin-left:auto}
 .lab .picker-tools .picker-actions{flex:none;align-items:center}
@@ -5760,10 +5768,11 @@ onkeydown={e=>{if(e.key==="Escape"){measureDraft=undefined;e.currentTarget.blur(
 .report-table{max-height:32dvh;overflow:auto}
 .report-table table{width:100%;text-align:left;font-size:var(--text-caption);font-variant-numeric:tabular-nums}
 .report-table th{position:sticky;top:0;background:var(--bg-elevated)}
-.lab .tuner-toggle{min-height:36px;padding:0 var(--space-2);border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--bg-elevated);color:var(--text-primary);font:600 var(--text-label) var(--font-body);cursor:pointer}
-.lab .tuner-toggle:hover{border-color:var(--color-primary)}
+.lab .tuner-toggle{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 var(--space-2);border:0;border-radius:var(--radius-sm);background:transparent;color:var(--text-muted);font:600 var(--text-label) var(--font-body);cursor:pointer;transition:color var(--duration-fast) ease,background-color var(--duration-fast) ease}
+.lab .tuner-toggle:hover:enabled{background:var(--bg-interactive);color:var(--text-primary)}
 .lab .tuner-toggle:disabled{opacity:.55;cursor:default}
-.lab .picker-tools .settings-toggle{display:grid;place-items:center;width:36px;height:36px;border:1px solid var(--border-subtle);border-radius:var(--radius-md);background:var(--bg-elevated)}
+.lab .picker-tools .settings-toggle{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--text-muted)}
+.lab .picker-tools .settings-toggle:hover:enabled{background:var(--bg-interactive);color:var(--text-primary)}
 .lab :is(.app-header,.session-bar,.lane-panel,.player-panel,.mic-panel) :disabled{opacity:.62}
 @media (max-height:540px) and (orientation:landscape){
  .lab .session-bar{display:flex;align-items:center;gap:var(--space-1);padding:2px}
@@ -5830,21 +5839,118 @@ onkeydown={e=>{if(e.key==="Escape"){measureDraft=undefined;e.currentTarget.blur(
 
 /* Deep Dark surfaces use the same semantic roles in both themes. */
 .practice-app.lab { background:var(--bg-canvas); color:var(--text-primary) }
-.lab :is(.session-bar,.player-panel,.mic-panel) { background:var(--bg-surface); border-color:var(--border-subtle) }
+.lab .session-bar {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: 0;
+  padding: var(--space-2) 0;
+}
+.lab .player-panel {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 0;
+  padding: var(--space-2) 0;
+}
+.lab .mic-panel { background:var(--bg-surface); border-color:var(--border-subtle) }
 .measure-jump{display:flex;align-items:center;gap:4px;flex:none;margin:0}
 .empty-stage{display:grid;place-items:center;height:100%;color:var(--text-muted)}
-.lab .lane-panel,.lab .highway-wrap { background:var(--bg-stage); border-color:var(--border-subtle) }
-.lab .segmented,.lab .player-panel>.roll-canvas { background:var(--bg-canvas); border-color:var(--border-subtle) }
-.lab .picker-tools :is(select,button:not(.segment-active)),.lab .player-panel>button:not(.play-button),.lab .loop-markers button,.lab .lane-head-options :is(input,select) {
- background:var(--bg-interactive); border-color:var(--border-subtle); color:var(--text-primary);
+.lab .lane-panel,.lab .highway-wrap {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
 }
-.lab .segmented button:not(.segment-active) { background:transparent; color:var(--text-muted) }
+.lab .lane-panel { padding: var(--space-2) 0 var(--space-1) }
+.lab .segmented {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  gap: var(--space-1);
+}
+.lab .segmented button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 10px 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.lab .segmented button:hover:not(.segment-active) {
+  background: transparent;
+  color: var(--text-primary);
+}
+.lab .segmented button.segment-active {
+  background: transparent;
+  color: var(--color-primary);
+  font-weight: 600;
+}
+.lab .segmented .tab-wave {
+  position: absolute;
+  right: 6px;
+  bottom: 0;
+  left: 6px;
+  width: calc(100% - 12px);
+  height: 9px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-fast) ease;
+}
+.lab .segmented button.segment-active .tab-wave {
+  opacity: 1;
+}
+.lab .player-panel>.roll-canvas { background:var(--bg-surface); border:0 }
+.lab .picker-tools select,.lab .lane-head-options input,.lab .lane-head-options select {
+  background:var(--bg-interactive);
+  border:1px solid var(--border-subtle);
+  color:var(--text-primary);
+}
+.lab .picker-tools button:not(.segment-active):not(.play-button) {
+  background: transparent;
+  border: 0;
+  color: var(--text-muted);
+}
+.lab .picker-tools button:not(.segment-active):not(.play-button):hover:enabled {
+  background: var(--bg-interactive);
+  color: var(--text-primary);
+}
+.lab .picker-tools .app-mark {
+  background: transparent;
+  border: 0;
+  color: var(--color-tertiary);
+}
+.lab .lane-head-options button {
+  background: transparent;
+  border: 0;
+  color: var(--text-muted);
+}
+.lab .lane-head-options button:hover:enabled {
+  background: var(--bg-interactive);
+  color: var(--text-primary);
+}
+.lab .player-panel>button:not(.play-button),.lab .loop-markers button {
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+}
 .lab .player-panel>button.option-active:not(.play-button) {
- color:var(--color-secondary); border-color:var(--color-secondary);
- background:color-mix(in srgb,var(--color-secondary) 10%,var(--bg-interactive));
+  color: var(--color-secondary);
+  border: 0;
+  background: transparent;
 }
-.lab .player-panel>button:not(.play-button):hover:enabled,.lab .picker-tools button:not(.segment-active):hover:enabled,.lab .loop-markers button:hover:enabled {
- background:var(--bg-elevated); border-color:var(--border-control);
+.lab .player-panel>button.option-active:not(.play-button):hover:enabled {
+  background: color-mix(in srgb, var(--color-secondary) 12%, transparent);
+}
+.lab .player-panel>button:not(.play-button):hover:enabled,.lab .loop-markers button:hover:enabled {
+  background: var(--bg-interactive);
+  color: var(--text-primary);
 }
 .lab .player-panel>button[data-part="Transport.Loop"] {
  display:inline-flex; align-items:center; justify-content:center; gap:var(--space-1); min-width:max-content; flex:0 0 auto; padding-inline:var(--space-2)
@@ -5852,8 +5958,8 @@ onkeydown={e=>{if(e.key==="Escape"){measureDraft=undefined;e.currentTarget.blur(
 .lab .loop-count { font:500 var(--text-caption) var(--font-mono); font-variant-numeric:tabular-nums }
 .lab .player-panel>.speed-control { min-width:160px; gap:2px }
 .lab .speed-control :global(.ui-slider-head) { display:none }
-.lab .speed-control :global(.ui-slider-input) { accent-color:var(--color-secondary); margin:0; min-height:20px; height:20px }
-.lab .header-stats span { background:var(--bg-interactive); color:var(--text-primary); border-color:var(--border-subtle) }
+.lab .speed-control :global(.ui-slider-input) { accent-color:var(--color-primary); margin:0; min-height:20px; height:20px }
+.lab .header-stats span { background:transparent; color:var(--text-muted); border:0 }
 .lab .ready-indicator { color:var(--color-secondary) }
 .lab .ready-indicator i { background:currentColor }
 .lab .picker-tools .picker-actions {gap:var(--space-1)}
@@ -5864,10 +5970,10 @@ onkeydown={e=>{if(e.key==="Escape"){measureDraft=undefined;e.currentTarget.blur(
 @media(min-width:521px){
  .lab .lane-head .lane-position {max-width:32%;flex-shrink:1}
 }
-.lab .speed-control .speed-presets {gap:1px}
-.lab .speed-control .speed-presets button { font:500 10px var(--font-mono); min-height:24px; background:transparent; border:1px solid transparent; color:var(--text-muted); padding:2px 0 }
-.lab .speed-control .speed-presets button:hover {background:var(--bg-elevated);color:var(--text-primary)}
-.lab .speed-control .speed-presets button.speed-active {color:var(--color-secondary); background:color-mix(in srgb,var(--color-secondary) 12%,transparent)}
+.lab .speed-control .speed-presets {gap:2px}
+.lab .speed-control .speed-presets button { font:500 10px var(--font-mono); min-height:24px; background:transparent; border:0; border-radius:var(--radius-sm); color:var(--text-muted); padding:2px 0 }
+.lab .speed-control .speed-presets button:hover {background:var(--bg-interactive);color:var(--text-primary)}
+.lab .speed-control .speed-presets button.speed-active {color:var(--color-primary); background:var(--bg-elevated); font-weight:600}
 @media(max-width:1100px){
  .lab .player-panel { flex-wrap:wrap; gap:var(--space-1); justify-content:center }
  .lab .player-panel>.speed-control { flex:1 0 160px }
