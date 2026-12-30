@@ -1,4 +1,8 @@
 export const STYLEGUIDE_PATH = "/uistyleguide";
+export function isPracticeLabPath(pathname: string) {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  return path === "/practice-lab";
+}
 export const STYLEGUIDE_PREVIEW_QUERY = "preview";
 export const STYLEGUIDE_PREVIEW_PARAM = "ui";
 
@@ -16,4 +20,10 @@ export function isStyleguidePath(pathname: string, search = ""): boolean {
     search.startsWith("?") ? search : `?${search}`,
   );
   return params.get(STYLEGUIDE_PREVIEW_PARAM) === STYLEGUIDE_PREVIEW_QUERY;
+}
+
+export function appRoute(pathname: string, search = "") {
+  if (isStyleguidePath(pathname, search)) return "styleguide";
+  if (pathname === "/") return "home";
+  return isPracticeLabPath(pathname) ? "practice-lab" : "classic";
 }

@@ -1,0 +1,63 @@
+{
+  "playlist": {
+    "activeEntryId": "fret-check-1",
+    "entries": [
+      {
+        "id": "fret-check-1",
+        "artifact": {
+          "category": "song",
+          "songId": "listener-fret-check",
+          "title": "Six Strings · Fret Check"
+        }
+      },
+      {
+        "id": "fret-check-2",
+        "artifact": {
+          "category": "chord",
+          "root": 0,
+          "quality": "M"
+        }
+      },
+      {
+        "id": "fret-check-3",
+        "artifact": {
+          "category": "chord",
+          "root": 4,
+          "quality": "m"
+        }
+      },
+      {
+        "id": "fret-check-4",
+        "artifact": {
+          "category": "chord",
+          "root": 7,
+          "quality": "M"
+        }
+      },
+      {
+        "id": "fret-check-5",
+        "artifact": {
+          "category": "chord",
+          "root": 7,
+          "quality": "5"
+        }
+      },
+      {
+        "id": "fret-check-6",
+        "artifact": {
+          "category": "chord",
+          "root": 9,
+          "quality": "m7"
+        }
+      },
+      {
+        "id": "fret-check-7",
+        "artifact": {
+          "category": "chord",
+          "root": 2,
+          "quality": "m7"
+        }
+      }
+    ]
+  }
+}

@@ -11,11 +11,24 @@ let {
   positions,
   marks,
   state = "default",
+  spans,
 }: {
   positions: readonly TechniquePosition[];
   marks: readonly Articulation[];
   state?: TechniqueState;
+  /** Duration of each position. When given, the body covers the whole sustain. */
+  spans?: readonly number[];
 } = $props();
+const total = $derived(spans?.reduce((sum, span) => sum + span, 0) ?? 0);
+// The icon sits where the next note starts; a lone note keeps it beside its number.
+function markLeft(index: number) {
+  if (spans && positions.length === 1) return "calc(50% + 40px)";
+  if (spans && total > 0) {
+    const before = spans.slice(0, index + 1).reduce((sum, v) => sum + v, 0);
+    return `${(100 * before) / total}%`;
+  }
+  return `${positions.length === 1 ? 65 : (100 * (index + 1)) / positions.length}%`;
+}
 const size = $derived(techniqueSize(positions.length));
 let body: HTMLDivElement | undefined;
 
@@ -77,20 +90,21 @@ const description = $derived(
   class="pill"
   data-state={state}
   class:single={positions.length === 1}
-  style:width={`${size.width}px`}
+  class:stretched={Boolean(spans)}
+  style:width={`var(--pill-width, ${size.width}px)`}
   style:--pill-height={`${size.face}px`}
-  style:--pill-lift={`${size.lift}px`}
+  style:--pill-lift={`var(--cue-lift, ${size.lift}px)`}
   role="img"
   aria-label={description}
 >
   <span class="pill-depth" aria-hidden="true">
-    {#each positions as p}
-      <span class="depth-half {p.tone}"></span>
+    {#each positions as p, i}
+      <span class="depth-half {p.tone}" style:flex-grow={spans?.[i]}></span>
     {/each}
   </span>
   <span class="pill-face" aria-hidden="true">
-    {#each positions as p}
-      <span class="half {p.tone}" class:long={p.label.length > 4} data-event-id={p.id}>
+    {#each positions as p, i}
+      <span class="half {p.tone}" class:long={p.label.length > 4} data-event-id={p.id} style:flex-grow={spans?.[i]}>
         {#if p.above}<span class="name">{p.above}</span>{/if}
         {p.label}
       </span>
@@ -98,7 +112,7 @@ const description = $derived(
     {#each marks as mark, index}
       {@const connector = CONNECTORS[mark]}
       {@const origin = positions[index]}
-      {@const left = `${positions.length === 1 ? 65 : (100 * (index + 1)) / positions.length}%`}
+      {@const left = markLeft(index)}
       <span class="symbol" style:left={left}>
         {#if connector === "slide"}
           <svg
@@ -243,7 +257,7 @@ const description = $derived(
     background: var(--tone-top);
     color: var(--text-primary);
     font-family: var(--font-display);
-    font-size: 14px;
+    font-size: 18px;
     font-weight: 700;
     letter-spacing: -0.02em;
     line-height: 1;
@@ -258,8 +272,17 @@ const description = $derived(
     padding-right: 35%;
   }
 
-  .pill .half, .pill .badge {
+  .pill .half {
     color: var(--highway-pill-ink);
+    font-size: 35px;
+  }
+
+  .pill .half:is(.slate *, .slate) {
+    color: var(--text-primary);
+  }
+
+  .pill .badge {
+    color: var(--text-primary);
     -webkit-text-stroke: 2px var(--highway-pill-outline);
     paint-order: stroke fill;
   }
@@ -329,7 +352,7 @@ const description = $derived(
     box-shadow: 0 2px 5px color-mix(in srgb, var(--bg-canvas) 50%, transparent);
     color: color-mix(in srgb, var(--tone-top) 72%, var(--text-primary));
     font-family: var(--font-mono);
-    font-size: 14px;
+    font-size: 18px;
     font-weight: 700;
     line-height: 1;
     transform: translateX(-50%);
@@ -350,6 +373,11 @@ const description = $derived(
       color-mix(in srgb, var(--ring, var(--feedback-hit)) 60%, transparent);
   }
 
+  .pill[data-state="hit"] :is(.half, .depth-half, .badge) {
+    --tone-top: var(--feedback-hit);
+    --tone-extrusion: var(--highway-chord-hit-bevel);
+  }
+
   .pill[data-state="missed"] :is(.half, .depth-half, .badge) {
     --tone-top: var(--feedback-miss);
     --tone-extrusion: var(--highway-chord-bevel);
@@ -365,6 +393,31 @@ const description = $derived(
 
   .half, .depth-half {
     flex: 1 1 0;
+  }
+
+  .pill.stretched :is(.half, .depth-half) {
+    min-width: 72px;
+  }
+
+  /* Centred numbers, and no padding: face and depth must split at the same x. */
+  .pill.stretched .half {
+    padding: 0;
+  }
+
+  .pill.stretched .depth-half + .depth-half {
+    box-shadow: inset 1px 0 0
+      color-mix(in srgb, var(--bg-canvas) 28%, transparent);
+  }
+
+  .pill.stretched .badge {
+    top: 2px;
+    min-width: 30px;
+    height: 30px;
+    font-size: 24px;
+  }
+
+  .pill.stretched.single .name {
+    left: 50%;
   }
 
   .half.long {

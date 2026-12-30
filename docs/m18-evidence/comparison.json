@@ -1,0 +1,491 @@
+{
+  "rate": 24000,
+  "measurements": [
+    {
+      "instrument": "nylon",
+      "case": "chord",
+      "baseline": {
+        "samples": 6,
+        "peak": 0.8178186,
+        "attack": 0.2610348,
+        "tail": 0.0203793,
+        "after": 0
+      },
+      "updated": {
+        "samples": 6,
+        "peak": 0.43324775,
+        "attack": 0.15542588,
+        "tail": 0.0209299,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "nylon",
+      "case": "muted",
+      "baseline": {
+        "samples": 6,
+        "peak": 0.6716686,
+        "attack": 0.2820843,
+        "tail": 0.2362161,
+        "after": 0
+      },
+      "updated": {
+        "samples": 6,
+        "peak": 0.32434437,
+        "attack": 0.10926597,
+        "tail": 0.08439671,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "nylon",
+      "case": "high",
+      "baseline": {
+        "samples": 1,
+        "peak": 0.1647611,
+        "attack": 0.0574222,
+        "tail": 0,
+        "after": 0
+      },
+      "updated": {
+        "samples": 1,
+        "peak": 0.14304608,
+        "attack": 0.05104838,
+        "tail": 0.00012702,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "nylon",
+      "case": "carry",
+      "baseline": {
+        "samples": 1,
+        "peak": 0,
+        "attack": 0,
+        "tail": 0,
+        "after": 0
+      },
+      "updated": {
+        "samples": 1,
+        "peak": 0.0006151,
+        "attack": 0.00013204,
+        "tail": 9.404e-5,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "nylon",
+      "case": "long",
+      "baseline": {
+        "samples": 1,
+        "peak": 0.2062955,
+        "attack": 0.0719054,
+        "tail": 0,
+        "after": 0
+      },
+      "updated": {
+        "samples": 1,
+        "peak": 0.17472441,
+        "attack": 0.06040539,
+        "tail": 0.00027134,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "nylon",
+      "case": "legato",
+      "baseline": {
+        "samples": 1,
+        "peak": 0.1698011,
+        "attack": 0.0610237,
+        "tail": 0.0113394,
+        "after": 0
+      },
+      "updated": {
+        "samples": 1,
+        "peak": 0.10927413,
+        "attack": 0.04687864,
+        "tail": 0.00929232,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "nylon",
+      "case": "pick",
+      "baseline": {
+        "samples": 1,
+        "peak": 0.2056726,
+        "attack": 0.071464,
+        "tail": 0.0131333,
+        "after": 0
+      },
+      "updated": {
+        "samples": 1,
+        "peak": 0.17423317,
+        "attack": 0.06004672,
+        "tail": 0.01103674,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "nylon",
+      "case": "slide",
+      "baseline": {
+        "samples": 1,
+        "peak": 0.2056726,
+        "attack": 0.071464,
+        "tail": 0.0119054,
+        "after": 0
+      },
+      "updated": {
+        "samples": 1,
+        "peak": 0.17423317,
+        "attack": 0.06004672,
+        "tail": 0.01000659,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "nylon",
+      "case": "arp",
+      "baseline": {
+        "samples": 6,
+        "peak": 0.3436143,
+        "attack": 0.0589197,
+        "tail": 0.0251402,
+        "after": 0
+      },
+      "updated": {
+        "samples": 6,
+        "peak": 0.24774845,
+        "attack": 0.03841736,
+        "tail": 0.01307947,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "steel",
+      "case": "chord",
+      "baseline": {
+        "samples": 6,
+        "peak": 1.0814956,
+        "attack": 0.4011768,
+        "tail": 0.0375702,
+        "after": 0
+      },
+      "updated": {
+        "samples": 6,
+        "peak": 0.8200947,
+        "attack": 0.29969006,
+        "tail": 0.02746276,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "steel",
+      "case": "muted",
+      "baseline": {
+        "samples": 6,
+        "peak": 1.8032036,
+        "attack": 0.5656123,
+        "tail": 0.2816731,
+        "after": 0
+      },
+      "updated": {
+        "samples": 6,
+        "peak": 0.81265426,
+        "attack": 0.24970916,
+        "tail": 0.11660306,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "steel",
+      "case": "high",
+      "baseline": {
+        "samples": 1,
+        "peak": 0.2001661,
+        "attack": 0.064529,
+        "tail": 0,
+        "after": 0
+      },
+      "updated": {
+        "samples": 1,
+        "peak": 0.18109138,
+        "attack": 0.05875291,
+        "tail": 0.0003389,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "steel",
+      "case": "carry",
+      "baseline": {
+        "samples": 1,
+        "peak": 0,
+        "attack": 0,
+        "tail": 0,
+        "after": 0
+      },
+      "updated": {
+        "samples": 1,
+        "peak": 0.0012562,
+        "attack": 0.00058298,
+        "tail": 0.00025792,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "steel",
+      "case": "long",
+      "baseline": {
+        "samples": 1,
+        "peak": 0.2096908,
+        "attack": 0.0767473,
+        "tail": 0,
+        "after": 0
+      },
+      "updated": {
+        "samples": 1,
+        "peak": 0.1828586,
+        "attack": 0.06726295,
+        "tail": 0.00012914,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "steel",
+      "case": "legato",
+      "baseline": {
+        "samples": 1,
+        "peak": 0.1450468,
+        "attack": 0.0577775,
+        "tail": 0.0125616,
+        "after": 0
+      },
+      "updated": {
+        "samples": 1,
+        "peak": 0.10784374,
+        "attack": 0.04296305,
+        "tail": 0.01108885,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "steel",
+      "case": "pick",
+      "baseline": {
+        "samples": 1,
+        "peak": 0.2094202,
+        "attack": 0.0764059,
+        "tail": 0.0144573,
+        "after": 0
+      },
+      "updated": {
+        "samples": 1,
+        "peak": 0.18258424,
+        "attack": 0.0669532,
+        "tail": 0.01260764,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "steel",
+      "case": "slide",
+      "baseline": {
+        "samples": 1,
+        "peak": 0.2094202,
+        "attack": 0.0764059,
+        "tail": 0.0145187,
+        "after": 0
+      },
+      "updated": {
+        "samples": 1,
+        "peak": 0.18258424,
+        "attack": 0.0669532,
+        "tail": 0.01266118,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "steel",
+      "case": "arp",
+      "baseline": {
+        "samples": 6,
+        "peak": 0.3151923,
+        "attack": 0.1043083,
+        "tail": 0.0291563,
+        "after": 0
+      },
+      "updated": {
+        "samples": 6,
+        "peak": 0.26115185,
+        "attack": 0.06300837,
+        "tail": 0.02322519,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "electric",
+      "case": "chord",
+      "baseline": {
+        "samples": 6,
+        "peak": 0.7901552,
+        "attack": 0.16012,
+        "tail": 0.0956118,
+        "after": 0
+      },
+      "updated": {
+        "samples": 6,
+        "peak": 0.63808787,
+        "attack": 0.13809225,
+        "tail": 0.06091438,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "electric",
+      "case": "muted",
+      "baseline": {
+        "samples": 6,
+        "peak": 0.5559368,
+        "attack": 0.1691707,
+        "tail": 0.1559155,
+        "after": 0
+      },
+      "updated": {
+        "samples": 6,
+        "peak": 0.32148153,
+        "attack": 0.08500572,
+        "tail": 0.07053843,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "electric",
+      "case": "high",
+      "baseline": {
+        "samples": 0,
+        "peak": 0.0997582,
+        "attack": 0.0599223,
+        "tail": 0.0193722,
+        "after": 0
+      },
+      "updated": {
+        "samples": 1,
+        "peak": 0.17290443,
+        "attack": 0.05514625,
+        "tail": 0.00043541,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "electric",
+      "case": "carry",
+      "baseline": {
+        "samples": 0,
+        "peak": 0.0744751,
+        "attack": 0.0411815,
+        "tail": 0.0146539,
+        "after": 0
+      },
+      "updated": {
+        "samples": 1,
+        "peak": 0.0035569,
+        "attack": 0.00132436,
+        "tail": 0.00032826,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "electric",
+      "case": "long",
+      "baseline": {
+        "samples": 1,
+        "peak": 0.2157025,
+        "attack": 0.060813,
+        "tail": 0.0004693,
+        "after": 0
+      },
+      "updated": {
+        "samples": 1,
+        "peak": 0.18502665,
+        "attack": 0.05301289,
+        "tail": 0.00041178,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "electric",
+      "case": "legato",
+      "baseline": {
+        "samples": 1,
+        "peak": 0.1689258,
+        "attack": 0.0506954,
+        "tail": 0.018067,
+        "after": 0
+      },
+      "updated": {
+        "samples": 1,
+        "peak": 0.15010409,
+        "attack": 0.04414312,
+        "tail": 0.01527956,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "electric",
+      "case": "pick",
+      "baseline": {
+        "samples": 1,
+        "peak": 0.2128458,
+        "attack": 0.0604952,
+        "tail": 0.020478,
+        "after": 0
+      },
+      "updated": {
+        "samples": 1,
+        "peak": 0.18257616,
+        "attack": 0.05273604,
+        "tail": 0.01793305,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "electric",
+      "case": "slide",
+      "baseline": {
+        "samples": 1,
+        "peak": 0.2128458,
+        "attack": 0.0604952,
+        "tail": 0.0175694,
+        "after": 0
+      },
+      "updated": {
+        "samples": 1,
+        "peak": 0.18257616,
+        "attack": 0.05273604,
+        "tail": 0.01536498,
+        "after": 0
+      }
+    },
+    {
+      "instrument": "electric",
+      "case": "arp",
+      "baseline": {
+        "samples": 6,
+        "peak": 0.5832021,
+        "attack": 0.0560727,
+        "tail": 0.0645668,
+        "after": 0
+      },
+      "updated": {
+        "samples": 6,
+        "peak": 0.40782005,
+        "attack": 0.03942919,
+        "tail": 0.0482439,
+        "after": 0
+      }
+    }
+  ]
+}

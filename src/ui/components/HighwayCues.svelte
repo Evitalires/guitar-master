@@ -1,5 +1,6 @@
 <script lang="ts">
 import { INTERVALS, type MockHighwayScene } from "../../renderer/highway-mock";
+import type { HighwayMarks } from "../../renderer/highway-primitives";
 import {
   type HighwayProjectionConfig,
   SONG_BEAT_WIDTH,
@@ -7,8 +8,9 @@ import {
   SONG_START_X,
   diagramFrames,
   previewLaps,
+  projectFretboardRow,
+  songPillSize,
   songPillX,
-  techniqueFrame,
   techniqueRoom,
 } from "../../renderer/highway-projection";
 import {
@@ -24,7 +26,13 @@ let {
   scene,
   diagrams,
   length,
-}: { scene: MockHighwayScene; diagrams: boolean; length: number } = $props();
+  extrusion = 7,
+}: {
+  scene: MockHighwayScene;
+  diagrams: boolean;
+  length: number;
+  extrusion?: number;
+} = $props();
 const laps = $derived(previewLaps(length));
 const singleVoicing = $derived(
   scene.chords.filter((c) => c.diagram).length === 1,
@@ -59,7 +67,7 @@ const cards = $derived(
     : [],
 );
 // The showcase owns the face and bevel. Degree/layer colors identify
-// timed spans on the sustain, never replace the technique's own colors.
+// timed spans, never replace the technique's own colors.
 const bodies = $derived(
   (scene.techniques ?? []).map((pill) => {
     const marks = pill.marks.map((m) => m.articulation);
@@ -114,9 +122,12 @@ export function paint(
   reduced: boolean,
   playing: boolean,
   feedback?: TechniqueFeedback,
+  results?: HighwayMarks["events"],
 ) {
   if (rail) {
-    const xs = cards.map((c) => songPillX(c.travel, scroll, length, c.lap));
+    const xs = cards.map((c) =>
+      songPillX(c.travel, scroll, length, c.lap, projection.songStartX),
+    );
     const frames = diagramFrames(xs, projection.width, reduced, singleVoicing);
     for (let i = 0; i < rail.children.length; i++) {
       const element = rail.children[i];
@@ -133,23 +144,47 @@ export function paint(
   for (const [i, cue] of gestures.entries()) {
     const element = lane.children[i];
     if (!(element instanceof HTMLElement)) continue;
-    const x = songPillX(cue.pill.x, scroll, length, cue.lap);
+    const x = songPillX(
+      cue.pill.x,
+      scroll,
+      length,
+      cue.lap,
+      projection.songStartX,
+    );
     const hidden =
       x + Math.max(cue.sustain, cue.size.width) < 0 || x >= projection.width;
     if (element.hidden !== hidden) element.hidden = hidden;
     if (hidden) continue;
-    const frame = techniqueFrame(projection, cue.pill.z, cue.size, cue.room);
-    element.style.transform = `translate3d(${x}px,${frame.top}px,0)`;
-    element.style.setProperty("--scale", String(frame.scale));
-    element.style.height = `${frame.height}px`;
-    const elapsed = SONG_START_X - SONG_GUTTER - x;
+    // Same face and depth as a normal pill; a tight slot narrows the body only.
+    const row = projectFretboardRow(cue.pill.z, projection);
+    const normal = songPillSize(projection, extrusion, false);
+    const face = Math.max(9, normal.height * row.scale);
+    const depth = normal.extrusion * row.scale;
+    const scale = face / cue.size.face;
+    const height = face + depth;
+    element.style.transform = `translate3d(${x}px,${row.y - height / 2}px,0)`;
+    element.style.setProperty("--scale", String(scale));
+    // Same 3D depth as a normal pill, so both have one total height.
+    element.style.setProperty("--cue-lift", `${depth / scale}px`);
+    // The body runs for the whole sustain, never narrower than its labels.
+    element.style.setProperty(
+      "--pill-width",
+      `${Math.max(72 * cue.positions.length, (cue.sustain - 2) / scale)}px`,
+    );
+    element.style.height = `${height}px`;
+    const elapsed = (projection.songStartX ?? SONG_START_X) - SONG_GUTTER - x;
     const current = elapsed >= -1e-6 && elapsed < cue.duration - 1e-6;
     const result =
       feedback && cue.positions.some((p) => p.id === feedback.eventId)
         ? feedback.state
         : undefined;
+    let marked: TechniqueFeedback["state"] | "ghost" | undefined;
+    if (results && cue.lap === 0)
+      for (const position of cue.positions)
+        if (position.id) marked = results.get(position.id)?.state ?? marked;
     views[cue.key]?.paintState(
-      current ? (result ?? (playing ? "active" : "default")) : "default",
+      marked ??
+        (current ? (result ?? (playing ? "active" : "default")) : "default"),
     );
   }
 }
@@ -179,13 +214,8 @@ export function paint(
 <div class="lane" bind:this={lane}>
   {#each gestures as cue (cue.key)}
     <div hidden class="gesture" data-event-id={cue.pill.id} title={cue.description}>
-      <div class="sustain" aria-hidden="true" style:width={`${cue.sustain}px`}>
-        {#each cue.positions as p}
-          <span style:width={`${p.width}px`} style:background={p.color}></span>
-        {/each}
-      </div>
       <div class="body">
-        <TechniquePill bind:this={views[cue.key]} positions={cue.positions} marks={cue.marks} />
+        <TechniquePill bind:this={views[cue.key]} positions={cue.positions} marks={cue.marks} spans={cue.positions.map((p) => p.width)} />
       </div>
     </div>
   {/each}
@@ -199,16 +229,6 @@ export function paint(
     transform-origin: left top;
     transform: scale(var(--scale));
   }
-  .sustain {
-    position: absolute;
-    top: 50%;
-    height: 4px;
-    transform: translateY(-50%);
-    display: flex;
-    border-radius: var(--radius-full);
-    overflow: hidden;
-  }
-  .sustain span {flex-shrink:0;}
   .gesture,.rail button {position:absolute;top:0;left:0;}
   button,dialog {background:var(--bg-elevated);color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:var(--radius-md);}
   button {cursor:pointer;font:600 var(--text-label)/1 var(--font-mono);padding:var(--space-3);}

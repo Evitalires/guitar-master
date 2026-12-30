@@ -49,7 +49,7 @@ const columns = $derived(
             stroke-linecap="round"
             stroke-linejoin="round"
           >
-            <path d="M12 4v14m-5-5 5 5 5-5" />
+            <path d="M12 20V6m-5 5 5-5 5 5" />
           </svg>
         {:else if column.stroke === "up"}
           <svg
@@ -60,7 +60,7 @@ const columns = $derived(
             stroke-linecap="round"
             stroke-linejoin="round"
           >
-            <path d="M12 20V6m-5 5 5-5 5 5" />
+            <path d="M12 4v14m-5-5 5 5 5-5" />
           </svg>
         {:else if column.stroke === "mute"}
           <svg

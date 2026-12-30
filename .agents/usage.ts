@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-import { modelKey, policies } from "./router";
+import { isWork, modelKey } from "./catalog.ts";
+
+import { telemetry } from "./telemetry.ts";
 
 type Usage = {
   model: string;
@@ -32,7 +34,7 @@ export function attempt(args: string[]): Usage {
   if (
     !model ||
     !task ||
-    !Object.hasOwn(policies.balanced, task) ||
+    !isWork(task) ||
     (outcome !== "pass" && outcome !== "fail") ||
     ![6, 8, 9].includes(args.length) ||
     args
@@ -117,7 +119,14 @@ export function summary(rows: Usage[]) {
 }
 if (import.meta.main) {
   const args = process.argv.slice(2);
-  if (args.length) appendFileSync(path, `${JSON.stringify(attempt(args))}\n`);
+  if (args[0] === "--import" || args[0] === "--events")
+    console.log(
+      JSON.stringify(
+        telemetry(args, args[0] === "--import" ? readFileSync(0, "utf8") : ""),
+      ),
+    );
+  else if (args.length)
+    appendFileSync(path, `${JSON.stringify(attempt(args))}\n`);
   else {
     const rows = existsSync(path)
       ? readFileSync(path, "utf8")

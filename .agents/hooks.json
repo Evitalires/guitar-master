@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun \"C:/Users/Jair/IdeaProjects/Guitar Master/.agents/hooks/guard.ts\" pre",
+            "command": "bun ./.agents/hooks/guard.ts pre",
             "timeout": 10
           }
         ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun \"C:/Users/Jair/IdeaProjects/Guitar Master/.agents/hooks/guard.ts\" post",
+            "command": "bun ./.agents/hooks/guard.ts post",
             "timeout": 10
           }
         ]
@@ -30,7 +30,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun \"C:/Users/Jair/IdeaProjects/Guitar Master/.agents/hooks/guard.ts\" stop",
+            "command": "bun ./.agents/hooks/guard.ts stop",
             "timeout": 120
           }
         ]

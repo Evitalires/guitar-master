@@ -37,7 +37,7 @@ it("distinguishes an omitted duration from malformed or unplayable tokens withou
   ]) {
     expect(() => parse(token)).toThrow(`token 2 (${token})`);
   }
-  expect(HIGHWAY_SONGS.flatMap((s) => s.notes)).toHaveLength(60);
+  expect(HIGHWAY_SONGS.flatMap((s) => s.notes)).toHaveLength(131);
   const meter = { pickup: 0, beatsPerBar: 3, mainPulseOffsets: [0, 1, 2] };
   expect(() =>
     projectRhythmEvents(

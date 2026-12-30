@@ -1,10 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 
-import { catalog, localPreferences, policies } from "./router";
-import { reusable } from "./verify";
+import { catalog } from "./catalog.ts";
+import { localPreferences, policies } from "./policy.ts";
+import { reusable } from "./verify.ts";
 
-import { validateLinks, validateState } from "./state";
+import { validateLinks, validateState } from "./state.ts";
 function read(file: string) {
   return readFileSync(file, "utf8");
 }
@@ -16,6 +17,35 @@ export function validateChain(chain: readonly string[]) {
   )
     throw Error(`Invalid or cyclic routing chain: ${chain}`);
 }
+export function validateHooks(source: string) {
+  const guards = JSON.parse(source)?.["guitar-master-guards"];
+  const writes =
+    "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|Edit|Write";
+  for (const [event, mode, matcher] of [
+    [
+      "PreToolUse",
+      "pre",
+      `${writes}|apply_patch|run_command|exec_command|Bash`,
+    ],
+    ["PostToolUse", "post", writes],
+    ["Stop", "stop", ""],
+  ] as const) {
+    const rules = guards?.[event];
+    const rule = rules?.[0];
+    const hook = rule?.hooks?.[0];
+    if (
+      !Array.isArray(rules) ||
+      rules.length !== 1 ||
+      rule?.matcher !== matcher ||
+      !Array.isArray(rule.hooks) ||
+      rule.hooks.length !== 1 ||
+      hook?.type !== "command" ||
+      hook.command !== `bun ./.agents/hooks/guard.ts ${mode}`
+    )
+      throw Error(`${event} hook configuration mismatch`);
+  }
+}
+
 function doctor() {
   const root = read("AGENTS.md");
   for (const name of [
@@ -70,13 +100,7 @@ function doctor() {
     reusable(receipt, "same", false, now + 300000)
   )
     throw Error("Invalid receipt handling");
-  const guard = JSON.parse(read(".agents/hooks.json"))["guitar-master-guards"]
-    .PreToolUse[0];
-  if (
-    !new RegExp(guard.matcher).test("edit_file") ||
-    guard.hooks[0].command !== "bun ./.agents/hooks/guard.ts pre"
-  )
-    throw Error("Pre-hook configuration mismatch");
+  validateHooks(read(".agents/hooks.json"));
   const probe = spawnSync("bun", [".agents/hooks/guard.ts", "pre"], {
     encoding: "utf8",
     input: JSON.stringify({

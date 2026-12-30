@@ -20,7 +20,15 @@ export type ScaleName =
   | "Minor pentatonic"
   | "Blues";
 
-export type ChordQualityId = "M" | "m" | "7" | "m7" | "maj7" | "5";
+export type ChordQualityId =
+  | "M"
+  | "m"
+  | "7"
+  | "m7"
+  | "maj7"
+  | "5"
+  | "sus2"
+  | "sus4";
 
 export type EventHitStatus = 0 | 1 | 2; // 0: pending, 1: hit, 2: miss
 
@@ -60,6 +68,7 @@ export interface NoteEvent {
 }
 
 export interface ChordEvent {
+  readonly stroke?: "up" | "down";
   readonly kind: "chord";
   readonly beat: number;
   readonly duration: number;
@@ -77,11 +86,13 @@ export type QueueItemDraft =
       readonly type: "scale";
       readonly root: number; // 0..11
       readonly scale: ScaleName;
+      readonly pattern?: import("./rhythm-presets").GridName;
     }
   | {
       readonly type: "chord";
       readonly root: number; // 0..11
       readonly quality: ChordQualityId;
+      readonly pattern?: import("./rhythm-presets").GridName;
     };
 
 export type QueueItem = QueueItemDraft & { readonly id: string };

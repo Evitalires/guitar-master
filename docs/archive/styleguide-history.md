@@ -1,5 +1,8 @@
 # Styleguide y seguimiento anterior al nuevo ciclo
 
+- **2026-12-22 · Marcadores A/B alineados con el metrónomo**
+  - Cambios · `Timeline.Start` y `Timeline.End` comparten ancho fijo de 39 px con `Transport.Metronome` en el panel de reproducción, conservando sus `data-part` y el ajuste de Practice Lab. Añadida prueba de regresión en `tests/ui-components.test.ts`.
+
 - **2026-12-14 · Cierre de Fase 1 · Tiempo**
   - Tresillos, ocurrencias por evento, recorrido y vuelta, y desfase calibrado cubiertos mediante TDD con tiempo simulado.
   - La revisión independiente detectó dos límites de bucle. Las regresiones cubren el retorno con origen fraccionario y una longitud inferior a una negra.
@@ -175,3 +178,10 @@
 ## Bloqueos en el Pipeline
 
 *(Ningún bloqueo activo).*
+
+- **2026-12-17 · Grabado B2 aislado y correcciones responsive**
+  - Enmienda ADR-011 aprobada en `docs/decisions.md` §6. B2 implementado solo en `src/engraving/` con glifos Bravura/SMuFL, proyección temporal compartida, políticas `full`/`compact`/`minimal` y reproducción ligada a `PlaybackClock`; no se integró en producción.
+  - `tests/engraving-b2.test.ts` pasa 26 pruebas (7506 aserciones) tras aplicar las correcciones de revisión externa: encabezado fijo, despeje de encabezado/alteraciones, indicador de octava de guitarra, acordes al inicio del compás, límites de técnicas/tresillos, medición de texto por Canvas, staff-space adaptativo con ayudas requeridas y plan de altura experimental aislado (`stage-layout.ts`). Detalle en `docs/engraving-b2-review/review-corrections.md` y capturas en `07-revised-b2/`.
+  - Evidencia de evaluación B2, colisiones, error ruidoso y producción en `docs/engraving-evidence/measurements.json`. `tests/visual/techniques.html` pasa 31 comparaciones.
+  - Producción corrige deformación no uniforme y composición vertical (`RhythmNotationView`), apila Mock Loop por debajo de 814 px (`StyleguideView`) y conserva el reparto 120/240; medido en 1440/1152/844/667/390/553 con 0 anotaciones recortadas.
+  - Verificación global con `bun run check` (0 errores/avisos), `bun test` (320 pruebas) y `bun run build`; evaluación real en Chromium de los cuatro fixtures a 120/240 px, ayudas conservadas, guitarra/concierto y quintillo rechazado. Pendiente la integración experimental en el Mock Loop real, la aprobación visual explícita de B2 y la validación física/acústica de Fase 6.

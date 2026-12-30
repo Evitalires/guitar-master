@@ -17,7 +17,8 @@ export interface BarreShape {
   readonly to: number;
 }
 
-export const STANDARD_TUNING = [40, 45, 50, 55, 59, 64] as const;
+import { MAX_FRET, STANDARD_TUNING } from "./instrument";
+export { MAX_FRET, STANDARD_TUNING } from "./instrument";
 export const GESTURE_MIDPOINT = 0.5;
 export const STRING_LABELS = ["E", "A", "D", "G", "B", "e"] as const;
 export type LeftFinger = FretFinger | "open" | "T";
@@ -155,7 +156,7 @@ export function singleStringIntervals(
   openMidi: number,
   rootPitchClass: number,
   scaleName: ScaleName,
-  maxFret = 12,
+  maxFret: number = MAX_FRET,
 ): SingleStringInterval[] {
   const root = ((Math.floor(rootPitchClass) % 12) + 12) % 12;
   const parsed = parseScale(scaleName);

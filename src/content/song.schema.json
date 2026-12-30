@@ -1,0 +1,302 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Guitar Master song 1.3",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": { "enum": ["1.1", "1.2", "1.3"] },
+    "id": { "type": "string", "pattern": "^(?!local-)[a-z0-9][a-z0-9_-]*$" },
+    "title": { "type": "string", "pattern": "\\S" },
+    "subtitle": { "type": "string", "pattern": "\\S" },
+    "bpm": { "type": "number", "minimum": 30, "maximum": 240 },
+    "meter": { "enum": [[2, 4], [3, 4], [4, 4], [6, 8]] },
+    "root": { "type": "string", "pattern": "^[A-G][#♯b♭]?$" },
+    "feel": { "enum": ["straight", "swing"] },
+    "shapes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^(?!------$)(?:[0-9-]|\\[(?:[01][0-9]|2[0-4])\\]){6}$"
+      }
+    },
+    "rhythms": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "anyOf": [
+            { "type": "number", "exclusiveMinimum": 0, "multipleOf": 0.25 },
+            { "enum": ["t32", "t16", "t8", "q16", "s16", "sept16"] }
+          ]
+        }
+      }
+    },
+    "marks": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "pattern": "\\S" }
+    },
+    "bars": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "anyOf": [
+          { "type": "integer", "minimum": 1 },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "chord": { "type": "string", "pattern": "^([A-G]\\S*)?$" },
+              "rhythm": {
+                "anyOf": [
+                  { "type": "string", "pattern": "\\S" },
+                  {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "multipleOf": 0.25
+                        },
+                        { "enum": ["t32", "t16", "t8", "q16", "s16", "sept16"] }
+                      ]
+                    }
+                  }
+                ]
+              },
+              "tab": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "anyOf": [
+                    { "type": "string", "pattern": "\\S" },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "shape": { "type": "string", "pattern": "\\S" },
+                        "chord": {
+                          "type": "string",
+                          "pattern": "^([A-G]\\S*)?$"
+                        },
+                        "hold": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "multipleOf": 0.25
+                        },
+                        "holds": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "multipleOf": 0.25
+                          },
+                          "propertyNames": { "pattern": "^[1-6]$" }
+                        },
+                        "mark": { "type": "string", "pattern": "\\S" },
+                        "direction": { "enum": ["up", "down"] },
+                        "gesture": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "articulation": {
+                              "enum": [
+                                "slide",
+                                "hammer",
+                                "pull",
+                                "vibrato",
+                                "bend",
+                                "trill",
+                                "tap",
+                                "palm-mute",
+                                "harmonic"
+                              ]
+                            },
+                            "targetFret": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 24
+                            },
+                            "fromPrevious": { "const": true },
+                            "start": {
+                              "type": "number",
+                              "minimum": 0,
+                              "exclusiveMaximum": 1
+                            },
+                            "arrival": {
+                              "type": "number",
+                              "minimum": 0,
+                              "exclusiveMaximum": 1
+                            },
+                            "release": {
+                              "type": "number",
+                              "minimum": 0,
+                              "exclusiveMaximum": 1
+                            },
+                            "vibratoAt": {
+                              "type": "number",
+                              "minimum": 0,
+                              "exclusiveMaximum": 1
+                            },
+                            "preBend": { "const": true },
+                            "harmonicKind": {
+                              "enum": ["natural", "artificial", "pinch"]
+                            }
+                          },
+                          "required": ["articulation"],
+                          "if": {
+                            "properties": {
+                              "articulation": {
+                                "enum": ["harmonic", "vibrato", "palm-mute"]
+                              }
+                            }
+                          },
+                          "then": {
+                            "not": { "required": ["targetFret"] },
+                            "properties": { "fromPrevious": false }
+                          },
+                          "else": {
+                            "oneOf": [
+                              { "required": ["targetFret"] },
+                              {
+                                "required": ["fromPrevious"],
+                                "properties": {
+                                  "articulation": {
+                                    "enum": ["hammer", "pull", "tap", "slide"]
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "dynamic": {
+                          "enum": ["pp", "p", "mp", "mf", "f", "ff"]
+                        },
+                        "accent": { "type": "boolean" },
+                        "releaseMs": {
+                          "type": "number",
+                          "minimum": 3,
+                          "maximum": 120
+                        },
+                        "palmMute": { "type": "boolean" },
+                        "graceFret": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 24
+                        },
+                        "gestures": {
+                          "type": "object",
+                          "minProperties": 1,
+                          "propertyNames": { "pattern": "^[1-6]$" },
+                          "additionalProperties": {
+                            "allOf": [
+                              {
+                                "$ref": "#/properties/bars/items/anyOf/1/properties/tab/items/anyOf/1/properties/gesture"
+                              },
+                              { "properties": { "fromPrevious": false } }
+                            ]
+                          }
+                        },
+                        "tremolo": { "enum": [2, 4, 8, 16] },
+                        "percussion": { "enum": ["body", "slap"] }
+                      },
+                      "required": ["shape"]
+                    }
+                  ]
+                }
+              }
+            },
+            "required": ["rhythm", "tab"]
+          }
+        ]
+      }
+    }
+  },
+  "required": ["version", "id", "title", "bpm", "meter", "root", "bars"],
+  "if": { "properties": { "version": { "const": "1.1" } } },
+  "then": {
+    "properties": {
+      "bars": {
+        "items": {
+          "properties": {
+            "tab": {
+              "items": {
+                "properties": {
+                  "dynamic": false,
+                  "accent": false,
+                  "releaseMs": false,
+                  "palmMute": false,
+                  "gesture": {
+                    "properties": {
+                      "articulation": {
+                        "enum": ["slide", "hammer", "pull", "vibrato"]
+                      },
+                      "fromPrevious": false
+                    }
+                  },
+                  "gestures": false,
+                  "graceFret": false
+                }
+              }
+            },
+            "rhythm": {
+              "items": { "not": { "enum": ["q16", "s16", "sept16"] } }
+            }
+          }
+        }
+      },
+      "rhythms": {
+        "additionalProperties": {
+          "items": { "not": { "enum": ["q16", "s16", "sept16"] } }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "version": { "enum": ["1.1", "1.2"] } } },
+      "then": {
+        "properties": {
+          "bars": {
+            "items": {
+              "properties": {
+                "tab": {
+                  "items": {
+                    "properties": {
+                      "tremolo": false,
+                      "percussion": false,
+                      "gesture": {
+                        "properties": {
+                          "start": false,
+                          "arrival": false,
+                          "release": false,
+                          "vibratoAt": false,
+                          "preBend": false,
+                          "harmonicKind": false
+                        }
+                      },
+                      "gestures": {
+                        "additionalProperties": {
+                          "properties": {
+                            "start": false,
+                            "arrival": false,
+                            "release": false,
+                            "vibratoAt": false,
+                            "preBend": false,
+                            "harmonicKind": false
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

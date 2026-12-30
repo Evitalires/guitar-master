@@ -1,25 +1,34 @@
 ---
 name: verify-and-close
 description: >-
-  Use before reporting any code task complete, when a check or test fails twice
-  (circuit breaker), or when updating docs/progress.md and docs/lessons.md.
+  Consult for verification fallbacks, repeated failures and milestone or blocker reports.
 ---
 
-# Verification, Circuit Breaker & Reporting
+# Verificación y continuidad
 
-## 1. Objective Verification Gate
-Use targeted checks while editing. Write state and progress before the final gate. After your **final** edit, use `bun run verify` (add `--build` for step 3). It always runs fresh, prints summaries and saves failure details in `.verification-error.local`. Stop reuses a matching receipt. For a duplicate audit only, --confirm also accepts a fresh match and rechecks state. Always run the fresh gate after final edits. If unavailable run these directly from PowerShell without `&&`:
-1. `bun run check` (`tsc --noEmit`, `svelte-check`, `biome check .`)
-2. `bun test`
-3. `bun run build` (required when modifying `src/audio/`, `src/workers/`, `src/renderer/`, or closing a phase)
+Ejecuta pruebas específicas durante el trabajo. Tras la última edición usa `bun run verify`. Elige el nivel más alto aplicable. El verificador y el control de salida comparten el plan y separan los comprobantes de contenido de los completos.
 
-Never report tests or checks as green unless observed directly after the final edit.
+1. **Solo contenido.** Si todos los cambios de Git son altas o modificaciones de JSON de canciones o Playlist en `src/content/{songs,presets,progressions,exercises}/` (nombre simple en minúsculas, dígitos, guion o guion bajo) o en `tests/visual/{fret-check,listener-guitar,p3-transition-matrix}.json`, el comando valida entradas, identidad, importación y timeline y ejecuta las regresiones de Playlist, reproducción y presets. Las [canciones](../../../src/content/songs/README.md) se descubren automáticamente y se validan en TAB, pentagrama y Playlist. Las otras rutas de datos no registran automáticamente elementos en la interfaz.
+2. **Funcional.** Cambios de código (incluidos presets en TypeScript), UI, configuración, borrados, renombres y cambios mixtos requieren check y suite completa. `bun run verify --full` fuerza esta cobertura. Conserva las pruebas visuales y de accesibilidad pertinentes.
+3. **Arquitectura y cierre.** Usa `bun run verify --build` para arquitectura, audio, DSP, transporte, workers, renderer y cualquier cierre de fase o hito. Audio, workers y renderer fuerzan el build por ruta. Ejecuta además los escenarios de navegador aplicables, incluido Mock Loop cuando corresponda. Registra por separado la evidencia física pendiente.
 
-## 2. 2-Attempt Circuit Breaker (docs/test.md)
-If the same error fails twice across targeted fixes:
-1. **Stop** editing code immediately (do not guess or patch blindly).
-2. Append a concise 3-point entry to `docs/lessons.md` if a root cause was found.
-3. Record the blocker in `docs/progress.md` and report exact failing output + options to the user.
+Aplica los criterios de [docs/test.md](../../../docs/test.md), incluidas las comprobaciones manuales pertinentes.
 
-## 3. Bounded `docs/progress.md` Updates
-- Keep new entries in `docs/progress.md` to **3-5 concise bullets** (changed modules, exact verified command counts, pending visual approval or blockers). Keep the latest entry first. Update docs/current.md only for state changes. Search lessons by tag or symbol. Keep stable IDs and the three-point format.
+Si el entorno impide que Bun lea .agents, usa `node .agents/verify.ts --split` con el mismo requisito de build. Mantén los permisos y toda la cobertura. Si el lanzador falla, ejecuta por separado `bun run check`, `bun test` y, cuando corresponda, `bun run build`. Comunica lo que no pudiste verificar. El diagnóstico local queda en `.verification-error.local`. Reserva `--confirm` para comprobar una ejecución ya realizada.
+
+## Cortafuegos
+
+Tras dos fallos del mismo problema, detente. Registra el bloqueo y comunica el error exacto, ambos intentos y la decisión pendiente. Si identificaste la causa, añade una lección con ID estable, síntoma, causa raíz y regla preventiva.
+
+## Registro excepcional
+
+Los cambios rutinarios no requieren editar documentación de seguimiento. Para hitos, cambios de fase o bloqueos, conserva hasta cinco entradas fechadas en docs/progress.md, la más reciente primero. Archiva el excedente preservando enlaces. Usa de tres a cinco viñetas con estos campos una sola vez. Puedes combinar campos con ` | `.
+
+```md
+  - Cambios · <resultado o bloqueo>
+  - Verificación · <comando Bun y recuento observado>
+  - Visual · <estado o no aplica>
+  - Incidente · <L-NNN, L-NNN o ninguno>
+```
+
+Registra mediciones reales de pruebas específicas antes de la verificación final. Si hubo un incidente, comprueba las referencias a docs/lessons.md. Usa `ninguno` solo cuando no corresponda registrar una lección.

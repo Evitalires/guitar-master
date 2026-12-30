@@ -1,6 +1,5 @@
-import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { validateChain } from "../.agents/doctor";
+import { validateChain } from "../.agents/doctor.ts";
 import {
   type Request,
   availableModels,
@@ -9,13 +8,14 @@ import {
   policies,
   preferences,
   select,
-} from "../.agents/router";
-import { attempt, summary } from "../.agents/usage";
-import { isVerificationInput, stopPlan } from "../.agents/verify";
+} from "../.agents/router.ts";
+import { attempt, summary } from "../.agents/usage.ts";
+import { isVerificationInput, stopPlan } from "../.agents/verify.ts";
+import { expect, test } from "./harness-runtime.ts";
 
 test("an empty user pin cannot authorize an alternative", () => {
   const run = spawnSync(
-    "bun",
+    process.execPath,
     [
       ".agents/router.ts",
       "visual",

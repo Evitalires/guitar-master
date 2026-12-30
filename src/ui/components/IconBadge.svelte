@@ -1,10 +1,12 @@
 <script lang="ts">
 import type { Snippet } from "svelte";
 
-type BadgeTone = "primary" | "secondary" | "tertiary" | "danger";
+type BadgeTone = "primary" | "secondary" | "tertiary" | "danger" | "neutral";
+type BadgeAppearance = "surface" | "ghost";
 
 interface Props {
   tone?: BadgeTone;
+  appearance?: BadgeAppearance;
   label: string;
   active?: boolean;
   disabled?: boolean;
@@ -14,6 +16,7 @@ interface Props {
 
 let {
   tone = "primary",
+  appearance = "surface",
   label,
   active = false,
   disabled = false,
@@ -24,7 +27,7 @@ let {
 
 <button
   type="button"
-  class="badge {tone}"
+  class="badge {tone} {appearance}"
   class:active
   {disabled}
   aria-label={label}
@@ -79,6 +82,22 @@ let {
     color: var(--bg-canvas);
   }
 
+  .badge.ghost {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .badge.ghost:hover:not(:disabled) {
+    border-color: var(--badge-tone);
+    background: color-mix(in srgb, var(--badge-tone) 12%, transparent);
+  }
+
+  .badge.ghost.active {
+    border-color: var(--badge-tone);
+    background: color-mix(in srgb, var(--badge-tone) 16%, transparent);
+    color: var(--badge-tone);
+  }
+
   .primary {
     --badge-tone: var(--color-primary);
   }
@@ -93,6 +112,10 @@ let {
 
   .danger {
     --badge-tone: var(--color-danger);
+  }
+
+  .neutral {
+    --badge-tone: var(--text-muted);
   }
 
   .badge :global(svg) {

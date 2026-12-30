@@ -154,14 +154,14 @@ describe("B2 chart validation", () => {
     expect(() => engrave(PHRASE, 5.9)).toThrow(
       "staffSpace must be finite and at least 6 design px",
     );
-    expect(() => engrave(PHRASE, 10.1)).toThrow(
-      "staffSpace above 10 design px is not part of B2",
+    expect(() => engrave(PHRASE, 14.1)).toThrow(
+      "staffSpace above 14 design px is not part of B2",
     );
     expect(() => engrave(PHRASE, Number.NaN)).toThrow(
       "staffSpace must be finite and at least 6 design px",
     );
     expect(engrave(PHRASE, 6).staffSpace).toBe(6);
-    expect(engrave(PHRASE, 10).staffSpace).toBe(10);
+    expect(engrave(PHRASE, 14).staffSpace).toBe(14);
   });
 });
 

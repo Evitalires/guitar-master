@@ -1,3 +1,4 @@
+import type { Expression } from "../engine/expression";
 /**
  * Rhythm-chart projection of a song for `RhythmNotationView`.
  *
@@ -14,14 +15,19 @@ import {
   midiToNotation,
   writtenPitch,
 } from "../engine/notation";
-import { type LeftFinger, guitarPosition } from "../engine/technique";
+import { ornamentLabel } from "../engine/ornaments";
+import {
+  GESTURE_MIDPOINT,
+  type LeftFinger,
+  guitarPosition,
+} from "../engine/technique";
 import type { PickDirection } from "../engine/types";
 import type { GuitarGesture } from "./highway-mock";
 import type { HighwaySong } from "./highway-songs";
 
 interface DurationSpec {
   readonly beats: number;
-  readonly value: 1 | 2 | 4 | 8 | 16;
+  readonly value: 1 | 2 | 4 | 8 | 16 | 32;
   readonly dotted: boolean;
 }
 
@@ -35,11 +41,12 @@ const DURATION_SPECS: readonly DurationSpec[] = [
   { beats: 0.5, value: 8, dotted: false },
   { beats: 0.375, value: 16, dotted: true },
   { beats: 0.25, value: 16, dotted: false },
+  { beats: 0.125, value: 32, dotted: false },
 ];
 
 /** A single ordinary figure must describe the duration exactly. */
 export function notationValueForBeats(beats: number): {
-  readonly value: 1 | 2 | 4 | 8 | 16;
+  readonly value: 1 | 2 | 4 | 8 | 16 | 32;
   readonly dotted: boolean;
 } {
   const spec = DURATION_SPECS.find((entry) => entry.beats === beats);
@@ -51,7 +58,9 @@ export function notationValueForBeats(beats: number): {
 export type RhythmChartKind = "note" | "mute" | "rest" | "ghost";
 export type RhythmChartStrum = "down" | "up" | "mute" | "ghost";
 
-interface WrittenTime {
+interface WrittenTime extends Expression {
+  readonly group?: number;
+  readonly swing?: boolean;
   readonly chordId?: string;
   readonly technique?: string;
   readonly id: string;
@@ -84,6 +93,7 @@ export interface RhythmChartEvent {
   readonly chordId?: string;
   readonly gesture?: GuitarGesture;
   readonly gestureFrom?: string;
+  readonly graceFret?: number;
   readonly technique?: string;
   readonly voice: string;
   readonly attack: boolean;
@@ -94,17 +104,20 @@ export interface RhythmChartEvent {
   readonly inferredSpelling?: boolean;
   readonly natural?: boolean;
   readonly tuplet?: string;
+  readonly tupletSize?: number;
+  readonly tupletIndex?: number;
   readonly id: string;
   /** Absolute position in quarter-note beats from the start of the song. */
   readonly beat: number;
   /** Duration in quarter-note beats. */
   readonly duration: number;
-  readonly value: 1 | 2 | 4 | 8 | 16;
+  readonly value: 1 | 2 | 4 | 8 | 16 | 32;
   readonly kind: RhythmChartKind;
   /** Shared id for events that should share one beam. */
   readonly beam?: string;
   readonly dotted?: boolean;
   readonly strum?: RhythmChartStrum;
+  readonly expression?: string;
   readonly accent?: boolean;
   readonly staccato?: boolean;
   readonly triplet?: boolean;
@@ -228,16 +241,46 @@ function projectVoice(
       throw new RangeError(`Overlap or unsplit bar crossing at ${id}`);
     if (newBar) alterations.clear();
     const contiguous = previous && Math.abs(gap) < EPSILON && !newBar;
-    const isTriplet = duration === 1 / 3;
-    if (triplet.length && (!isTriplet || !contiguous))
-      throw new RangeError(`Incomplete eighth triplet at ${triplet[0]?.id}`);
-    if (!isTriplet && !DURATION_SPECS.some((spec) => spec.beats === duration))
+    // Keep the performed beat/duration for playback and the playhead. Swing
+    // eighths share the written figure, unlike explicitly counted tuplets.
+    const fraction = duration % 1;
+    const written =
+      item.swing &&
+      (Math.abs(fraction - 1 / 3) < EPSILON ||
+        Math.abs(fraction - 2 / 3) < EPSILON)
+        ? Math.floor(duration) + 0.5
+        : item.swing && Math.abs(duration - Math.round(duration)) < EPSILON
+          ? Math.round(duration)
+          : duration;
+    const isTuplet =
+      !!item.group ||
+      written === 1 / 3 ||
+      written === 1 / 6 ||
+      written === 1 / 12;
+    if (
+      triplet.length &&
+      (!isTuplet ||
+        !contiguous ||
+        triplet[0]?.duration !== duration ||
+        triplet[0]?.tupletSize !== (item.group ?? 3))
+    )
+      throw new RangeError(`Incomplete triplet at ${triplet[0]?.id}`);
+    if (!isTuplet && !DURATION_SPECS.some((spec) => spec.beats === written))
       throw new RangeError(
         `Unsupported single figure: ${duration} quarters at ${id}`,
       );
-    const figure = isTriplet
-      ? { value: 8 as const, dotted: false }
-      : notationValueForBeats(duration);
+    const figure = isTuplet
+      ? {
+          value: item.group
+            ? (16 as const)
+            : written === 1 / 12
+              ? (32 as const)
+              : written === 1 / 6
+                ? (16 as const)
+                : (8 as const),
+          dotted: false,
+        }
+      : notationValueForBeats(written);
     const inBar = beatInBar(beat, pickup, beatsPerBar);
     let event: RhythmChartEvent = {
       id,
@@ -251,8 +294,11 @@ function projectVoice(
       syllable: item.syllable || undefined,
       attack:
         kind === "mute" || (kind === "note" && item.tieFrom === undefined),
-      triplet: isTriplet,
-      tuplet: isTriplet ? (triplet[0]?.id ?? id) : undefined,
+      triplet: isTuplet && !item.group,
+      ...(isTuplet
+        ? { tupletSize: item.group ?? 3, tupletIndex: triplet.length }
+        : {}),
+      tuplet: isTuplet ? (triplet[0]?.id ?? id) : undefined,
       strum: kind === "rest" || kind === "note" ? undefined : kind,
     };
     if (item.kind === "note") {
@@ -325,6 +371,7 @@ function projectVoice(
         fret: item.fret,
         finger: item.finger,
         gesture: item.gesture,
+        graceFret: item.graceFret,
         gestureFrom: link,
         tieFrom: item.tieFrom,
         midi: item.midi,
@@ -337,19 +384,25 @@ function projectVoice(
           event.attack && !link && !item.clippedArrival
             ? (item.pick ?? strumFor(inBar))
             : undefined,
-        accent: event.attack && bar >= 0 && Math.abs(inBar) < EPSILON,
+        expression: event.attack
+          ? [item.accent ? ">" : "", item.dynamic].filter(Boolean).join("") ||
+            undefined
+          : undefined,
+        accent:
+          event.attack &&
+          (item.accent || (bar >= 0 && Math.abs(inBar) < EPSILON)),
       };
     }
-    if (isTriplet) {
+    if (isTuplet) {
       triplet.push(event);
-      if (triplet.length === 3) triplet = [];
+      if (triplet.length === (item.group ?? 3)) triplet = [];
     }
     const eligible = kind === "note" && figure.value >= 8;
     if (
       !eligible ||
       !contiguous ||
       previous.tuplet !== event.tuplet ||
-      (!isTriplet && pulseAt(previous.beat, meter) !== pulseAt(beat, meter))
+      (!isTuplet && pulseAt(previous.beat, meter) !== pulseAt(beat, meter))
     )
       finishBeam();
     events.push(event);
@@ -357,7 +410,7 @@ function projectVoice(
     if (!eligible) runStart = events.length;
   }
   if (triplet.length)
-    throw new RangeError(`Incomplete eighth triplet at ${triplet[0]?.id}`);
+    throw new RangeError(`Incomplete triplet at ${triplet[0]?.id}`);
   finishBeam();
   return events;
 }
@@ -419,10 +472,24 @@ function countLabel(beatInMeasure: number, pulse: number): string {
  * strums from the metric position, beams from adjacency, counts per pulse and
  * lyrics from the reference tokens.
  */
+const ARRIVAL_MARKS: Partial<Record<GuitarGesture["articulation"], string>> = {
+  slide: "/",
+  hammer: "H",
+  pull: "P",
+  bend: "b",
+  tap: "T",
+  vibrato: "∿",
+  harmonic: "◇",
+  "palm-mute": "PM",
+  trill: "tr",
+};
+
 export function songRhythmChart(
   song: HighwaySong,
   /** Optional grouping in units of the time signature denominator. */
   grouping?: readonly number[],
+  /** `arrivals` also writes the note a slide, bend or tap arrives at. */
+  { arrivals = false }: { readonly arrivals?: boolean } = {},
 ): RhythmChart & { readonly countIn: readonly RhythmChartCount[] } {
   const { beatsPerBar, pickup, timeSignature } = song;
   const [numerator, denominator] = timeSignature;
@@ -452,39 +519,125 @@ export function songRhythmChart(
   const pulse = compound ? 0.5 : 1;
   const pulsesPerBar = Math.max(1, Math.round(beatsPerBar / pulse));
 
-  const events = projectRhythmEvents(
-    [
-      ...song.notes.flatMap((note): WrittenEvent[] => {
-        const nextBar =
-          pickup +
-          (barForBeat(note.beat, pickup, beatsPerBar) + 1) * beatsPerBar;
-        const first = { ...note, kind: "note" as const };
-        if (note.beat + note.duration <= nextBar + EPSILON) return [first];
-        return [
-          { ...first, duration: nextBar - note.beat },
-          {
-            ...first,
-            id: note.continuationId ?? `${note.id}-tie`,
-            beat: nextBar,
-            duration: note.beat + note.duration - nextBar,
-            tieFrom: note.id,
-            syllable: "",
-            gesture: undefined,
-            technique: undefined,
-          },
-        ];
-      }),
-      ...(song.rakes ?? []).map(({ id, beat, duration, strum }) => ({
-        id,
-        beat,
-        duration,
-        kind: "mute" as const,
-        technique: strum.direction === "down" ? "× ↓" : "× ↑",
+  // Engrave each entry in its written meter before moving figures onto the
+  // session clock. A pickup in one entry can offset every following barline.
+  const events =
+    song.sections?.flatMap(({ score, startBeat, prefix }) =>
+      songRhythmChart(score, undefined, { arrivals }).events.map((event) => ({
+        ...event,
+        id: prefix + event.id,
+        beat: startBeat + event.beat,
+        tieFrom: event.tieFrom && prefix + event.tieFrom,
+        gestureFrom: event.gestureFrom && prefix + event.gestureFrom,
+        gesture: event.gesture?.fromId
+          ? { ...event.gesture, fromId: prefix + event.gesture.fromId }
+          : event.gesture,
+        chordId: event.chordId && prefix + event.chordId,
+        beam: event.beam && prefix + event.beam,
+        tuplet: event.tuplet && prefix + event.tuplet,
       })),
-      ...(song.rests ?? []).map((rest) => ({ ...rest, kind: "rest" as const })),
-    ].sort((a, b) => a.beat - b.beat),
-    { pickup, beatsPerBar, mainPulseOffsets },
-  );
+    ) ??
+    projectRhythmEvents(
+      [
+        ...song.notes.flatMap((note): WrittenEvent[] => {
+          const nextBar =
+            pickup +
+            (barForBeat(note.beat, pickup, beatsPerBar) + 1) * beatsPerBar;
+          const first = {
+            ...note,
+            kind: "note" as const,
+            technique:
+              note.graceFret !== undefined
+                ? `gr. ${midiToNotation(note.midi + note.graceFret - note.fret).name}`
+                : (note.technique ??
+                  (note.gesture
+                    ? (ornamentLabel(note.gesture, note.fret) ??
+                      ARRIVAL_MARKS[note.gesture.articulation])
+                    : undefined)),
+          };
+          const target = note.gesture?.targetFret;
+          const split =
+            note.duration * (note.gesture?.arrival ?? GESTURE_MIDPOINT);
+          // The staff writes the note the TAB arrives at, at the same moment.
+          // A trill alternates, so it stays one note with its mark.
+          if (
+            arrivals &&
+            note.gesture &&
+            target !== undefined &&
+            !note.gesture.fromId &&
+            note.gesture.articulation !== "trill" &&
+            note.beat + note.duration <= nextBar + EPSILON &&
+            !note.gesture.preBend &&
+            DURATION_SPECS.some((spec) => spec.beats === split) &&
+            DURATION_SPECS.some((spec) => spec.beats === note.duration - split)
+          ) {
+            const { articulation } = note.gesture;
+            return [
+              {
+                ...first,
+                duration: split,
+                gesture: undefined,
+                technique: undefined,
+              },
+              {
+                ...first,
+                id: `${note.id}-target`,
+                dynamic: undefined,
+                accent: undefined,
+                beat: note.beat + split,
+                duration: note.duration - split,
+                fret: target,
+                midi: note.midi + target - note.fret,
+                pitchClass: undefined,
+                noteName: undefined,
+                octave: undefined,
+                pick: undefined,
+                // Labels the slur drawn from the source note.
+                technique:
+                  ornamentLabel(note.gesture, note.fret) ??
+                  ARRIVAL_MARKS[articulation],
+                syllable: "",
+                gesture: { articulation, fromId: note.id },
+              },
+            ];
+          }
+          if (note.beat + note.duration <= nextBar + EPSILON) return [first];
+          return [
+            { ...first, duration: nextBar - note.beat },
+            {
+              ...first,
+              id: note.continuationId ?? `${note.id}-tie`,
+              beat: nextBar,
+              duration: note.beat + note.duration - nextBar,
+              tieFrom: note.id,
+              syllable: "",
+              gesture: undefined,
+              graceFret: undefined,
+              technique: undefined,
+            },
+          ];
+        }),
+        ...(song.rakes ?? []).map(({ id, beat, duration, strum }) => ({
+          id,
+          beat,
+          duration,
+          kind: "mute" as const,
+          technique:
+            strum.percussion === "body"
+              ? "Body tap"
+              : strum.percussion === "slap"
+                ? "Slap"
+                : strum.direction === "down"
+                  ? "× ↓"
+                  : "× ↑",
+        })),
+        ...(song.rests ?? []).map((rest) => ({
+          ...rest,
+          kind: "rest" as const,
+        })),
+      ].sort((a, b) => a.beat - b.beat),
+      { pickup, beatsPerBar, mainPulseOffsets },
+    );
 
   const counts: RhythmChartCount[] = [];
   const seen = new Set<number>();
@@ -513,11 +666,15 @@ export function songRhythmChart(
     if (!aligned && Math.abs(inBar - Math.round(inBar)) > EPSILON) {
       addCount(
         event.beat,
-        event.tuplet
-          ? inBar % 1 < 0.5
-            ? "tri"
-            : "let"
-          : countLabel(inBar, pulse),
+        event.tupletSize && event.tupletSize > 3
+          ? String((event.tupletIndex ?? 0) + 1)
+          : event.tuplet && event.value === 16
+            ? (["&", "tri", "let"][Math.round(inBar * 6) % 3] ?? "&")
+            : event.tuplet
+              ? inBar % 1 < 0.5
+                ? "tri"
+                : "let"
+              : countLabel(inBar, pulse),
       );
     }
   }
@@ -586,4 +743,22 @@ export function noteSpans(events: readonly RhythmChartEvent[]) {
     }
   }
   return spans;
+}
+
+/** The preview and live Stage use the same chart positions, once per score. */
+export function musicalGridFor(
+  grid:
+    | { bars: readonly { beat: number }[]; pulses: readonly { beat: number }[] }
+    | undefined,
+  chart: Pick<RhythmChart, "counts">,
+) {
+  if (!grid) return undefined;
+  const boundaries = new Set(
+    [...grid.bars, ...grid.pulses].map(({ beat }) => beat),
+  );
+  return {
+    subdivisionBeats: chart.counts
+      .filter(({ beat }) => !boundaries.has(beat))
+      .map(({ beat }) => beat),
+  };
 }

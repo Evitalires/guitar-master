@@ -2,25 +2,52 @@
 import { onDestroy, onMount, untrack } from "svelte";
 import { BRIDGE_SAMPLES } from "../audio/clean-guitar";
 import { LabBacking } from "../audio/lab-backing";
+import { MIC_LEVEL_MAX } from "../audio/mic-level";
+import advancedExample from "../content/songs/advanced-techniques.json";
+import {
+  arrangementExercise,
+  rhythmCatalog,
+  rhythmExercise,
+} from "../engine/accompaniment";
 import { pitchClassName } from "../engine/notation";
+import {
+  appendPlaylistEntries,
+  clearPlaylist,
+  createPlaylistEntry,
+  createPlaylistState,
+  removePlaylistEntry,
+  reorderPlaylistEntries,
+  selectPlaylistEntry,
+} from "../engine/playlist";
+import { chordGrids } from "../engine/rhythm-presets";
+import { isSongFeel, rhythmMatches, songFeels } from "../engine/song-rhythm";
 import { articulationLabel } from "../engine/technique";
 import type { LabelMode, ScaleName } from "../engine/types";
+import type { ChordFret } from "../renderer/chord-slab";
 import {
   type NotePillInterval,
   type NotePillState,
+  type SlabSpecimen,
+  type SlabState,
   type TimingFeedbackTone,
+  drawHighwayScene,
+  recordHighwayMark,
+  recordVerdict,
 } from "../renderer/highway-primitives";
 import {
   type CameraMove,
+  HIGHWAY_HIT_LATERAL,
+  HIGHWAY_TRAVEL_SPAN,
   MAX_EXTRUSION,
+  SONG_GUTTER,
   cameraAt,
 } from "../renderer/highway-projection";
 import {
+  COMMON_GROUND,
   EM_STUDY,
   GESTURE_STUDY,
   HIGHWAY_SONGS,
   type HighwaySong,
-  STUDY_SHAPES,
   VOICE_STUDY,
   latestAttack,
   songAttacks,
@@ -42,13 +69,21 @@ import {
   loopBoundary,
   loopSection,
 } from "../renderer/player-lab";
-import { songRhythmChart } from "../renderer/rhythm-chart";
+import { musicalGridFor, songRhythmChart } from "../renderer/rhythm-chart";
+import {
+  type SessionLoopMode,
+  SessionTransport,
+} from "../renderer/session-transport";
+import { compileSongLibrary } from "../renderer/song-content";
+import { compileSong } from "../renderer/song-content";
 import { landings } from "../renderer/tempo-ball";
+import PracticeStage from "./PracticeStage.svelte";
 import ABLoopBrackets from "./components/ABLoopBrackets.svelte";
 import ArticulationBadge from "./components/ArticulationBadge.svelte";
 import Button from "./components/Button.svelte";
 import Checkbox from "./components/Checkbox.svelte";
 import ChromaticWheel from "./components/ChromaticWheel.svelte";
+import ClassicTab from "./components/ClassicTab.svelte";
 import ConcertStageCard from "./components/ConcertStageCard.svelte";
 import CurriculumCard from "./components/CurriculumCard.svelte";
 import DegreeColorReference from "./components/DegreeColorReference.svelte";
@@ -59,6 +94,7 @@ import Dropdown from "./components/Dropdown.svelte";
 import DrumGrooveSelector from "./components/DrumGrooveSelector.svelte";
 import EarTrainingPromptCard from "./components/EarTrainingPromptCard.svelte";
 import EmptyState from "./components/EmptyState.svelte";
+import EngravedStage from "./components/EngravedStage.svelte";
 import FilterPillGroup from "./components/FilterPillGroup.svelte";
 import FloatingDock from "./components/FloatingDock.svelte";
 import FourDimensionBadge from "./components/FourDimensionBadge.svelte";
@@ -72,14 +108,23 @@ import IntervalLegend from "./components/IntervalLegend.svelte";
 import LibraryItemCard from "./components/LibraryItemCard.svelte";
 import LiveTunerMeter from "./components/LiveTunerMeter.svelte";
 import MetricBar from "./components/MetricBar.svelte";
+import MicrophoneInput from "./components/MicrophoneInput.svelte";
 import MusicalNumberTranslator from "./components/MusicalNumberTranslator.svelte";
 import PageHeader from "./components/PageHeader.svelte";
 import PairSwitchDrillWidget from "./components/PairSwitchDrillWidget.svelte";
 import PickingBadge from "./components/PickingBadge.svelte";
+import PlaybackActions from "./components/PlaybackActions.svelte";
+import PlaylistBar from "./components/PlaylistBar.svelte";
+import PlaylistModal from "./components/PlaylistModal.svelte";
+import PulseSetting from "./components/PulseSetting.svelte";
 import RhythmNotationView from "./components/RhythmNotationView.svelte";
+import RhythmPicker from "./components/RhythmPicker.svelte";
 import SearchInput from "./components/SearchInput.svelte";
 import Select from "./components/Select.svelte";
 import SelfRecordingEvaluator from "./components/SelfRecordingEvaluator.svelte";
+import SettingsGroup from "./components/SettingsGroup.svelte";
+import SettingsNav from "./components/SettingsNav.svelte";
+import SettingsRow from "./components/SettingsRow.svelte";
 import SingleStringIntervalRuler from "./components/SingleStringIntervalRuler.svelte";
 import Slider from "./components/Slider.svelte";
 import SongFretboard from "./components/SongFretboard.svelte";
@@ -104,6 +149,16 @@ import type {
   FilterOption,
   TransportToggle,
 } from "./components/types";
+import {
+  type View as PracticeView,
+  playbackSpeedRange,
+  views as practiceViews,
+  speedPresets,
+} from "./practice";
+import {
+  SETTINGS_CATEGORIES,
+  type SettingsCategory,
+} from "./settings-categories";
 import {
   ARPEGGIO_SAMPLES,
   CAGED_SAMPLES,
@@ -171,6 +226,8 @@ const SECTION_LINKS: readonly {
   { id: "cards", num: "08", label: "Curriculum" },
   { id: "practice", num: "09", label: "Drills & Audio" },
   { id: "highway", num: "10", label: "3D Highway" },
+  { id: "settings", num: "11", label: "Settings" },
+  { id: "playlist", num: "12", label: "Playlist" },
 ];
 
 const PREVIEW_ROOTS: readonly {
@@ -192,12 +249,112 @@ const HIGHWAY_VIEW_OPTIONS: readonly FilterOption[] = [
   { id: "standard", label: "Staff" },
 ];
 
+const techniqueReview = new URLSearchParams(location.search).has("techniques")
+  ? compileSong(advancedExample)
+  : null;
+const detailReview = new URLSearchParams(location.search).has("ornaments")
+  ? compileSong({
+      version: "1.2",
+      id: "ornaments",
+      title: "Independent voices",
+      root: "C",
+      meter: [4, 4],
+      bpm: 90,
+      bars: [
+        {
+          rhythm: [
+            3,
+            3,
+            3,
+            3,
+            ...Array(5).fill("q16"),
+            ...Array(7).fill("sept16"),
+          ],
+          tab: [
+            {
+              shape: "0----5",
+              holds: { "6": 12 },
+              gestures: { "1": { articulation: "hammer", targetFret: 7 } },
+            },
+            { shape: "-----7", graceFret: 5 },
+            {
+              shape: "----5-",
+              gesture: { articulation: "trill", targetFret: 7 },
+            },
+            { shape: "---5--", gesture: { articulation: "harmonic" } },
+            ...Array(12).fill("-----[12]"),
+          ],
+        },
+      ],
+    })
+  : null;
+const tabReview = new URLSearchParams(location.search).has("tab-review")
+  ? compileSong({
+      version: "1.2",
+      id: "review",
+      title: "Technique check",
+      root: "C",
+      meter: [4, 4],
+      bpm: 90,
+      bars: [
+        {
+          rhythm: [3, 3, 3, 3, 3, 3, 3, 3],
+          tab: [
+            {
+              shape: "0---10",
+              direction: "down",
+              holds: { "6": 12 },
+              dynamic: "mf",
+            },
+            {
+              shape: "-----3",
+              gesture: { articulation: "hammer", targetFret: 5 },
+            },
+            "----[12]-",
+            {
+              shape: "----[10]-",
+              gesture: { articulation: "pull", fromPrevious: true },
+            },
+            { shape: "-02210", direction: "up", accent: true },
+            {
+              shape: "---7--",
+              gesture: { articulation: "slide", targetFret: 9 },
+            },
+            { shape: "--5---", gesture: { articulation: "vibrato" } },
+            "rest",
+          ],
+        },
+        {
+          rhythm: [0.75, 0.75, 1.5, 3, 6, 12],
+          tab: [
+            "-----[12]",
+            "rest",
+            "-----[10]",
+            "-----0",
+            { shape: "dead", direction: "down" },
+            "0----0",
+          ],
+        },
+      ],
+    })
+  : null;
+let showMirror = $state(false);
+let productionView = $state<PracticeView>("classic");
 const labSongs = [
+  ...compileSongLibrary(
+    import.meta.glob<string>("../content/songs/*.json", {
+      eager: true,
+      query: "?raw",
+      import: "default",
+    }),
+    HIGHWAY_SONGS,
+  ),
   ...HIGHWAY_SONGS,
   EM_STUDY,
   GESTURE_STUDY,
   WRITING_STUDY,
   VOICE_STUDY,
+  COMMON_GROUND,
 ];
 const pitchKey = "guitar-master.staff-pitch";
 let staffPitch = $state<StaffPitch>("guitar");
@@ -218,10 +375,158 @@ function selectPitch(value: string) {
     pitchStorageUnavailable = true;
   }
 }
-const slabVariants = ["C", "G5", "dead"] as const;
 const slabDirections = ["down", "up"] as const;
-const slabStates = ["upcoming", "active", "hit", "missed"] as const;
-let slabVariant = $state<(typeof slabVariants)[number]>("C");
+const slabStates: readonly {
+  readonly state: SlabState;
+  readonly label: string;
+  readonly detail: string;
+}[] = [
+  { state: "upcoming", label: "Upcoming", detail: "pending · amber" },
+  {
+    state: "active",
+    label: "Active",
+    detail: "current window · amber emphasis",
+  },
+  { state: "hit", label: "Hit", detail: "confirmed · emerald" },
+  { state: "missed", label: "Missed", detail: "miss · coral" },
+  { state: "ghosted", label: "Ghosted", detail: "unplayed · slate, static" },
+];
+const slabWidths = [
+  { id: "full", label: "Full · 164", width: 164 },
+  { id: "compact", label: "Compact · 124", width: 124 },
+  { id: "narrow", label: "Narrow · 96", width: 96 },
+] as const;
+interface ChordSlabVoicing {
+  readonly id: string;
+  readonly title: string;
+  readonly meta: string;
+  readonly label: string;
+  readonly width: number;
+  readonly slab: SlabSpecimen;
+}
+function slabSpecimen(
+  frets: readonly ChordFret[],
+  kind: "full" | "power" | "dead",
+  direction: "up" | "down",
+  state: SlabState,
+  palmMute = false,
+): SlabSpecimen {
+  return {
+    state,
+    strum: {
+      kind,
+      frets,
+      direction,
+      ...(palmMute ? { palmMute: true } : {}),
+    },
+  };
+}
+const slabVoicings: readonly ChordSlabVoicing[] = [
+  {
+    id: "six",
+    title: "6-string · open Em",
+    meta: "6 active · open strings",
+    label: "Em",
+    width: slabWidths[0].width,
+    slab: slabSpecimen([0, 2, 2, 0, 0, 0], "full", "down", "upcoming"),
+  },
+  {
+    id: "five",
+    title: "5-string · open C",
+    meta: "5 active · external × on low E",
+    label: "C",
+    width: slabWidths[0].width,
+    slab: slabSpecimen([null, 3, 2, 0, 1, 0], "full", "down", "upcoming"),
+  },
+  {
+    id: "four",
+    title: "4-string · Cmaj7",
+    meta: "4 active · external low E + internal × on D",
+    label: "Cmaj7",
+    width: slabWidths[0].width,
+    slab: slabSpecimen([null, 3, null, 0, 0, 0], "full", "down", "upcoming"),
+  },
+  {
+    id: "three",
+    title: "3-string · power G5",
+    meta: "3 active · upstrum",
+    label: "G5",
+    width: slabWidths[1].width,
+    slab: slabSpecimen([3, 5, 5, null, null, null], "power", "up", "active"),
+  },
+  {
+    id: "double-digit",
+    title: "Double-digit frets · E5",
+    meta: "12 / 14 markers · 3 active low strings",
+    label: "E5",
+    width: slabWidths[1].width,
+    slab: slabSpecimen(
+      [12, 14, 14, null, null, null],
+      "power",
+      "down",
+      "upcoming",
+    ),
+  },
+  {
+    id: "long-fsharp",
+    title: "Long name · F♯m7♭5",
+    meta: "root + suffix stack · internal × on A",
+    label: "F♯m7♭5",
+    width: slabWidths[0].width,
+    slab: slabSpecimen([2, null, 2, 2, 1, 0], "full", "down", "hit"),
+  },
+  {
+    id: "long-cmaj",
+    title: "Long name · Cmaj7(♯11)",
+    meta: "compact width 124 · open strings · upstrum",
+    label: "Cmaj7(♯11)",
+    width: slabWidths[1].width,
+    slab: slabSpecimen([null, 3, 2, 0, 0, 2], "full", "up", "missed"),
+  },
+  {
+    id: "long-bflat",
+    title: "Narrow · B♭13(♭9)",
+    meta: "width 96 · ghosted, static · internal × on A",
+    label: "B♭13(♭9)",
+    width: slabWidths[2].width,
+    slab: slabSpecimen([6, null, 6, 7, 8, 7], "full", "down", "ghosted"),
+  },
+  {
+    id: "narrow",
+    title: "Narrow · Cmaj7",
+    meta: "width 96 · open strings · external low E ×",
+    label: "Cmaj7",
+    width: slabWidths[2].width,
+    slab: slabSpecimen([null, 3, 2, 0, 0, 0], "full", "down", "active"),
+  },
+  {
+    id: "dead",
+    title: "Dead rake · ×",
+    meta: "6 centered crosses · no capsule",
+    label: "×",
+    width: slabWidths[1].width,
+    slab: slabSpecimen(
+      ["x", "x", "x", "x", "x", "x"],
+      "dead",
+      "down",
+      "upcoming",
+    ),
+  },
+  {
+    id: "palm",
+    title: "Palm mute · E5 PM",
+    meta: "power chord with PM badge",
+    label: "E5",
+    width: slabWidths[1].width,
+    slab: slabSpecimen(
+      [0, 2, 2, null, null, null],
+      "power",
+      "down",
+      "upcoming",
+      true,
+    ),
+  },
+];
 let showDiagrams = $state(true);
 let loadedSamples = $state<number>();
 function audition(beat: number) {
@@ -324,13 +629,81 @@ let highwayVanishingY = $state(0.18);
 let stageWidth = $state(814);
 // Below the 814 px design width, scaling the whole stage would push the staff
 // gap under the legibility floor. Stack full-width views at 1:1 instead.
-const stageStacked = $derived(stageWidth < 814);
+let viewportHeight = $state(800);
+const stageStacked = $derived(stageWidth < 814 && viewportHeight > 520);
 let tabLabel = $state<"fret" | "fret-above" | "fret-note">("fret");
 let guitarSound = $state(true);
 let tempoBall = $state(true);
 let mirror = $state(false);
 let follow = $state<"notes" | "beat">("notes");
 let highwayExtrusion = $state(7);
+function performanceSpecimen(canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const scene = songHighwayScene(
+    {
+      ...EM_STUDY,
+      notes: EM_STUDY.notes.map((n) =>
+        n.id === "ember-12"
+          ? {
+              ...n,
+              fret: 15,
+              midi: 55,
+              pitchClass: 7,
+              noteName: "G",
+              octave: 3,
+              degree: "3",
+              interval: "third",
+            }
+          : n,
+      ),
+    },
+    "fret-note",
+  );
+  const heardPitches = new Map([
+    ["ember-12", "G3"],
+    ["ember-14", "E3"],
+    ["ember-16", "C4"],
+  ]);
+  const length = EM_STUDY.loopBeats;
+  let marks: ReturnType<typeof recordHighwayMark> | undefined;
+  for (const [index, label] of [
+    [12, "Perfect!"],
+    [14, "Heard"],
+    [16, "Wrong"],
+    [25, "Early"],
+  ] as const) {
+    if (label === "Heard") {
+      marks = recordVerdict(marks, 0, [`ember-${index}`], label);
+      continue;
+    }
+    marks = recordHighwayMark(
+      marks,
+      0,
+      `ember-${index}`,
+      label === "Wrong" ? "missed" : "hit",
+      0,
+      label,
+    );
+  }
+  if (!marks) return;
+  drawHighwayScene(ctx, {
+    width: canvas.width,
+    height: canvas.height,
+    mode: "scene",
+    scene,
+    songLoopBeats: length,
+    songStartX: SONG_GUTTER + 80,
+    showTimingBadge: false,
+    scroll: (8 * HIGHWAY_TRAVEL_SPAN) / length - HIGHWAY_HIT_LATERAL,
+    performanceFrame: {
+      marks: { ...marks, heardPitches },
+      lap: 0,
+      now: 100,
+      reduced: true,
+    },
+  });
+}
 let highwayPlaying = $state(false);
 let restartCount = $state(0);
 let fixedRoot = $state(false);
@@ -402,6 +775,15 @@ const mockClock = new PlaybackClock(
   },
   performance.now(),
 );
+function stepMirror(offset: number) {
+  const index = labSongs.findIndex((song) => song.id === highwaySongId);
+  const next = labSongs[(index + offset + labSongs.length) % labSongs.length];
+  if (next) selectHighwaySong(next.id);
+}
+function stopMirror() {
+  if (highwayPlaying) void toggleMockLoop();
+  restartMockLoop();
+}
 const fullSong = $derived(getHighwaySong(highwaySongId));
 const sourceSong = $derived(loopSection(fullSong, loopA, loopB));
 const highwaySong: HighwaySong = $derived(
@@ -427,9 +809,76 @@ const hasHighway = $derived(
 const effectiveHorizon = $derived(shown.vanishingY);
 const hasStaff = $derived(highwayViewMode.startsWith("standard"));
 const layers = ["chords", "counts", "strums", "lyrics", "fingering"] as const;
+let demoModal = $state<PlaylistModal>();
+let demoPlaylistOpen = $state(false);
+const demoCatalog = [
+  ...rhythmCatalog,
+  {
+    id: "0:Major (Ionian)",
+    category: "scale",
+    title: "C Major",
+    meta: "Ionian",
+  },
+  { id: "7:M", category: "chord", title: "G Major", meta: "Open chord" },
+] as const;
+function addDemoArrangement(key: string, pattern: string, title: string) {
+  const item = arrangementExercise(key, pattern, title);
+  if (item)
+    demoPlaylist = appendPlaylistEntries(demoPlaylist, [
+      createPlaylistEntry(item),
+    ]);
+}
+function addDemo(id: string) {
+  const [root, kind] = id.split(":");
+  demoPlaylist = appendPlaylistEntries(demoPlaylist, [
+    createPlaylistEntry(
+      rhythmExercise(id) ??
+        (kind === "M"
+          ? { category: "chord", root: Number(root), quality: "M" }
+          : { category: "scale", root: Number(root), scale: "Major (Ionian)" }),
+    ),
+  ]);
+}
+function removePlaylistEntryAt(index: number) {
+  const entry = demoPlaylist.entries[index];
+  return entry ? removePlaylistEntry(demoPlaylist, entry.id) : demoPlaylist;
+}
+let demoPlaylist = $state(
+  appendPlaylistEntries(createPlaylistState(), [
+    createPlaylistEntry({
+      category: "song",
+      songId: "ode-to-joy",
+      title: "Ode to Joy",
+    }),
+    createPlaylistEntry({
+      category: "scale",
+      root: 0,
+      scale: "Major (Ionian)",
+    }),
+    createPlaylistEntry({ category: "chord", root: 7, quality: "M" }),
+  ]),
+);
+let previewLoopScope = $state<Exclude<SessionLoopMode, "ab">>("session");
+const previewLoop = $derived.by(() => {
+  const transport = new SessionTransport({ playlist: demoPlaylist });
+  const active = transport.sample(0).activeSegment;
+  transport.setLoopMode(previewLoopScope, 0);
+  return {
+    title: active?.title,
+    beats: transport.getTimeline().totalBeats
+      ? transport.clock.getLoopBeats()
+      : 0,
+  };
+});
 const highwayRhythmChart = $derived(songRhythmChart(sourceSong));
 const highwayScene = $derived(
   songHighwayScene(highwaySong, tabLabel, previewColorMode, highwayRhythmChart),
+);
+let refinedGrid = $state(true);
+const musicalGrid = $derived(
+  refinedGrid
+    ? musicalGridFor(highwayScene.grid, highwayRhythmChart)
+    : undefined,
 );
 // The optional simulation uses the diagnostic panel's exact observation.
 const techniqueFeedback = $derived.by(() => {
@@ -706,11 +1155,76 @@ let tunerCents = $state(-12);
 let primitiveSlider = $state(72);
 let primitiveSwitch = $state(true);
 let primitiveCheck = $state(true);
+let rhythmQuery = $state("");
+const rhythmChoices = $derived(
+  [
+    ...Object.entries(chordGrids).map(([label, value]) => ({
+      label,
+      value: String(value),
+    })),
+    ...songFeels.map((value) => ({ label: value, value })),
+  ].filter(
+    (o) =>
+      o.value === rhythmGrid ||
+      rhythmMatches(
+        o.label as keyof typeof chordGrids | (typeof songFeels)[number],
+        rhythmQuery,
+      ),
+  ),
+);
+let rhythmGrid = $state<string>(chordGrids["Folk syncopation"]);
+let rhythmScope = $state("Current entry");
 let primitiveSelect = $state("standard");
 let primitiveText = $state("A minor pentatonic");
 let primitiveTab = $state("focus");
+let primitiveUnderlineTab = $state("study");
 let primitiveDropdown = $state("am-pent");
 let primitiveDialogOpen = $state(false);
+let primitiveQuietText = $state("Warm-up loop");
+let primitiveQuietSelect = $state("standard");
+let primitiveQuietSlider = $state(84);
+let primitiveErrorText = $state("");
+let primitiveErrorSelect = $state("");
+const primitiveTuningOptions = [
+  { value: "standard", label: "Standard (E A D G B e)" },
+  { value: "drop-d", label: "Drop D (D A D G B e)" },
+  { value: "open-g", label: "Open G (D G D G B d)" },
+] as const;
+let settingsDemoCategory = $state<SettingsCategory>("practice");
+let settingsDemoLight = $state(false);
+let settingsDemoViewport = $state<"desktop" | "tablet" | "mobile">("desktop");
+let settingsDemoGoal = $state("developing");
+let settingsDemoFeedback = $state("detailed");
+let settingsDemoCountIn = $state(true);
+let settingsDemoDrums = $state(false);
+let settingsDemoGap = $state(false);
+let settingsDemoSound = $state(true);
+let settingsDemoInstrument = $state("nylon");
+let settingsDemoVolume = $state(68);
+let settingsDemoPitch = $state("guitar");
+let settingsDemoDegree = $state("chord");
+let settingsDemoFretLabels = $state("name");
+let settingsDemoFollow = $state("beat");
+let settingsDemoColors = $state("degree");
+let settingsDemoLayerChords = $state(true);
+let settingsDemoLayerCounts = $state(true);
+let settingsDemoLayerLyrics = $state(false);
+let settingsDemoLayerDiagrams = $state(true);
+let settingsDemoDelay = $state("");
+let settingsDemoScenario = $state("off");
+const settingsDemoActiveLabel = $derived(
+  SETTINGS_CATEGORIES.find((item) => item.id === settingsDemoCategory)?.label ??
+    "Practice",
+);
+const SETTINGS_DEMO_INSTRUMENTS = [
+  { value: "nylon", label: "Nylon guitar · warm" },
+  { value: "steel", label: "Steel string · bright" },
+  { value: "electric", label: "Electric clean" },
+  {
+    value: "unavailable",
+    label: "Unavailable instrument",
+  },
+] as const;
 let navMode = $state<"guided" | "direct">("guided");
 let compactShell = $state(false);
 let gapTrainingEnabled = $state(true);
@@ -796,6 +1310,19 @@ let theorySyncRoot = $state(true);
 const activeTheoryRoot = $derived(theorySyncRoot ? previewRoot : theoryKey);
 let libraryViewMode = $state<"catalog" | "relationship">("catalog");
 let practiceBehaviorMode = $state<"learn" | "practice" | "perform">("practice");
+const micExamples = [
+  ["Disconnected", "off", 0],
+  ["Connecting", "calibrating", 0],
+  ["Silent", "listening", 0],
+  ["Low", "listening", 2],
+  ["Normal", "listening", 6],
+  ["High", "listening", 10],
+  ["Clipping", "listening", 10],
+  ["Error", "error", 0],
+  ["Disabled", "off", 0],
+] as const;
+let demoLevel = $state(6);
+let demoConnected = $state(true);
 let earIntegrationLevel = $state<"passive" | "assisted" | "independent">(
   "assisted",
 );
@@ -912,17 +1439,17 @@ const techniquePillStates: readonly {
   {
     id: "hit",
     label: "Hit / Active",
-    hint: "Pressed at the hit line: green outline, light border, and most of the extrusion sinks while the base stays planted.",
+    hint: "A successful hit turns the face green and presses it down while the base stays planted.",
   },
   {
     id: "missed",
     label: "Missed",
-    hint: "Missed notes tint danger red with the amber bevel and soften to 85% opacity.",
+    hint: "A wrong pitch turns red with an amber bevel at 85% opacity.",
   },
   {
     id: "ghost",
     label: "Ghost",
-    hint: "Ghost notes keep their tones at 45% opacity so they recede behind active notes.",
+    hint: "Unplayed notes fade to 45% opacity and keep their original colors.",
   },
 ];
 
@@ -1023,6 +1550,7 @@ function report(action: string, title: string): void {
   lastAction = `${action}: ${title}`;
 }
 </script>
+<svelte:window bind:innerHeight={viewportHeight} />
           {#snippet pitchControl()}
             <label class="sg-control">Staff pitch
               <select value={staffPitch} onchange={(event)=>selectPitch(event.currentTarget.value)}>
@@ -1039,7 +1567,44 @@ function report(action: string, title: string): void {
 
 
 
+{#snippet loopIcon()}
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <path d="m17 2 4 4-4 4" />
+    <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+    <path d="m7 22-4-4 4-4" />
+    <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+  </svg>
+{/snippet}
+
 <main class="styleguide" aria-labelledby="sg-title">
+{#if new URLSearchParams(location.search).has("rhythm-review")}
+<section id="tab-review"><h2>Playlist · Progressions</h2><RhythmPicker/><h2>Chords</h2><RhythmPicker mode="chord"/></section>
+{:else if new URLSearchParams(location.search).has("chord-review")}
+<section id="tab-review"><h2>Classic TAB · Common Ground</h2>
+<ClassicTab refined detail chordNames height={390} song={COMMON_GROUND} chart={songRhythmChart(COMMON_GROUND)} clock={{positionAt:()=>4}} playing={false} revision={0}/>
+</section>
+{:else if techniqueReview}
+<section id="tab-review"><h2>Classic TAB · advanced techniques</h2>
+<ClassicTab refined detail height={320} song={techniqueReview} chart={songRhythmChart(techniqueReview)} clock={{positionAt:()=>0}} playing={false} revision={0}/>
+</section>
+{:else if detailReview}
+<section id="tab-review"><h2>Classic TAB · independent voices</h2>
+<ClassicTab refined detail marks={{lap:0,animateUntil:0,events:new Map(),labels:new Map([[detailReview.notes[0]?.id??"","Perfect!"]])}} height={352} song={detailReview} chart={songRhythmChart(detailReview)} clock={{positionAt:()=>0}} playing={false} revision={0}/>
+</section>
+{:else if tabReview}
+<section id="tab-review">
+<h2>Classic TAB · technique check</h2>
+<ClassicTab refined height={320} marks={{lap:0,animateUntil:0,events:new Map(),labels:new Map([[tabReview.notes[0]?.id??"","Perfect!"],[tabReview.notes[3]?.id??"","Early"],[tabReview.notes[4]?.id??"","Late"],[tabReview.notes[5]?.id??"","Wrong"]]),heardPitches:new Map([[tabReview.notes[3]?.id??"","G4"]])}} song={tabReview} chart={songRhythmChart(tabReview)} clock={{positionAt:()=>0}} playing={false} revision={0}/>
+</section>
+{/if}
   <div class="sg-shell">
     <header class="sg-header">
       <div>
@@ -1050,7 +1615,7 @@ function report(action: string, title: string): void {
           <code>/uistyleguide</code> or append <code>?ui=preview</code> to any route.
         </p>
       </div>
-      <a class="sg-back" href="/">← Back to practice</a>
+      <a class="sg-back" href="/practice-lab">← Back to practice</a>
     </header>
 
     <div class="sg-layout">
@@ -1160,6 +1725,42 @@ function report(action: string, title: string): void {
             </p>
           </div>
 
+          <h3 class="sg-subhead" id="sg-deep-dark-surfaces">Deep Dark surface hierarchy</h3>
+          <p class="sg-note sg-note-left">
+            Approved V1 surface ladder: Canvas → Stage → Panel → Interactive → Elevated, with a subtle border. Shared tokens mirror theme.css and palette.ts; the light theme keeps its existing surfaces.
+          </p>
+          <div class="sg-surface-grid" role="list" aria-label="Approved surface hierarchy tokens">
+            <div class="sg-surface-sample canvas" role="listitem">
+              <i class="sg-surface-chip" aria-hidden="true"></i>
+              <strong>Canvas</strong>
+              <code>--bg-canvas</code>
+            </div>
+            <div class="sg-surface-sample stage" role="listitem">
+              <i class="sg-surface-chip" aria-hidden="true"></i>
+              <strong>Stage</strong>
+              <code>--bg-stage</code>
+            </div>
+            <div class="sg-surface-sample panel" role="listitem">
+              <i class="sg-surface-chip" aria-hidden="true"></i>
+              <strong>Panel</strong>
+              <code>--bg-surface</code>
+            </div>
+            <div class="sg-surface-sample interactive" role="listitem">
+              <i class="sg-surface-chip" aria-hidden="true"></i>
+              <strong>Interactive</strong>
+              <code>--bg-interactive</code>
+            </div>
+            <div class="sg-surface-sample elevated" role="listitem">
+              <i class="sg-surface-chip" aria-hidden="true"></i>
+              <strong>Elevated</strong>
+              <code>--bg-elevated</code>
+            </div>
+            <div class="sg-surface-sample border" role="listitem">
+              <i class="sg-surface-chip" aria-hidden="true"></i>
+              <strong>Subtle border</strong>
+              <code>--border-subtle</code>
+            </div>
+          </div>
           <h3 class="sg-subhead">1–7 degree palette</h3>
           <p class="sg-note sg-note-left">
             Grounded in AUG’s <em>Music by the Numbers</em>: each scale degree (1 Do → 7 Ti) keeps a fixed rainbow color across every key and fretboard position so you recognize intervals relationally. Triad primaries (1, 3, 5) anchor chord shapes, while altered degrees (♭3, ♭6, ♭7) retain their base degree’s color family with a ♭ marker.
@@ -1334,12 +1935,29 @@ function report(action: string, title: string): void {
               <IntervalLegend items={STRUM_LEGEND} ariaLabel="Strumming legend" />
             </div>
             <div class="sg-legend-block">
-              <span class="sg-label">Statuses</span>
+              <span class="sg-label">Statuses · pill</span>
               <div class="sg-row">
                 {#each STATUS_SAMPLES as sample (sample.label)}
                   <StatusBadge status={sample.status} label={sample.label} />
                 {/each}
+                <StatusBadge status="error" label="ERROR" />
               </div>
+            </div>
+            <div class="sg-legend-block">
+              <span class="sg-label">Statuses · dot (read-only)</span>
+              <div class="sg-row">
+                {#each STATUS_SAMPLES as sample (sample.label)}
+                  <StatusBadge
+                    variant="dot"
+                    status={sample.status}
+                    label={sample.label}
+                  />
+                {/each}
+                <StatusBadge variant="dot" status="error" label="ERROR" />
+              </div>
+              <span class="sg-mono">
+                Dot variant has no border, background or pointer cursor.
+              </span>
             </div>
           </div>
 
@@ -1366,13 +1984,33 @@ function report(action: string, title: string): void {
             </p>
           </div>
 
-          <h3 class="sg-subhead">Button</h3>
-          <div class="sg-row">
-            <Button>Primary</Button>
-            <Button variant="secondary">Secondary</Button>
-            <Button variant="inverted">Inverted</Button>
-            <Button variant="outlined">Outlined</Button>
-            <Button disabled>Disabled</Button>
+          <h3 class="sg-subhead" id="sg-deep-dark-buttons">Button · variants &amp; states</h3>
+          <div class="sg-matrix">
+            <div class="sg-matrix-row">
+              <span class="sg-label">Variants</span>
+              <div class="sg-row">
+                <Button>Primary</Button>
+                <Button variant="secondary">Secondary</Button>
+                <Button variant="ghost">Ghost</Button>
+                <Button variant="danger">Destructive</Button>
+                <Button variant="inverted">Inverted</Button>
+                <Button variant="outlined">Outlined</Button>
+              </div>
+            </div>
+            <div class="sg-matrix-row">
+              <span class="sg-label">Disabled</span>
+              <div class="sg-row">
+                <Button disabled>Disabled</Button>
+                <Button variant="secondary" disabled>Disabled secondary</Button>
+                <Button variant="ghost" disabled>Disabled ghost</Button>
+                <Button variant="danger" disabled>Disabled destructive</Button>
+              </div>
+            </div>
+            <p class="sg-contract-note">
+              Visible text or <code>ariaLabel</code> supplies the accessible name.
+              Hover, pressed and focus-visible states stay distinct; native
+              <code>disabled</code> blocks activation with a muted treatment.
+            </p>
           </div>
 
           <h3 class="sg-subhead">SearchInput</h3>
@@ -1418,74 +2056,148 @@ function report(action: string, title: string): void {
             />
           </div>
 
-          <h3 class="sg-subhead">IconBadge</h3>
-          <div class="sg-row">
-            <IconBadge tone="primary" label="Play">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="m8 5 11 7-11 7z" fill="currentColor" stroke="none" />
-              </svg>
-            </IconBadge>
-            <IconBadge tone="secondary" label="In tune">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="m5 12 5 5 9-10" />
-              </svg>
-            </IconBadge>
-            <IconBadge tone="tertiary" label="Review">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z" />
-              </svg>
-            </IconBadge>
-            <IconBadge tone="danger" label="Missed note">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 8v5m0 3h.01" />
-                <path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
-              </svg>
-            </IconBadge>
-            <IconBadge tone="primary" label="Active example" active>
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="m8 5 11 7-11 7z" fill="currentColor" stroke="none" />
-              </svg>
-            </IconBadge>
+          <h3 class="sg-subhead" id="sg-deep-dark-icons">IconBadge · icon-only contract</h3>
+          <div class="sg-matrix">
+            <div class="sg-matrix-row">
+              <span class="sg-label">Tones</span>
+              <div class="sg-row">
+                <IconBadge tone="primary" label="Play">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m8 5 11 7-11 7z" fill="currentColor" stroke="none" />
+                  </svg>
+                </IconBadge>
+                <IconBadge tone="secondary" label="In tune">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m5 12 5 5 9-10" />
+                  </svg>
+                </IconBadge>
+                <IconBadge tone="tertiary" label="Review">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z" />
+                  </svg>
+                </IconBadge>
+                <IconBadge tone="danger" label="Missed note">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 8v5m0 3h.01" />
+                    <path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
+                  </svg>
+                </IconBadge>
+                <IconBadge tone="neutral" label="Metronome">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M8 20h8M10 20l1.5-14h1L14 20M12 9l4-4" />
+                  </svg>
+                </IconBadge>
+              </div>
+            </div>
+            <div class="sg-matrix-row">
+              <span class="sg-label">Pressed / active</span>
+              <div class="sg-row">
+                <IconBadge tone="primary" label="Loop on (pressed)" active>
+                  {@render loopIcon()}
+                </IconBadge>
+                <IconBadge tone="secondary" label="In tune (pressed)" active>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m5 12 5 5 9-10" />
+                  </svg>
+                </IconBadge>
+              </div>
+            </div>
+            <div class="sg-matrix-row">
+              <span class="sg-label">Ghost appearance</span>
+              <div class="sg-row">
+                <IconBadge appearance="ghost" tone="neutral" label="Loop off">
+                  {@render loopIcon()}
+                </IconBadge>
+                <IconBadge
+                  appearance="ghost"
+                  tone="primary"
+                  label="Loop on (pressed, ghost)"
+                  active
+                >
+                  {@render loopIcon()}
+                </IconBadge>
+              </div>
+            </div>
+            <div class="sg-matrix-row">
+              <span class="sg-label">Disabled</span>
+              <div class="sg-row">
+                <IconBadge tone="primary" label="Play unavailable" disabled>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m8 5 11 7-11 7z" fill="currentColor" stroke="none" />
+                  </svg>
+                </IconBadge>
+                <IconBadge
+                  appearance="ghost"
+                  tone="neutral"
+                  label="Loop unavailable"
+                  disabled
+                >
+                  {@render loopIcon()}
+                </IconBadge>
+              </div>
+            </div>
+            <p class="sg-contract-note">
+              Icon-only controls keep a 44×44 px target, expose <code>aria-label</code>
+              with a matching title tooltip, report toggle state through
+              <code>aria-pressed</code>, and retain the shared focus-visible ring.
+              Ghost appearance drops the resting surface for utility actions.
+            </p>
           </div>
 
           <h3 class="sg-subhead">FloatingDock</h3>
@@ -1497,41 +2209,10 @@ function report(action: string, title: string): void {
             />
           </div>
 
-          <h3 class="sg-subhead">Form &amp; selection controls</h3>
-          <div class="sg-foundation-grid">
-            <div class="sg-sample">
-              <TextField
-                id="sg-primitive-text"
-                label="Exercise title"
-                bind:value={primitiveText}
-                hint="Tokenized text input"
-              />
-              <Select
-                id="sg-primitive-select"
-                label="Tuning preset"
-                bind:value={primitiveSelect}
-                options={[
-                  { value: "standard", label: "Standard (E A D G B e)" },
-                  { value: "drop-d", label: "Drop D (D A D G B e)" },
-                  { value: "open-g", label: "Open G (D G D G B d)" },
-                ]}
-              />
-              <Slider
-                id="sg-primitive-slider"
-                label="Playback speed"
-                bind:value={primitiveSlider}
-                min={40}
-                max={140}
-                unit="%"
-              />
-            </div>
-            <div class="sg-sample">
-              <Switch
-                label="Adaptive scaffolding"
-                description="Fade fret numbers after 3 clean passes"
-                bind:checked={primitiveSwitch}
-              />
-              <Checkbox label="Include count-in measure" bind:checked={primitiveCheck} />
+          <h3 class="sg-subhead" id="sg-deep-dark-tabs">Tabs · filled &amp; underline</h3>
+          <div class="sg-matrix">
+            <div class="sg-matrix-row">
+              <span class="sg-label">Filled (default)</span>
               <Tabs
                 ariaLabel="Player mode tabs"
                 bind:activeId={primitiveTab}
@@ -1541,6 +2222,151 @@ function report(action: string, title: string): void {
                   { id: "explore", label: "Explore" },
                 ]}
               />
+            </div>
+            <div class="sg-matrix-row">
+              <span class="sg-label">Underline · selected &amp; disabled</span>
+              <Tabs
+                variant="underline"
+                ariaLabel="Underline tab states"
+                bind:activeId={primitiveUnderlineTab}
+                items={[
+                  { id: "focus", label: "Focus" },
+                  { id: "study", label: "Study" },
+                  { id: "explore", label: "Explore" },
+                  { id: "locked", label: "Locked", disabled: true },
+                ]}
+              />
+            </div>
+            <p class="sg-contract-note">
+              Selected tabs expose <code>aria-selected="true"</code>; disabled tabs
+              use native <code>disabled</code>. Filled keeps the existing amber
+              selection; underline uses amber text with a 2px underline and
+              neutral inactive labels.
+            </p>
+          </div>
+
+          <h3 class="sg-subhead" id="sg-deep-dark-fields">
+            Form &amp; selection controls · variants &amp; states
+          </h3>
+          <div class="sg-matrix">
+            <div class="sg-foundation-grid">
+              <div class="sg-sample">
+                <span class="sg-label">Surface · default</span>
+                <TextField
+                  id="sg-primitive-text"
+                  label="Exercise title"
+                  bind:value={primitiveText}
+                  hint="Tokenized text input"
+                />
+                <Select
+                  id="sg-primitive-select"
+                  label="Tuning preset"
+                  bind:value={primitiveSelect}
+                  options={primitiveTuningOptions}
+                />
+                <Slider
+                  id="sg-primitive-slider"
+                  label="Playback speed"
+                  bind:value={primitiveSlider}
+                  min={40}
+                  max={140}
+                  unit="%"
+                />
+              </div>
+              <div class="sg-sample">
+                <span class="sg-label">Quiet · transparent at rest</span>
+                <TextField
+                  variant="quiet"
+                  id="sg-primitive-text-quiet"
+                  label="Quick exercise name"
+                  bind:value={primitiveQuietText}
+                  hint="Hover and focus restore the affordance"
+                />
+                <Select
+                  variant="quiet"
+                  id="sg-primitive-select-quiet"
+                  label="Quick tuning"
+                  bind:value={primitiveQuietSelect}
+                  options={primitiveTuningOptions}
+                />
+                <Slider
+                  variant="quiet"
+                  id="sg-primitive-slider-quiet"
+                  label="Quick speed"
+                  bind:value={primitiveQuietSlider}
+                  min={40}
+                  max={140}
+                  unit="%"
+                />
+              </div>
+              <div class="sg-sample">
+                <span class="sg-label">Error · aria-invalid + described-by</span>
+                <TextField
+                  id="sg-primitive-text-error"
+                  label="Exercise title"
+                  bind:value={primitiveErrorText}
+                  error="Add a title before saving"
+                  hint="Error text is linked through aria-describedby"
+                />
+                <Select
+                  id="sg-primitive-select-error"
+                  label="Tuning preset"
+                  bind:value={primitiveErrorSelect}
+                  error="Choose a valid tuning"
+                  options={primitiveTuningOptions}
+                />
+              </div>
+              <div class="sg-sample">
+                <span class="sg-label">Disabled</span>
+                <TextField
+                  id="sg-primitive-text-disabled"
+                  label="Exercise title"
+                  value="Locked during playback"
+                  disabled
+                />
+                <Select
+                  id="sg-primitive-select-disabled"
+                  label="Tuning preset"
+                  value="standard"
+                  options={primitiveTuningOptions}
+                  disabled
+                />
+                <Slider
+                  id="sg-primitive-slider-disabled"
+                  label="Playback speed"
+                  value={72}
+                  min={40}
+                  max={140}
+                  unit="%"
+                  disabled
+                />
+              </div>
+            </div>
+            <p class="sg-contract-note">
+              Surface fields rest on <code>--bg-surface</code>. Quiet fields are
+              transparent at rest and reveal hover/focus affordances; selects keep
+              the native popup on <code>--bg-elevated</code>. Error states set
+              <code>aria-invalid</code> and connect the message with
+              <code>aria-describedby</code>; disabled uses native
+              <code>disabled</code>.
+            </p>
+          </div>
+
+          <div class="sg-foundation-grid sg-top-gap">
+            <div class="sg-sample">
+              <span class="sg-label">Toggles &amp; checks</span>
+              <Switch
+                label="Adaptive scaffolding"
+                description="Fade fret numbers after 3 clean passes"
+                bind:checked={primitiveSwitch}
+              />
+              <Checkbox
+                label="Include count-in measure"
+                bind:checked={primitiveCheck}
+              />
+            </div>
+            <div class="sg-sample">
+              <span class="sg-label">Menus &amp; overlays</span>
               <div class="sg-row">
                 <Dropdown
                   label="Quick load"
@@ -1552,7 +2378,10 @@ function report(action: string, title: string): void {
                   ]}
                 />
                 <Tooltip text="Hands-free count-in starts in 2 beats">
-                  <Button variant="outlined" onclick={() => (primitiveDialogOpen = true)}>
+                  <Button
+                    variant="outlined"
+                    onclick={() => (primitiveDialogOpen = true)}
+                  >
                     Open Dialog
                   </Button>
                 </Tooltip>
@@ -2144,6 +2973,17 @@ function report(action: string, title: string): void {
             </p>
           </div>
 
+          <h3 class="sg-subhead">Progressions and chords</h3><RhythmPicker/><RhythmPicker mode="chord"/>
+          <h3 class="sg-subhead">Playlist rhythm · 4/4</h3>
+          <div class="sg-preview-grid" data-part="Rhythm.Preview">
+            <SearchInput label="Search rhythms" placeholder="Genre or pattern…" bind:value={rhythmQuery}/>
+            <Select label="Pattern" bind:value={rhythmGrid} options={rhythmChoices}/>
+            <Select label="Apply to" bind:value={rhythmScope} options={["Current entry","Selected entries","Current to last","All compatible entries"].map(value=>({value,label:value}))}/>
+            <div class="sg-sample">
+              <span class="sg-mono">{isSongFeel(rhythmGrid)?rhythmGrid:rhythmGrid.replaceAll("D","↑").replaceAll("U","↓").replaceAll(".","·").replaceAll("-","–").replaceAll("x","×")}</span>
+              <p class="sg-note">↑ thick to thin · ↓ thin to thick · × mute · – hold · dot rest</p>
+            </div>
+          </div>
           <h3 class="sg-subhead">StrumPatternGrid</h3>
           <IntervalLegend items={STRUM_LEGEND} ariaLabel="Strumming legend" />
           <div class="sg-preview-grid sg-top-gap">
@@ -2563,6 +3403,26 @@ function report(action: string, title: string): void {
             {metronome ? "on" : "off"} · Mic: {mic ? "on" : "off"}
           </p>
 
+          <section class="mic-demo">
+            <h3 class="sg-subhead">MicrophoneInput · simulated input</h3>
+            <div class="mic-examples">
+              {#each micExamples as [name, status, level]}
+                <div>
+                  <MicrophoneInput {status} {level} clipping={name === "Clipping"} disabled={name === "Disabled"}
+                    onclick={() => {
+                      demoConnected = status === "listening";
+                      demoLevel = name === "Clipping" ? 11 : level;
+                    }} />
+                  {name}
+                </div>
+              {/each}
+            </div>
+            <div class="sg-row">
+              <MicrophoneInput status={demoConnected ? "listening" : "off"} level={demoLevel}
+                clipping={demoLevel > MIC_LEVEL_MAX} onclick={() => demoConnected = !demoConnected} />
+              <Slider id="sg-mic-level" label={`Input level · ${MIC_LEVEL_MAX} high · ${MIC_LEVEL_MAX+1} clipping`} bind:value={demoLevel} min={0} max={MIC_LEVEL_MAX+1} step={1} />
+            </div>
+          </section>
           <h3 class="sg-subhead">InputGainMeter</h3>
           <div class="sg-live-grid">
             <InputGainMeter level={0.42} threshold={0.18} gainDb={6} />
@@ -2574,7 +3434,7 @@ function report(action: string, title: string): void {
           <div class="sg-live-grid">
             <LiveTunerMeter note="E2" cents={-12} targetHz={82.4} detectedHz={81.8} />
             <LiveTunerMeter note="A2" cents={0} targetHz={110} detectedHz={110} />
-            <LiveTunerMeter note="D3" cents={9} targetHz={146.8} detectedHz={146} />
+            <LiveTunerMeter note="D3" cents={9} targetHz={146.8} detectedHz={147.6} />
           </div>
           <div class="sg-foundation-narrow sg-top-gap">
             <Slider
@@ -2667,7 +3527,7 @@ function report(action: string, title: string): void {
 
           <h3 class="sg-subhead">NotePill States</h3>
           <p class="sg-readout">
-            Hit / Active keeps its base planted and sinks most of the extrusion, then springs back — the same press the highway uses when a note crosses the hit line.
+            Hit / Active turns green on a successful attack, presses down and springs back. An unplayed note fades to Ghost. A wrong pitch turns red.
           </p>
           <div class="sg-highway-quad">
             {#each highwayPillStates as sample (sample.name)}
@@ -2690,28 +3550,96 @@ function report(action: string, title: string): void {
           </div>
 
           <h3 class="sg-subhead">ChordSlab &amp; FretboardPlane</h3>
-          <p class="sg-readout">Full, power and dead-rake chords use a rounded face, raised edge and flowing chevrons. Amber marks pending chords, green marks hits and red marks misses. Down strum draws upward chevrons and up strum draws downward chevrons.</p>
-          <div class="sg-row">
-            {#each slabVariants as variant}
-              <Button variant={slabVariant===variant?"secondary":"outlined"} onclick={()=>slabVariant=variant}>
-                {variant==="C"?"Full · C":variant==="G5"?"Power · G5":"Dead rake · ×"}
-              </Button>
+          <p class="sg-readout">
+            A new voicing shows the frets, stroke arrow and name. Repeats keep the arrow. A muted strum shows one cross per string. Downstrokes flow from thick to thin strings (↑). Upstrokes reverse that path (↓). Upcoming is amber, Active keeps amber with restrained emphasis, Hit is emerald, Missed is coral and Ghosted is desaturated slate with motion disabled. The Mock Loop and Practice Lab paint the same shared slab engine from real song data.
+          </p>
+
+          <h4 class="sg-subhead">Flow direction</h4>
+          <div class="sg-highway-duo">
+            {#each slabDirections as direction (direction)}
+              <div class="sg-highway-sample">
+                <div class="sg-sample-head">
+                  <PickingBadge {direction}/>
+                  <span class="sg-mono">{direction === "up" ? "upstroke · thin to thick" : "downstroke · thick to thin"}</span>
+                </div>
+                <HighwayCanvas
+                  mode="chord"
+                  height={182}
+                  vanishingY={0.11}
+                  chordWidth={slabWidths[0].width}
+                  chordLabel="G5"
+                  slab={slabSpecimen([3, 5, 5, null, null, null], "power", direction, "active")}
+                  extrusion={highwayExtrusion}
+                  ariaLabel={`ChordSlab ${direction}strum · liquid chevron flow`}
+                />
+              </div>
             {/each}
           </div>
-          {#each slabDirections as direction}
-            <div class="sg-highway-quad">
-              {#each slabStates as state}
-                <div class="sg-highway-sample">
-                  <div class="sg-sample-head"><PickingBadge {direction}/><span class="sg-mono">{state}</span></div>
-                  <HighwayCanvas mode="chord" height={182} vanishingY={0.11}
-                    slab={{strum:{...STUDY_SHAPES[slabVariant],direction},state}}
-                    chordLabel={slabVariant==="dead"?"×":slabVariant}
-                    extrusion={highwayExtrusion}
-                    ariaLabel={`${slabVariant} · ${direction} · ${state}`}/>
+
+          <h4 class="sg-subhead">Full chord · repeat · muted strum</h4>
+          <div class="sg-highway-quad">
+            {#each [
+              {label:"C",width:160,detail:"Full · C",slab:slabSpecimen([null,3,2,0,1,0],"full","down","upcoming")},
+              {label:"C",width:80,detail:"Repeat · C",slab:{...slabSpecimen([null,3,2,0,1,0],"full","up","upcoming"),variant:"ContinuationChordSlab" as const}},
+              {label:"×",width:80,detail:"Muted · down",slab:slabSpecimen(["x","x","x","x","x","x"],"dead","down","upcoming")},
+              {label:"G5",width:40,detail:"Minimal · G5",slab:slabSpecimen([3,5,5,null,null,null],"power","down","upcoming",true)}
+            ] as sample (sample.detail)}
+              <div class="sg-highway-sample">
+                <div class="sg-sample-head"><h4>{sample.detail}</h4></div>
+                <HighwayCanvas mode="chord" height={182} vanishingY={0.11}
+                  chordWidth={sample.width} chordLabel={sample.label} slab={sample.slab}
+                  ariaLabel={sample.detail}/>
+              </div>
+            {/each}
+          </div>
+
+          <h4 class="sg-subhead">Evaluation states</h4>
+          <div class="sg-highway-quad">
+            {#each slabStates as sample (sample.state)}
+              <div class="sg-highway-sample">
+                <div class="sg-sample-head">
+                  <h4>{sample.label}</h4>
+                  <span class="sg-mono">{sample.detail}</span>
                 </div>
-              {/each}
-            </div>
-          {/each}
+                <HighwayCanvas
+                  mode="chord"
+                  height={182}
+                  vanishingY={0.11}
+                  chordWidth={slabWidths[0].width}
+                  chordLabel="Em"
+                  slab={slabSpecimen([0, 2, 2, 0, 0, 0], "full", "down", sample.state)}
+                  extrusion={highwayExtrusion}
+                  ariaLabel={`ChordSlab ${sample.detail} · open Em`}
+                />
+              </div>
+            {/each}
+          </div>
+
+          <h4 class="sg-subhead">Voicings, adaptive slab &amp; typography</h4>
+          <p class="sg-readout">
+            6 / 5 / 4 / 3-string voicings shrink the slab to the first and last active strings with symmetric clearance; external excluded strings stay outside the slab and capsule, internal exclusions sit on the capsule as bare ×, open strings use a hollow dark circle and double-digit frets step down without resizing the marker. Long names stack root + suffix, and narrow slabs fit the complete name without widening the slab.
+          </p>
+          <div class="sg-highway-quad">
+            {#each slabVoicings as voicing (voicing.id)}
+              <div class="sg-highway-sample">
+                <div class="sg-sample-head">
+                  <h4>{voicing.title}</h4>
+                  <span class="sg-mono">{voicing.meta}</span>
+                </div>
+                <HighwayCanvas
+                  mode="chord"
+                  height={182}
+                  vanishingY={0.11}
+                  chordWidth={voicing.width}
+                  chordLabel={voicing.label}
+                  slab={voicing.slab}
+                  extrusion={highwayExtrusion}
+                  ariaLabel={`ChordSlab ${voicing.title} · ${voicing.meta}`}
+                />
+              </div>
+            {/each}
+          </div>
+
           <div class="sg-highway-duo">
             <div class="sg-highway-sample">
               <div class="sg-sample-head">
@@ -2763,11 +3691,45 @@ function report(action: string, title: string): void {
             />
           </div>
 
+          <h3 id="sg-performance-labels" class="sg-subhead">Note and chord feedback · simulation</h3>
+          <canvas use:performanceSpecimen width="820" height="320" style="max-width:100%;height:auto" aria-label="Simulated verdicts and detected pitches above notes, with timing above a chord"></canvas>
           <h3 class="sg-subhead">Assembled sandbox</h3>
+          <a href="/practice-lab">Open Practice Lab</a>
+          <div id="sg-playlist-loop-scope" class="sg-mock-toolbar">
+            <Select
+              label="Playlist loop scope"
+              options={[
+                { value: "session", label: "Full playlist" },
+                { value: "entry", label: "Current entry" },
+                { value: "remaining", label: "Current entry to end" },
+              ]}
+              value={previewLoopScope}
+              disabled={!previewLoop.title}
+              onchange={(scope) => {
+                if (scope === "session" || scope === "entry" || scope === "remaining") previewLoopScope = scope;
+              }}
+            />
+            <output aria-live="polite">
+              {previewLoop.beats} beats{previewLoopScope === "entry" && previewLoop.title ? ` · ${previewLoop.title}` : ""}
+            </output>
+          </div>
+          <h3 class="sg-subhead" id="sg-deep-dark">Chromatic Ink · Deep Dark</h3>
+          <nav class="sg-deep-dark-links" aria-label="Deep Dark contracts">
+            <a href="#sg-deep-dark-surfaces">Surfaces</a>
+            <a href="#sg-deep-dark-buttons">Buttons</a>
+            <a href="#sg-deep-dark-icons">Icons</a>
+            <a href="#sg-deep-dark-tabs">Tabs</a>
+            <a href="#sg-deep-dark-fields">Fields</a>
+            <a href="#sg-deep-dark-grid">Grid</a>
+            <a href="#sg-deep-dark-transport">Transport</a>
+            <a href="/practice-lab">Practice Lab</a>
+          </nav>
+          <p class="sg-contract-note">Use the Mock Loop to compare the legacy and approved grids with the same music, view and clock.</p>
           <div id="sg-mock-loop" class="sg-highway-sandbox">
             <div class="sg-highway-sample">
               <div class="sg-mock-header">
-                <h4 aria-live="polite">{waiting === "layout" ? "Next bar/A" : waiting === "camera" ? "After note" : "Mock loop"} · simulation</h4>
+                <StatusBadge variant="dot" status="pending" label="Simulation" />
+                <h4 aria-live="polite">{waiting === "layout" ? "Next bar/A" : waiting === "camera" ? "After note" : "Mock loop"}</h4>
                 <span class="sg-mock-meter">{highwayTimeSignature}{highwayTimeSignature === "6/8" ? " (3+3)" : ""} · {tempoGlyph} = {highwayTempo}{playbackSpeed === 100 ? "" : ` × ${playbackSpeed}%`}</span>
                 <span class="sg-mock-meter" bind:this={cueLabel}></span>
                 {#if highwayViewMode !== "standard"}
@@ -2779,7 +3741,7 @@ function report(action: string, title: string): void {
               </div>
               <div class="sg-mock-toolbar">
                 {#each highwayFilterGroups as group (group.id)}
-                  <label>
+                  <label class:sg-mock-song={group.id === "song"}>
                     <span>{group.label}</span>
                     <select
                       aria-label={group.label}
@@ -2795,22 +3757,50 @@ function report(action: string, title: string): void {
                 <Button
                   variant={highwayPlaying ? "secondary" : "primary"}
                   ariaLabel={highwayPlaying ? "Pause mock loop" : "Play mock loop"}
-                  disabled={audioStarting}
                   onclick={toggleMockLoop}
                 >
-                  {highwayPlaying ? "Pause" : "Play"}
+                  {audioStarting ? "Starting…" : highwayPlaying ? "Pause" : "Play"}
                 </Button>
-                <Button variant="outlined" onclick={restartMockLoop}>Restart</Button>
+                <Button variant="ghost" onclick={restartMockLoop}>Restart</Button>
                 <label><input type="checkbox" bind:checked={guitarSound}/> Guitar sound</label>
               </div>
+              <label class="sg-grid-toggle"><input type="checkbox" bind:checked={showMirror} data-part="Mirror.Toggle"/> Practice Lab · production preview</label>
+              {#if showMirror}
+                <section data-part="Mirror" aria-label="Practice Lab preview">
+                  <div class="sg-row">
+                    <select aria-label="Preview musical view" bind:value={productionView}>
+                      {#each Object.entries(practiceViews) as [id,label]}<option value={id}>{label}</option>{/each}
+                    </select>
+                    <PlaybackActions playing={highwayPlaying} toggle={toggleMockLoop} previous={()=>stepMirror(-1)} next={()=>stepMirror(1)} restart={stopMirror} visible={()=>true} enabled={()=>!audioStarting}>
+                      {#snippet children(action)}
+                        <Button variant="outlined" disabled={action.disabled} onclick={action.onclick}>{action.icon==="play"?"Play":action.icon==="pause"?"Pause":action.title}</Button>
+                      {/snippet}
+                    </PlaybackActions>
+                  </div>
+                  <div style:height="390px">
+                    <PracticeStage revision={restartCount} song={highwaySong} clock={mockClock} chart={highwayRhythmChart} preview tap={()=>{}}
+                      view={productionView} playing={highwayPlaying} tempo={highwayTempo} tempoUnit={tempoUnit===1?1:1.5}
+                      degreeRoot="chord" colors={previewColorMode} fretLabels={previewLabelMode==="finger"?"name":previewLabelMode} {follow} pitch={staffPitch}
+                      visible={{...notationLayers,pulse:true,mirror,diagrams:showDiagrams,inlays:highwayShowInlays,hitLine:highwayShowHitLine}}/>
+                  </div>
+                </section>
+              {/if}
+              <h4 class="sg-subhead" id="sg-deep-dark-grid">Musical grid</h4>
+              <ul class="sg-grid-key" aria-label="Musical grid roles">
+                <li><i style:background="var(--highway-grid-string)" aria-hidden="true"></i>String</li>
+                <li><i style:background="var(--highway-grid-measure)" aria-hidden="true"></i>Measure</li>
+                <li><i style:background="var(--highway-grid-beat)" aria-hidden="true"></i>Beat</li>
+                <li><i style:background="var(--highway-grid-subdivision)" aria-hidden="true"></i>Subdivision</li>
+              </ul>
+              <label class="sg-grid-toggle"><input type="checkbox" bind:checked={refinedGrid}/> Refined musical grid</label>
               {#key restartCount}
               <div class="sg-highway-stage" class:is-stacked={stageStacked} bind:clientWidth={stageWidth} bind:this={stage} data-view={highwayViewMode}
                 data-transition={waiting ? "waiting" : cameraMove ? "moving" : "idle"}>
                 <div class="sg-design" class:is-stacked={stageStacked} style:transform={stageStacked ? undefined : `scale(${stageWidth/814})`}>
                   <div class="sg-score">
                     {#if hasStaff}
-                      <RhythmNotationView {staffPitch} compact stageOnly showFingeringControl
-                        bind:visible={notationLayers} chartMaxHeight={stageStacked ? undefined : highwayViewMode === "standard" ? 240 : 120}
+                      <EngravedStage {staffPitch} compact stageOnly showFingeringControl
+                        bind:visible={notationLayers} chartMaxHeight={stageStacked ? undefined : highwayViewMode === "standard" ? 240 : 200}
                         chart={highwayRhythmChart} clock={mockClock}
                         targets={!combinedTab || mirror ? targets : undefined}
                         tempo={highwayTempo} {tempoUnit} playing={highwayPlaying}
@@ -2824,7 +3814,7 @@ function report(action: string, title: string): void {
                         {cameraMove} {targets} playing={highwayPlaying} clock={mockClock}
                         showHitLine={highwayShowHitLine} showJumpArc={false}
                         showTimingBadge={false} showInlays={highwayShowInlays}
-                        scene={highwayScene} {techniqueFeedback} anchorTabAtStart diagrams={!hasStaff&&showDiagrams}
+                        scene={highwayScene} {musicalGrid} {techniqueFeedback} anchorTabAtStart diagrams={!hasStaff&&showDiagrams}
                         ariaLabel={`${highwaySong.title} scrolling tab highway`}/>
                     {:else if highwayViewMode === "standard-fret"}
                       <SongFretboard song={highwaySong} clock={mockClock}
@@ -2836,6 +3826,59 @@ function report(action: string, title: string): void {
                 </div>
               </div>
               {/key}
+              <h4 class="sg-subhead" id="sg-deep-dark-transport">
+                Chromatic transport reference · visual only
+              </h4>
+              <div class="sg-matrix">
+                <div
+                  class="sg-ref-cluster"
+                  role="group"
+                  aria-label="Chromatic transport visual reference, not interactive"
+                >
+                  <div class="sg-ref-speed">
+                    <div class="sg-ref-track" aria-hidden="true">
+                      <span></span>
+                    </div>
+                    <div class="sg-ref-presets">
+                      {#each speedPresets as preset}
+                        <span class="sg-ref-preset" class:selected={preset.value===100}>{preset.label}</span>
+                      {/each}
+                    </div>
+                  </div>
+                  <svg
+                    class="sg-ref-indicator"
+                    viewBox="0 0 94 34"
+                    role="img"
+                    aria-label="Twelve-step ascending chromatic reference indicator"
+                  >
+                    <rect x="0" y="31" width="5.5" height="3" rx="1" fill="var(--chromatic-ref-1)" />
+                    <rect x="7.8" y="28.5" width="5.5" height="5.5" rx="1" fill="var(--chromatic-ref-2)" />
+                    <rect x="15.6" y="26" width="5.5" height="8" rx="1" fill="var(--chromatic-ref-3)" />
+                    <rect x="23.4" y="23.5" width="5.5" height="10.5" rx="1" fill="var(--chromatic-ref-4)" />
+                    <rect x="31.2" y="21" width="5.5" height="13" rx="1" fill="var(--chromatic-ref-5)" />
+                    <rect x="39" y="18.5" width="5.5" height="15.5" rx="1" fill="var(--chromatic-ref-6)" />
+                    <rect x="46.8" y="16" width="5.5" height="18" rx="1" fill="var(--chromatic-ref-7)" />
+                    <rect x="54.6" y="13.5" width="5.5" height="20.5" rx="1" fill="var(--chromatic-ref-8)" />
+                    <rect x="62.4" y="11" width="5.5" height="23" rx="1" fill="var(--chromatic-ref-9)" />
+                    <rect x="70.2" y="8.5" width="5.5" height="25.5" rx="1" fill="var(--chromatic-ref-10)" />
+                    <rect x="78" y="6" width="5.5" height="28" rx="1" fill="var(--chromatic-ref-11)" />
+                    <rect x="85.8" y="3.5" width="5.5" height="30.5" rx="1" fill="var(--chromatic-ref-12)" />
+                  </svg>
+                  <span class="sg-ref-separator" aria-hidden="true"></span>
+                  <span class="sg-ref-loop">
+                    {@render loopIcon()}
+                    <span>Loop</span>
+                  </span>
+                </div>
+                <p class="sg-contract-note">
+                  Styleguide-only visual reference: speed track + five presets,
+                  12-step chromatic indicator (tokens
+                  <code>--chromatic-ref-1</code>…<code>--chromatic-ref-12</code>),
+                  vertical separator, and Loop with icon + visible label. Not wired to
+                  playback, data or production state; adoption awaits explicit
+                  functional approval.
+                </p>
+              </div>
               {#if sourceSong.id===GESTURE_STUDY.id || sourceSong.id===EM_STUDY.id}
                 <p class="sg-readout">{hasStaff?"Switch to TAB for moving chord diagrams.":"Select a moving chord to inspect its fingering."} ↓ bass to treble · ↑ treble to bass · × dead rake · PM pitched palm mute.</p>
               {/if}
@@ -3066,7 +4109,7 @@ function report(action: string, title: string): void {
                 </label>
                 <label class="sg-control">
                   Seek to attack
-                  <select onchange={(event) => {
+                  <select aria-label="Seek to attack" onchange={(event) => {
                     seekMockLoop(Number(event.currentTarget.value));
                     event.currentTarget.selectedIndex = 0;
                   }}>
@@ -3076,10 +4119,9 @@ function report(action: string, title: string): void {
                     {/each}
                   </select>
                 </label>
-                <label class="sg-control">
-                  Speed · {playbackSpeed}%
-                  <input type="range" min="25" max="200" step="5" bind:value={playbackSpeed} />
-                </label>
+                <div class="sg-control">
+                  <Slider label="Speed" {...playbackSpeedRange} unit="%" bind:value={playbackSpeed}/>
+                </div>
                 <label class="sg-control">
                   Tempo unit
                   <select bind:value={tempoUnit}>
@@ -3120,12 +4162,624 @@ function report(action: string, title: string): void {
 
           </div>
         </section>
+
+        <!-- 11 - SETTINGS MODAL SYSTEM -->
+        <section id="sg-settings" class="sg-card" aria-labelledby="sg-settings-title">
+          <div class="sg-section-head">
+            <div>
+              <span class="sg-kicker">11 · settings</span>
+              <h2 id="sg-settings-title">Settings Modal System</h2>
+            </div>
+            <p class="sg-note">
+              Sidebar navigation · groups &amp; rows · switches · selects · sliders · checkbox groups · contextual help · status indicators
+            </p>
+          </div>
+
+          <div class="sg-settings-toolbar">
+            <div class="sg-settings-toolbar-group">
+              <span class="sg-label">Theme preview</span>
+              <div class="sg-seg" role="group" aria-label="Settings preview theme">
+                <button
+                  type="button"
+                  class="sg-seg-btn"
+                  class:active={!settingsDemoLight}
+                  aria-pressed={!settingsDemoLight}
+                  onclick={() => (settingsDemoLight = false)}
+                >Dark</button>
+                <button
+                  type="button"
+                  class="sg-seg-btn"
+                  class:active={settingsDemoLight}
+                  aria-pressed={settingsDemoLight}
+                  onclick={() => (settingsDemoLight = true)}
+                >Light</button>
+              </div>
+            </div>
+            <div class="sg-settings-toolbar-group">
+              <span class="sg-label">Responsive layout</span>
+              <div class="sg-seg" role="group" aria-label="Settings preview width">
+                <button
+                  type="button"
+                  class="sg-seg-btn"
+                  class:active={settingsDemoViewport === "desktop"}
+                  aria-pressed={settingsDemoViewport === "desktop"}
+                  onclick={() => (settingsDemoViewport = "desktop")}
+                >Desktop</button>
+                <button
+                  type="button"
+                  class="sg-seg-btn"
+                  class:active={settingsDemoViewport === "tablet"}
+                  aria-pressed={settingsDemoViewport === "tablet"}
+                  onclick={() => (settingsDemoViewport = "tablet")}
+                >Tablet</button>
+                <button
+                  type="button"
+                  class="sg-seg-btn"
+                  class:active={settingsDemoViewport === "mobile"}
+                  aria-pressed={settingsDemoViewport === "mobile"}
+                  onclick={() => (settingsDemoViewport = "mobile")}
+                >Mobile</button>
+              </div>
+            </div>
+            <span class="sg-readout">Active category: {settingsDemoActiveLabel} · {settingsDemoViewport} · {settingsDemoLight ? "light" : "dark"}</span>
+          </div>
+
+          <div class="sg-settings-stage">
+            <div
+              class="sg-settings-shell sg-viewport-{settingsDemoViewport}"
+              class:sg-theme-light={settingsDemoLight}
+              role="group"
+              aria-label="Practice settings modal preview"
+            >
+              <header class="sg-settings-head">
+                <div class="sg-settings-head-text">
+                  <strong>Practice settings</strong>
+                  <span>Choose how practice looks, sounds, and responds.</span>
+                </div>
+                <button
+                  type="button"
+                  class="sg-settings-close"
+                  title="Close settings preview"
+                  aria-label="Close settings preview"
+                  onclick={() => report("Settings preview", "Close")}
+                >×</button>
+              </header>
+              <div class="sg-settings-body">
+                <div class="sg-settings-sidebar">
+                  <SettingsNav
+                    items={SETTINGS_CATEGORIES}
+                    active={settingsDemoCategory}
+                    idPrefix="sg-settings-demo"
+                    ariaLabel="Settings preview categories"
+                    orientation={settingsDemoViewport === "mobile"
+                      ? "horizontal"
+                      : "vertical"}
+                    onSelect={(id) => (settingsDemoCategory = id as SettingsCategory)}
+                  />
+                  <div class="sg-settings-nav-note">
+                    <span class="sg-label">Disabled item</span>
+                    <SettingsNav
+                      items={[
+                        {
+                          id: "diagnostics",
+                          label: "Diagnostics · locked",
+                          icon: "diagnostics",
+                          disabled: true,
+                        },
+                      ]}
+                      active=""
+                      idPrefix="sg-settings-disabled"
+                      ariaLabel="Disabled navigation example"
+                    />
+                  </div>
+                </div>
+                <div class="sg-settings-content">
+                  <div
+                    class="sg-settings-pane"
+                    id="sg-settings-demo-panel-practice"
+                    role="tabpanel"
+                    aria-labelledby="sg-settings-demo-tab-practice"
+                    hidden={settingsDemoCategory !== "practice"}
+                    tabindex="0"
+                  >
+                    <SettingsGroup
+                      title="Practice focus"
+                      description="Set the goal and tolerance used for live feedback."
+                    >
+                      <SettingsRow
+                        label="Chord goal"
+                        description="Goal applied to strummed chord practice."
+                        forId="sg-settings-goal"
+                      >
+                        <Select
+                          id="sg-settings-goal"
+                          label="Chord goal"
+                          hideLabel
+                          bind:value={settingsDemoGoal}
+                          options={[
+                            { value: "foundation", label: "Foundation · strum" },
+                            { value: "developing", label: "Developing · chord tones" },
+                            { value: "mastery", label: "Mastery · tones and timing" },
+                          ]}
+                        />
+                      </SettingsRow>
+                      <p class="ui-settings-help">
+                        On time within ±120 ms. Mute backing and click before measuring delay for timing.
+                      </p>
+                      <SettingsRow
+                        label="Locked lesson choice"
+                        description="Locks come from the current lesson and cannot be overridden here."
+                        forId="sg-settings-locked"
+                      >
+                        <Select
+                          id="sg-settings-locked"
+                          label="Locked lesson choice"
+                          hideLabel
+                          value="fixed"
+                          disabled
+                          options={[{ value: "fixed", label: "Set by lesson" }]}
+                        />
+                      </SettingsRow>
+                    </SettingsGroup>
+                    <SettingsGroup title="Live feedback">
+                      <SettingsRow label="Live feedback" forId="sg-settings-feedback">
+                        <Select
+                          id="sg-settings-feedback"
+                          label="Live feedback"
+                          hideLabel
+                          bind:value={settingsDemoFeedback}
+                          options={[
+                            { value: "detailed", label: "Detailed · tones and timing" },
+                            { value: "brief", label: "Brief · short cues and marks" },
+                            { value: "marks", label: "Marks only" },
+                            { value: "off", label: "Off" },
+                          ]}
+                        />
+                      </SettingsRow>
+                      <div class="sg-settings-status-row">
+                        <StatusBadge status="active" label="Listening" />
+                        <span>Timing enabled · measured delay 24 ms</span>
+                      </div>
+                    </SettingsGroup>
+                  </div>
+
+                  <div
+                    class="sg-settings-pane"
+                    id="sg-settings-demo-panel-playback"
+                    role="tabpanel"
+                    aria-labelledby="sg-settings-demo-tab-playback"
+                    hidden={settingsDemoCategory !== "playback"}
+                    tabindex="0"
+                  >
+                    <SettingsGroup
+                      title="Tempo and pulse"
+                      description="Control the pulse and the layers that accompany playback."
+                    >
+                      <PulseSetting dataPart="Audio.countIn" checked={settingsDemoCountIn} onchange={value=>settingsDemoCountIn=value}/>
+                      <PulseSetting dataPart="Audio.drums" checked={settingsDemoDrums} onchange={value=>settingsDemoDrums=value}/>
+                      <PulseSetting dataPart="Audio.gap" checked={settingsDemoGap} onchange={value=>settingsDemoGap=value}/>
+                      <SettingsRow
+                        label="Guitar volume"
+                        description="Level for synthesized guitar playback."
+                        forId="sg-settings-volume"
+                      >
+                        <Slider
+                          id="sg-settings-volume"
+                          label="Guitar volume"
+                          hideLabel
+                          bind:value={settingsDemoVolume}
+                          unit="%"
+                        />
+                      </SettingsRow>
+                    </SettingsGroup>
+                    <SettingsGroup title="Guitar sound">
+                      <SettingsRow
+                        label="Playback instrument"
+                        description="Unavailable option demonstrates the disabled select state."
+                        forId="sg-settings-instrument"
+                      >
+                        <Select
+                          id="sg-settings-instrument"
+                          label="Playback instrument"
+                          hideLabel
+                          value="unavailable"
+                          disabled
+                          options={[SETTINGS_DEMO_INSTRUMENTS[3]]}
+                        />
+                      </SettingsRow>
+                      <p class="ui-settings-help">
+                        Long descriptions wrap inside the row without clipping the control.
+                      </p>
+                    </SettingsGroup>
+                  </div>
+
+                  <div
+                    class="sg-settings-pane"
+                    id="sg-settings-demo-panel-notation"
+                    role="tabpanel"
+                    aria-labelledby="sg-settings-demo-tab-notation"
+                    hidden={settingsDemoCategory !== "notation"}
+                    tabindex="0"
+                  >
+                    <SettingsGroup
+                      title="Staff and note labels"
+                      description="Control how notes are named on the staff and fretboard."
+                    >
+                      <SettingsRow label="Staff pitch" forId="sg-settings-pitch">
+                        <Select
+                          id="sg-settings-pitch"
+                          label="Staff pitch"
+                          hideLabel
+                          bind:value={settingsDemoPitch}
+                          options={[
+                            { value: "guitar", label: "Guitar" },
+                            { value: "concert", label: "Concert" },
+                          ]}
+                        />
+                      </SettingsRow>
+                      <SettingsRow label="Fret labels" forId="sg-settings-fret-labels">
+                        <Select
+                          id="sg-settings-fret-labels"
+                          label="Fret labels"
+                          hideLabel
+                          bind:value={settingsDemoFretLabels}
+                          options={[
+                            { value: "name", label: "Note" },
+                            { value: "degree", label: "Degree" },
+                            { value: "none", label: "None" },
+                          ]}
+                        />
+                      </SettingsRow>
+                    </SettingsGroup>
+                    <SettingsGroup
+                      title="Musical layers"
+                      description="Choose the layers shown in Practice Lab."
+                    >
+                      <fieldset class="sg-settings-checkbox-grid">
+                        <legend>Musical layers</legend>
+                        <Checkbox
+                          label="Chord names"
+                          description="Show chord symbols above the notes."
+                          bind:checked={settingsDemoLayerChords}
+                        />
+                        <Checkbox
+                          label="Counts"
+                          description="Beat counts under each bar."
+                          bind:checked={settingsDemoLayerCounts}
+                        />
+                        <Checkbox
+                          label="Lyrics"
+                          bind:checked={settingsDemoLayerLyrics}
+                        />
+                        <Checkbox
+                          label="Chord diagrams"
+                          bind:checked={settingsDemoLayerDiagrams}
+                        />
+                        <Checkbox
+                          label="Locked layer from lesson"
+                          description="Disabled by the current lesson."
+                          checked
+                          disabled
+                        />
+                      </fieldset>
+                    </SettingsGroup>
+                  </div>
+
+                  <div
+                    class="sg-settings-pane"
+                    id="sg-settings-demo-panel-visualization"
+                    role="tabpanel"
+                    aria-labelledby="sg-settings-demo-tab-visualization"
+                    hidden={settingsDemoCategory !== "visualization"}
+                    tabindex="0"
+                  >
+                    <SettingsGroup
+                      title="Visual motion and color"
+                      description="Tune how the stage follows the beat and colors notes."
+                    >
+                      <SettingsRow label="Tempo ball follows" forId="sg-settings-follow">
+                        <Select
+                          id="sg-settings-follow"
+                          label="Tempo ball follows"
+                          hideLabel
+                          bind:value={settingsDemoFollow}
+                          options={[
+                            { value: "notes", label: "Attacks" },
+                            { value: "beat", label: "Beat" },
+                          ]}
+                        />
+                      </SettingsRow>
+                      <SettingsRow label="Color mode" forId="sg-settings-colors">
+                        <Select
+                          id="sg-settings-colors"
+                          label="Color mode"
+                          hideLabel
+                          bind:value={settingsDemoColors}
+                          options={[
+                            { value: "degree", label: "Scale degrees" },
+                            { value: "layers", label: "SPJ layers" },
+                          ]}
+                        />
+                      </SettingsRow>
+                      <p class="ui-settings-help">
+                        Reduced motion keeps stage transitions static while preserving the selected color mode.
+                      </p>
+                    </SettingsGroup>
+                  </div>
+
+                  <div
+                    class="sg-settings-pane"
+                    id="sg-settings-demo-panel-input"
+                    role="tabpanel"
+                    aria-labelledby="sg-settings-demo-tab-input"
+                    hidden={settingsDemoCategory !== "input"}
+                    tabindex="0"
+                  >
+                    <SettingsGroup
+                      title="Microphone"
+                      description="Input and private takes stay on this device."
+                    >
+                      <div class="sg-settings-status-stack">
+                        <StatusBadge status="active" label="Listening" />
+                        <StatusBadge status="completed" label="Measured" />
+                        <StatusBadge status="error" label="Input unavailable" />
+                        <StatusBadge status="pending" label="Optional" />
+                      </div>
+                      <div class="sg-settings-action-row">
+                        <Button
+                          variant="primary"
+                          onclick={() => report("Settings preview", "Connect input")}
+                        >Connect and calibrate input</Button>
+                        <Button variant="secondary" disabled>Measure delay</Button>
+                      </div>
+                      <SettingsRow
+                        label="Measured round-trip delay"
+                        description="Pause to enter your measured value (0–1000). Mute click, drums and guitar to score. Wait mode can check pitch without delay."
+                        forId="sg-settings-delay"
+                      >
+                        <TextField
+                          id="sg-settings-delay"
+                          label="Measured round-trip delay (ms)"
+                          hideLabel
+                          bind:value={settingsDemoDelay}
+                          placeholder="Unknown"
+                        />
+                      </SettingsRow>
+                      <p class="ui-settings-help">
+                        Use speakers the mic can hear. Stay quiet for three short tones. No audio is saved.
+                      </p>
+                    </SettingsGroup>
+                    <SettingsGroup
+                      title="Private takes"
+                      description="Up to two takes, 2 minutes each. Excluded from export."
+                    >
+                      <div class="sg-settings-action-row">
+                        <Button
+                          variant="outlined"
+                          onclick={() => report("Settings preview", "Listen to take")}
+                        >Listen to take 1</Button>
+                        <Button
+                          variant="danger"
+                          onclick={() => report("Settings preview", "Delete take")}
+                        >Delete take 1</Button>
+                      </div>
+                    </SettingsGroup>
+                  </div>
+
+                  <div
+                    class="sg-settings-pane"
+                    id="sg-settings-demo-panel-appearance"
+                    role="tabpanel"
+                    aria-labelledby="sg-settings-demo-tab-appearance"
+                    hidden={settingsDemoCategory !== "appearance"}
+                    tabindex="0"
+                  >
+                    <SettingsGroup
+                      title="Appearance"
+                      description="Choose the color theme used across the practice space."
+                    >
+                      <SettingsRow
+                        label="Light theme"
+                        description="Use the light color theme across the practice space."
+                      >
+                        <Switch
+                          label="Light theme"
+                          hideLabel
+                          bind:checked={settingsDemoLight}
+                        />
+                      </SettingsRow>
+                      <p class="ui-settings-help">
+                        Theme tokens scope both surfaces and semantic colors for dark and light appearances.
+                      </p>
+                    </SettingsGroup>
+                    <SettingsGroup title="Semantic status colors">
+                      <div class="sg-settings-status-stack">
+                        <StatusBadge status="active" label="Active amber" />
+                        <StatusBadge status="completed" label="Success green" />
+                        <StatusBadge status="error" label="Error red" />
+                        <StatusBadge status="pending" label="Secondary muted" />
+                      </div>
+                    </SettingsGroup>
+                  </div>
+
+                  <div
+                    class="sg-settings-pane"
+                    id="sg-settings-demo-panel-diagnostics"
+                    role="tabpanel"
+                    aria-labelledby="sg-settings-demo-tab-diagnostics"
+                    hidden={settingsDemoCategory !== "diagnostics"}
+                    tabindex="0"
+                  >
+                    <SettingsGroup
+                      title="Simulation"
+                      description="Preview feedback and diagnostics without scoring a real pass."
+                    >
+                      <SettingsRow
+                        label="Simulated feedback"
+                        description="Replay a scenario on the next run."
+                        forId="sg-settings-scenario"
+                      >
+                        <Select
+                          id="sg-settings-scenario"
+                          label="Simulated feedback"
+                          hideLabel
+                          bind:value={settingsDemoScenario}
+                          options={[
+                            { value: "off", label: "Off" },
+                            { value: "on-time", label: "on-time" },
+                            { value: "early", label: "early" },
+                            { value: "late", label: "late" },
+                            { value: "silent", label: "silent" },
+                            { value: "wrong", label: "wrong" },
+                            { value: "recover", label: "recover" },
+                          ]}
+                        />
+                      </SettingsRow>
+                    </SettingsGroup>
+                    <SettingsGroup title="Practice report">
+                      <div class="sg-settings-status-row">
+                        <StatusBadge status="completed" label="Reviewed" />
+                        <span>2 of 3 loops matched · 14 observations captured</span>
+                      </div>
+                      <div class="sg-settings-action-row">
+                        <Button
+                          variant="secondary"
+                          onclick={() => report("Settings preview", "Download JSON")}
+                        >Download JSON</Button>
+                        <Button
+                          variant="danger"
+                          onclick={() => report("Settings preview", "Clear report")}
+                        >Clear</Button>
+                      </div>
+                    </SettingsGroup>
+                  </div>
+
+                  <div
+                    class="sg-settings-pane"
+                    id="sg-settings-demo-panel-developer"
+                    role="tabpanel"
+                    aria-labelledby="sg-settings-demo-tab-developer"
+                    hidden={settingsDemoCategory !== "developer"}
+                    tabindex="0"
+                  >
+                    <SettingsGroup
+                      title="Developer tools"
+                      description="Jump to shared component and practice lab references."
+                    >
+                      <SettingsRow
+                        label="Practice Lab"
+                        description="Open guided lessons, diagnostics, and lab tools."
+                      >
+                        <a class="sg-settings-link" href="/practice-lab">Practice Lab</a>
+                      </SettingsRow>
+                      <SettingsRow
+                        label="UI styleguide"
+                        description="Open the shared UI components and design tokens page."
+                      >
+                        <a class="sg-settings-link" href="/uistyleguide#sg-settings">UI styleguide</a>
+                      </SettingsRow>
+                      <SettingsRow
+                        label="Disabled developer link"
+                        description="Unavailable until developer links are enabled."
+                      >
+                        <a class="sg-settings-link" inert href="/uistyleguide">Unavailable</a>
+                      </SettingsRow>
+                    </SettingsGroup>
+                    <SettingsGroup
+                      title="Long labels and wrapping"
+                      description="Rows grow vertically while keeping controls aligned and readable."
+                    >
+                      <SettingsRow
+                        label="Long setting labels wrap onto multiple lines without pushing their control out of view"
+                        description="At narrow widths the control stacks beneath the label."
+                      >
+                        <Switch
+                          label="Long label example"
+                          hideLabel
+                          checked
+                        />
+                      </SettingsRow>
+                    </SettingsGroup>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="sg-settings-notes">
+            <div class="sg-sample">
+              <div class="sg-sample-head">
+                <h4>Navigation &amp; focus states</h4>
+              </div>
+              <p class="sg-readout">
+                Active sidebar items use a subtle amber-tinted background and marker. Hover, keyboard focus, disabled, and all categories are available through the live preview above.
+              </p>
+            </div>
+            <div class="sg-sample">
+              <div class="sg-sample-head">
+                <h4>Responsive behavior</h4>
+              </div>
+              <p class="sg-readout">
+                Desktop keeps a vertical sidebar; tablet narrows it; mobile turns categories into horizontally scrollable tabs and stacks row controls beneath labels. Content scrolls independently inside the modal.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section id="sg-playlist" class="sg-card" aria-labelledby="sg-playlist-title">
+          <h2 id="sg-playlist-title">12 · Playlist bar</h2>
+          <p>Click a chip to make it NOW, drag chips to reorder, or clear the list.</p>
+          <PlaylistBar
+            entries={demoPlaylist.entries}
+            activeEntryId={demoPlaylist.activeEntryId}
+            open={demoPlaylistOpen} onOpen={() => {demoPlaylistOpen=true;demoModal?.open()}}
+            onSelectEntry={(id) => (demoPlaylist = selectPlaylistEntry(demoPlaylist, id))}
+            onReorder={(from, to) => (demoPlaylist = reorderPlaylistEntries(demoPlaylist, from, to))}
+            onClear={() => (demoPlaylist = clearPlaylist(demoPlaylist))}
+          />
+          {#snippet demoActions()}<button type="button" disabled={!demoPlaylist.entries.length} onclick={()=>{if(window.confirm("Clear the whole playlist?"))demoPlaylist=clearPlaylist(demoPlaylist)}}>Clear playlist</button>{/snippet}
+          {#snippet sampleSongRhythm()}<RhythmPicker songPreview={COMMON_GROUND}/>{/snippet}
+          {#snippet sampleBuilders(mode:"progression"|"chord",query:string)}
+            {#key mode}<RhythmPicker {mode} {query} onadd={addDemoArrangement} playing={highwayPlaying}/>{/key}
+          {/snippet}
+          <PlaylistModal
+            actions={demoActions} builders={sampleBuilders} songRhythm={sampleSongRhythm}
+            bind:this={demoModal} onClose={()=>demoPlaylistOpen=false}
+            entries={demoPlaylist.entries}
+            activeEntryId={demoPlaylist.activeEntryId}
+            catalog={demoCatalog}
+            onAdd={addDemo}
+            onSelect={(id) => (demoPlaylist = selectPlaylistEntry(demoPlaylist, id))}
+            onRemove={(index) => (demoPlaylist = removePlaylistEntryAt(index))}
+            onReorder={(from, to) => (demoPlaylist = reorderPlaylistEntries(demoPlaylist, from, to))}
+          />
+        </section>
       </div>
     </div>
   </div>
 </main>
 
 <style>
+  .mic-demo { padding-block: 16px; }
+  .mic-examples {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-block: 16px 24px;
+    font-size: var(--text-caption);
+    color: var(--text-muted);
+  }
+  .mic-examples > div { display: grid; justify-items: center; gap: 4px; }
+  @media (min-width: 1240px) {
+    .mic-examples { grid-template-columns: repeat(9, 1fr); }
+  }
+  .styleguide,
+  .styleguide :global(.sg-theme-light) {
+    --control-danger-text: var(--text-danger);
+    --control-primary: var(--color-control-primary);
+    --control-boundary: var(--border-control);
+  }
+
   .styleguide {
     min-height: 100vh;
     padding: clamp(16px, 4vw, 40px);
@@ -3375,6 +5029,46 @@ function report(action: string, title: string): void {
     background: var(--bg-canvas);
   }
 
+  .sg-surface-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .sg-surface-sample {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+    padding: 9px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--bg-canvas);
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 10px;
+  }
+
+  .sg-surface-sample strong {
+    color: var(--text-primary);
+    font-family: var(--font-body);
+    font-size: 12px;
+  }
+
+  .sg-surface-chip {
+    display: block;
+    height: 34px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+  }
+
+  .sg-surface-sample.canvas .sg-surface-chip { background: var(--bg-canvas); }
+  .sg-surface-sample.stage .sg-surface-chip { background: var(--bg-stage); }
+  .sg-surface-sample.panel .sg-surface-chip { background: var(--bg-surface); }
+  .sg-surface-sample.interactive .sg-surface-chip { background: var(--bg-interactive); }
+  .sg-surface-sample.elevated .sg-surface-chip { background: var(--bg-elevated); }
+  .sg-surface-sample.border .sg-surface-chip { background: var(--border-subtle); }
+
   .sg-swatch-row {
     display: flex;
     flex-wrap: wrap;
@@ -3549,6 +5243,139 @@ function report(action: string, title: string): void {
     flex-wrap: wrap;
     align-items: center;
     gap: 10px;
+  }
+
+  .sg-matrix {
+    display: grid;
+    gap: 10px;
+  }
+
+  .sg-matrix-row {
+    display: grid;
+    grid-template-columns: minmax(120px, 160px) minmax(0, 1fr);
+    align-items: center;
+    gap: 8px 14px;
+  }
+
+  .sg-contract-note {
+    margin: 2px 0 0;
+    max-width: 86ch;
+    color: var(--text-muted);
+    font-size: var(--text-caption);
+    line-height: 1.55;
+  }
+
+  .sg-contract-note code {
+    color: var(--text-primary);
+  }
+
+  .sg-ref-cluster {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 16px;
+    padding: 12px;
+    border: 1px dashed var(--border-subtle);
+    border-radius: 12px;
+    background: var(--bg-canvas);
+  }
+
+  .sg-ref-speed {
+    display: grid;
+    gap: 8px;
+    flex: 1 1 210px;
+    min-width: 0;
+    max-width: 300px;
+  }
+
+  .sg-ref-track {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 3px;
+    border-radius: var(--radius-full);
+    background: var(--bg-elevated);
+  }
+
+  .sg-ref-track > span {
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    width: 58%;
+    border-radius: inherit;
+    background: var(--color-secondary);
+  }
+
+  .sg-ref-track > span::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: -4px;
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--bg-canvas);
+    border-radius: 50%;
+    background: var(--color-secondary);
+    transform: translateY(-50%);
+  }
+
+  .sg-ref-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .sg-ref-preset {
+    padding: 3px 6px;
+    border-radius: 6px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .sg-ref-preset.selected {
+    background: color-mix(in srgb, var(--color-secondary) 14%, transparent);
+    color: var(--color-secondary);
+  }
+
+  .sg-ref-indicator {
+    flex: none;
+    width: 94px;
+    height: 34px;
+  }
+
+  .sg-ref-separator {
+    flex: none;
+    width: 1px;
+    height: 28px;
+    background: var(--border-subtle);
+  }
+
+  .sg-ref-loop {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    background: var(--bg-interactive);
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .sg-ref-loop :global(svg) {
+    width: 18px;
+    height: 18px;
+  }
+
+  @media (max-width: 640px) {
+    .sg-matrix-row {
+      grid-template-columns: 1fr;
+    }
   }
 
   .sg-live-grid {
@@ -3781,9 +5608,67 @@ function report(action: string, title: string): void {
 
   .sg-highway-sandbox .sg-highway-sample {
     gap: var(--mock-space);
+    background: var(--bg-surface);
   }
 
-  .sg-mock-header,
+  .sg-deep-dark-links,
+  .sg-mock-header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+  }
+
+  .sg-deep-dark-links a {
+    color: var(--text-primary);
+    text-underline-offset: 0.2em;
+  }
+
+  .sg-deep-dark-links a:focus-visible {
+    outline: 2px solid var(--control-primary);
+    outline-offset: 2px;
+  }
+
+  .sg-mock-header {
+    align-items: center;
+  }
+
+  .sg-grid-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 28px;
+  }
+
+  [id^="sg-deep-dark"] {
+    scroll-margin-top: 6rem;
+  }
+
+  .sg-grid-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    padding: 0.5rem;
+    list-style: none;
+    background: var(--highway-surface);
+    color: var(--highway-string-plain);
+  }
+
+  .sg-grid-key li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .sg-grid-key i {
+    display: block;
+    width: 1.5rem;
+    height: 1px;
+  }
+
+  .sg-grid-key li:nth-child(2) i {
+    height: 2px;
+  }
+
   .sg-mock-toolbar {
     display: flex;
     flex-wrap: wrap;
@@ -3815,7 +5700,7 @@ function report(action: string, title: string): void {
     min-width: 0;
     min-height: var(--mock-control-height);
     padding-inline: var(--space-2);
-    border: 1px solid var(--border-subtle);
+    border: 1px solid var(--control-boundary);
     border-radius: var(--radius-md);
     background: var(--bg-elevated);
     color: var(--text-primary);
@@ -3830,9 +5715,9 @@ function report(action: string, title: string): void {
   }
 
   .sg-highway-sandbox .sg-highway-stage {
-    background: var(--bg-canvas);
-    width: min(100%, 814px, max(320px, calc((100dvh - 112px) * 814 / 360)));
-    aspect-ratio:814/360;
+    background: var(--bg-stage);
+    width: min(100%, 814px, max(320px, calc((100dvh - 112px) * 814 / 440)));
+    aspect-ratio:814/440;
     position:relative;
     overflow:hidden;
     margin-inline:auto;
@@ -3863,6 +5748,12 @@ function report(action: string, title: string): void {
     }
   }
 
+  @media (max-width: 420px) {
+    .sg-mock-toolbar .sg-mock-song {
+      flex-basis: 100%;
+    }
+  }
+
   @media (max-height: 540px) {
     .sg-highway-sandbox {
       --mock-space: var(--space-1);
@@ -3878,9 +5769,9 @@ function report(action: string, title: string): void {
     inset:0 auto auto 0;
     transform-origin:top left;
     display:grid;
-    grid-template-rows:120px 240px;
+    grid-template-rows:200px 240px;
     width:814px;
-    height:360px;
+    height:440px;
     --neck-limit:240px;
   }
   .sg-score,.sg-instrument { min-width:0; overflow:hidden; }
@@ -4145,6 +6036,460 @@ function report(action: string, title: string): void {
 
     .sg-card {
       scroll-margin-top: 16px;
+    }
+  }
+
+  /* Settings modal system preview */
+  .sg-settings-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px 18px;
+    margin-bottom: 14px;
+  }
+
+  .sg-settings-toolbar-group {
+    display: grid;
+    gap: 5px;
+  }
+
+  .sg-settings-toolbar .sg-readout {
+    margin: 0 0 4px;
+  }
+
+  .sg-settings-stage {
+    padding: 14px;
+    border: 1px dashed var(--border-subtle);
+    border-radius: 14px;
+    background: var(--bg-canvas);
+    overflow: hidden;
+  }
+
+  .sg-settings-shell {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    width: 100%;
+    max-width: 920px;
+    margin-inline: auto;
+    overflow: hidden;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-xl);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-elevated);
+  }
+
+  .sg-settings-shell.sg-viewport-tablet {
+    max-width: 680px;
+  }
+
+  .sg-settings-shell.sg-viewport-mobile {
+    max-width: 380px;
+  }
+
+  .sg-settings-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-4);
+    min-width: 0;
+    padding: var(--space-4) var(--space-5);
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+  }
+
+  .sg-settings-head-text {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .sg-settings-head-text strong {
+    font-family: var(--font-display);
+    font-size: var(--text-emphasis);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .sg-settings-head-text span {
+    color: var(--text-muted);
+    font-size: var(--text-caption);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  .sg-settings-close {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    padding: 0;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--bg-elevated);
+    color: var(--text-muted);
+    font-family: var(--font-body);
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .sg-settings-close:hover {
+    border-color: var(--color-primary);
+    color: var(--text-primary);
+  }
+
+  .sg-settings-close:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  .sg-settings-body {
+    display: grid;
+    grid-template-columns: 208px minmax(0, 1fr);
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .sg-settings-sidebar {
+    min-width: 0;
+    padding: var(--space-4) var(--space-3);
+    border-right: 1px solid var(--border-subtle);
+    background: color-mix(in srgb, var(--bg-canvas) 42%, var(--bg-surface));
+    overflow: hidden;
+  }
+
+  .sg-settings-nav-note {
+    display: grid;
+    gap: 6px;
+    margin-top: var(--space-4);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .sg-settings-content {
+    display: grid;
+    align-content: start;
+    gap: var(--space-4);
+    min-width: 0;
+    min-height: 0;
+    padding: var(--space-5) var(--space-6);
+  }
+
+  .sg-settings-pane {
+    display: grid;
+    align-content: start;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .sg-settings-pane[hidden] {
+    display: none !important;
+  }
+
+  .sg-settings-pane:focus-visible {
+    outline: none;
+    border-radius: var(--radius-lg);
+    box-shadow: var(--focus-ring);
+  }
+
+  .sg-settings-status-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: var(--text-caption);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  .sg-settings-status-stack {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .sg-settings-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .sg-settings-checkbox-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-1) var(--space-4);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .sg-settings-checkbox-grid > legend {
+    grid-column: 1 / -1;
+    margin: 0 0 var(--space-2);
+    padding: 0;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-caption);
+  }
+
+  .sg-settings-checkbox-grid :global(.ui-checkbox) {
+    width: 100%;
+    align-items: flex-start;
+  }
+
+  .sg-settings-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    font-size: var(--text-label);
+    font-weight: 500;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+
+  .sg-settings-link:hover {
+    border-color: var(--color-primary);
+  }
+
+  .sg-settings-link:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+
+  .sg-settings-link[inert] {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+
+  .sg-settings-notes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+    margin-top: 14px;
+  }
+
+  .sg-settings-notes .sg-readout {
+    margin: 0;
+    line-height: 1.55;
+  }
+
+  /* Tablet preview */
+  .sg-settings-shell.sg-viewport-tablet .sg-settings-body {
+    grid-template-columns: 176px minmax(0, 1fr);
+  }
+
+  .sg-settings-shell.sg-viewport-tablet .sg-settings-head {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .sg-settings-shell.sg-viewport-tablet .sg-settings-content {
+    padding: var(--space-4);
+  }
+
+  /* Mobile preview: horizontal tabs + stacked rows */
+  .sg-settings-shell.sg-viewport-mobile .sg-settings-head {
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .sg-settings-shell.sg-viewport-mobile .sg-settings-close {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+  }
+
+  .sg-settings-shell.sg-viewport-mobile .sg-settings-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .sg-settings-shell.sg-viewport-mobile .sg-settings-sidebar {
+    padding: var(--space-1) var(--space-2);
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+  }
+
+  .sg-settings-shell.sg-viewport-mobile .sg-settings-nav-note {
+    display: none;
+  }
+
+  .sg-settings-shell.sg-viewport-mobile :global(.ui-settings-tablist) {
+    flex-direction: row;
+    gap: var(--space-1);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding: var(--space-1) var(--space-1) var(--space-2);
+    scrollbar-width: thin;
+  }
+
+  .sg-settings-shell.sg-viewport-mobile :global(.ui-settings-tab) {
+    flex: 0 0 auto;
+    width: auto;
+    min-height: 44px;
+    padding-inline: var(--space-3);
+    white-space: nowrap;
+  }
+
+  .sg-settings-shell.sg-viewport-mobile :global(.ui-settings-tab-marker) {
+    top: auto;
+    bottom: 0;
+    left: 50%;
+    width: 26px;
+    height: 3px;
+    transform: translate(-50%, 50%);
+  }
+
+  .sg-settings-shell.sg-viewport-mobile .sg-settings-content {
+    padding: var(--space-4);
+  }
+
+  .sg-settings-shell.sg-viewport-mobile :global(.ui-settings-row) {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: var(--space-2);
+    padding-block: var(--space-3);
+  }
+
+  .sg-settings-shell.sg-viewport-mobile :global(.ui-settings-row-control) {
+    justify-content: flex-start;
+  }
+
+  .sg-settings-shell.sg-viewport-mobile :global(.ui-select),
+  .sg-settings-shell.sg-viewport-mobile :global(.ui-field),
+  .sg-settings-shell.sg-viewport-mobile :global(.ui-slider) {
+    width: 100%;
+  }
+
+  .sg-settings-shell.sg-viewport-mobile :global(.ui-select-control),
+  .sg-settings-shell.sg-viewport-mobile :global(.ui-field-input),
+  .sg-settings-shell.sg-viewport-mobile .sg-settings-link {
+    min-height: 44px;
+  }
+
+  .sg-settings-shell.sg-viewport-mobile .sg-settings-checkbox-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  @media (max-width: 720px) {
+    .sg-settings-stage {
+      padding: 8px;
+    }
+
+    .sg-settings-toolbar .sg-readout {
+      width: 100%;
+    }
+
+    .sg-settings-shell,
+    .sg-settings-shell.sg-viewport-tablet,
+    .sg-settings-shell.sg-viewport-mobile {
+      max-width: 100%;
+    }
+
+    .sg-settings-shell .sg-settings-head {
+      gap: var(--space-3);
+      padding: var(--space-3) var(--space-4);
+    }
+
+    .sg-settings-shell .sg-settings-close {
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
+    }
+
+    .sg-settings-shell .sg-settings-body {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    .sg-settings-shell .sg-settings-sidebar {
+      padding: var(--space-1) var(--space-2);
+      border-right: 0;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+    }
+
+    .sg-settings-shell .sg-settings-nav-note {
+      display: none;
+    }
+
+    .sg-settings-shell :global(.ui-settings-tablist) {
+      flex-direction: row;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      padding: var(--space-1) var(--space-1) var(--space-2);
+      scrollbar-width: thin;
+    }
+
+    .sg-settings-shell :global(.ui-settings-tab) {
+      flex: 0 0 auto;
+      width: auto;
+      min-height: 44px;
+      padding-inline: var(--space-3);
+      white-space: nowrap;
+    }
+
+    .sg-settings-shell :global(.ui-settings-tab-marker) {
+      top: auto;
+      bottom: 0;
+      left: 50%;
+      width: 26px;
+      height: 3px;
+      transform: translate(-50%, 50%);
+    }
+
+    .sg-settings-shell .sg-settings-content {
+      padding: var(--space-4);
+    }
+
+    .sg-settings-shell :global(.ui-settings-row) {
+      grid-template-columns: minmax(0, 1fr);
+      align-items: stretch;
+      gap: var(--space-2);
+      padding-block: var(--space-3);
+    }
+
+    .sg-settings-shell :global(.ui-settings-row-control) {
+      justify-content: flex-start;
+    }
+
+    .sg-settings-shell :global(.ui-select),
+    .sg-settings-shell :global(.ui-field),
+    .sg-settings-shell :global(.ui-slider) {
+      width: 100%;
+    }
+
+    .sg-settings-shell :global(.ui-select-control),
+    .sg-settings-shell :global(.ui-field-input),
+    .sg-settings-shell .sg-settings-link {
+      min-height: 44px;
+    }
+
+    .sg-settings-shell .sg-settings-checkbox-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sg-settings-shell {
+      transition: none;
     }
   }
 </style>

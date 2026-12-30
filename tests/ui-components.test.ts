@@ -238,7 +238,12 @@ describe("core UI components", () => {
     expect(styleguide).toContain("ChordSlab");
     expect(styleguide).toContain("FretboardPlane");
     expect(styleguide).toContain("Playhead, Jump Arc &amp; Timing Feedback");
-    expect(styleguide).toContain("Assembled sandbox");
+    expect(styleguide).toContain('id="sg-deep-dark"');
+    expect(styleguide).toContain('id="sg-mock-loop"');
+    expect(styleguide).toContain("bind:checked={refinedGrid}");
+    expect(styleguide.indexOf('class="sg-ref-cluster"')).toBeGreaterThan(
+      styleguide.indexOf('id="sg-mock-loop"'),
+    );
     expect(styleguide).toContain("highwayViewMode");
     expect(styleguide).toContain("standard-fret");
     expect(styleguide).not.toContain("TAB + Notes");
@@ -248,14 +253,15 @@ describe("core UI components", () => {
     expect(styleguide).toContain("Staff + Fret");
     expect(styleguide).toContain("songHighwayScene");
     expect(styleguide).toContain("HIGHWAY_SONGS");
-    // The three staff modes share the scrolling rhythm/strum chart.
+    // Staff and Classic TAB consume the same written chart.
+    expect(styleguide).toContain("<ClassicTab");
     expect(styleguide).toContain("songRhythmChart");
     expect(styleguide.match(/chart=\{highwayRhythmChart\}/g)?.length ?? 0).toBe(
-      1,
+      2,
     );
-    // One shared clock feeds the staff, the highway and the static neck.
+    // One shared clock feeds Classic TAB, staff, highway and static neck.
     expect(styleguide).toContain("new PlaybackClock(");
-    expect(styleguide.match(/clock=\{mockClock\}/g)?.length ?? 0).toBe(3);
+    expect(styleguide.match(/clock=\{mockClock\}/g)?.length ?? 0).toBe(4);
     expect(styleguide).toContain("<SongFretboard");
     expect(styleguide).toContain("Camera Pitch");
     expect(styleguide).toContain("Vanishing Point Y");
@@ -266,7 +272,7 @@ describe("core UI components", () => {
 
   it("drives the highway and the static neck from the shared clock", async () => {
     const highway = await readComponent("HighwayCanvas.svelte");
-    expect(highway).toContain("clock?: PlaybackClock");
+    expect(highway).toContain("clock?: ProjectionClock");
     expect(highway).toContain("clock.progressAt");
     expect(highway).toContain("HIGHWAY_HIT_LATERAL");
     // A note reaches the hit line exactly on its beat.
@@ -275,6 +281,7 @@ describe("core UI components", () => {
     expect(highway).toContain("chevronPhase");
 
     const neck = await readComponent("SongFretboard.svelte");
+    expect(neck).toContain('clock: Pick<PlaybackClock, "loopAt">');
     expect(neck).toContain("data-beat");
     expect(neck).toContain("activeClock.loopAt(now)");
     expect(neck).toContain("latestAttack(attacks, beat)");
@@ -502,6 +509,256 @@ describe("core UI components", () => {
     expect(data).toContain("Ghost Sway");
   });
 
+  it("shows the approved Deep Dark surface hierarchy with shared tokens", async () => {
+    const styleguide = await Bun.file(
+      new URL("../src/ui/StyleguideView.svelte", import.meta.url),
+    ).text();
+
+    expect(styleguide).toContain("Deep Dark surface hierarchy");
+    expect(styleguide.indexOf("Deep Dark surface hierarchy")).toBeLessThan(
+      styleguide.indexOf("1–7 degree palette"),
+    );
+    for (const [label, token] of [
+      ["Canvas", "--bg-canvas"],
+      ["Stage", "--bg-stage"],
+      ["Panel", "--bg-surface"],
+      ["Interactive", "--bg-interactive"],
+      ["Elevated", "--bg-elevated"],
+      ["Subtle border", "--border-subtle"],
+    ] as const) {
+      expect(styleguide).toContain(`<strong>${label}</strong>`);
+      expect(styleguide).toContain(`<code>${token}</code>`);
+      expect(styleguide).toContain(`background: var(${token})`);
+    }
+  });
+
+  it("declares V2 control variants, states and accessible contracts", async () => {
+    const button = await readComponent("Button.svelte");
+    for (const variant of ["primary", "secondary", "ghost", "danger"]) {
+      expect(button).toContain(`.${variant} {`);
+    }
+    expect(button).toContain(".ghost:hover:not(:disabled)");
+    expect(button).toContain(".ghost:active:not(:disabled)");
+    expect(button).toContain(".button:focus-visible");
+    expect(button).toContain(".button:disabled");
+    expect(button).toContain("ariaLabel");
+
+    const iconBadge = await readComponent("IconBadge.svelte");
+    expect(iconBadge).toContain(
+      '"primary" | "secondary" | "tertiary" | "danger" | "neutral"',
+    );
+    expect(iconBadge).toContain('"surface" | "ghost"');
+    expect(iconBadge).toContain('class="badge {tone} {appearance}"');
+    expect(iconBadge).toContain(".badge.ghost");
+    expect(iconBadge).toContain("aria-label={label}");
+    expect(iconBadge).toContain("aria-pressed={active}");
+    expect(iconBadge).toContain("title={label}");
+    expect(iconBadge).toContain(".badge:focus-visible");
+    expect(iconBadge).toContain(".badge:disabled");
+
+    const tabs = await readComponent("Tabs.svelte");
+    expect(tabs).toContain('"filled" | "underline"');
+    expect(tabs).toContain("readonly disabled?: boolean");
+    expect(tabs).toContain("disabled={item.disabled}");
+    expect(tabs).toContain("aria-selected={active}");
+    expect(tabs).toContain(".ui-tabs.underline");
+    expect(tabs).toContain(".ui-tabs.underline .ui-tab.active::after");
+    expect(tabs).toContain(".ui-tab:focus-visible");
+
+    const status = await readComponent("StatusBadge.svelte");
+    expect(status).toContain('"pill" | "dot"');
+    expect(status).toContain('class="status-badge {status} {variant}"');
+    expect(status).toContain(".status-badge.dot");
+    expect(status).toContain(".status-badge.dot::before");
+  });
+
+  it("adds quiet surfaces and described error states to form controls", async () => {
+    const select = await readComponent("Select.svelte");
+    const text = await readComponent("TextField.svelte");
+    const slider = await readComponent("Slider.svelte");
+
+    for (const source of [select, text, slider]) {
+      expect(source).toContain('"surface" | "quiet"');
+    }
+    expect(select).toContain("error?: string");
+    expect(select).toContain("aria-invalid={error");
+    expect(select).toContain("aria-describedby={errorId}");
+    expect(select).toContain(".ui-select.quiet");
+    expect(select).toContain(".ui-select.error");
+    expect(select).toContain(".ui-select-control option");
+    expect(select).toContain("background: var(--bg-elevated)");
+
+    expect(text).toContain("error?: string");
+    expect(text).toContain("aria-invalid={error");
+    expect(text).toContain("aria-describedby={describedBy}");
+    expect(text).toContain(".ui-field.quiet");
+    expect(text).toContain(".ui-field.error");
+    expect(text).toContain(".ui-field-input:focus-visible");
+    expect(text).toContain(".ui-field-input:hover:not(:disabled)");
+
+    expect(slider).toContain(".ui-slider.quiet");
+    expect(slider).toContain("accent-color: var(--color-primary)");
+  });
+
+  it("keeps the chromatic V2 reference Styleguide-only and tokenized", async () => {
+    const theme = await Bun.file(
+      new URL("../src/ui/styles/theme.css", import.meta.url),
+    ).text();
+    const chromatic = [
+      "#df7451",
+      "#e69b47",
+      "#e9c94b",
+      "#b7d45a",
+      "#72bc70",
+      "#42b9a4",
+      "#35b9d7",
+      "#4599cf",
+      "#668acb",
+      "#9389c9",
+      "#ae8ac7",
+      "#c099d0",
+    ] as const;
+    for (const [index, value] of chromatic.entries()) {
+      expect(theme).toContain(`--chromatic-ref-${index + 1}: ${value};`);
+    }
+
+    const styleguide = await Bun.file(
+      new URL("../src/ui/StyleguideView.svelte", import.meta.url),
+    ).text();
+    for (const heading of [
+      "Button · variants &amp; states",
+      "IconBadge · icon-only contract",
+      "Tabs · filled &amp; underline",
+      "Form &amp; selection controls · variants &amp; states",
+      "Chromatic transport reference · visual only",
+    ]) {
+      expect(styleguide).toContain(heading);
+    }
+    expect(styleguide).toContain('variant="ghost"');
+    expect(styleguide).toContain('variant="underline"');
+    expect(styleguide).toContain('variant="dot"');
+    expect(styleguide).toContain('variant="quiet"');
+    expect(styleguide).toContain('error="Add a title before saving"');
+    expect(styleguide).toContain('appearance="ghost"');
+    expect(styleguide).toContain("disabled: true");
+    expect(styleguide).toMatch(/Not\s+wired\s+to\s+playback/);
+    for (let step = 1; step <= 12; step += 1) {
+      expect(styleguide).toContain(`var(--chromatic-ref-${step})`);
+    }
+
+    const clusterStart = styleguide.indexOf('class="sg-ref-cluster"');
+    const clusterEnd = styleguide.indexOf(
+      'class="sg-contract-note"',
+      clusterStart,
+    );
+    expect(clusterStart).toBeGreaterThan(-1);
+    expect(clusterEnd).toBeGreaterThan(clusterStart);
+    const cluster = styleguide.slice(clusterStart, clusterEnd);
+    expect(cluster).toContain('class="sg-ref-separator"');
+    expect(cluster).toContain("<span>Loop</span>");
+    expect(cluster).not.toContain("<button");
+    expect(cluster).not.toContain("onclick");
+    expect(cluster).not.toContain("bind:");
+
+    const app = await Bun.file(
+      new URL("../src/App.svelte", import.meta.url),
+    ).text();
+    expect(app).not.toContain("--chromatic-ref-");
+  });
+
+  it("matches timeline loop markers to the metronome width", async () => {
+    const app = await Bun.file(
+      new URL("../src/App.svelte", import.meta.url),
+    ).text();
+    expect(app).toContain('data-part="Timeline.Start"');
+    expect(app).toContain('data-part="Timeline.End"');
+    expect(app).toContain('data-part="Transport.Metronome"');
+    expect(app).toContain('title="Set the loop start at the current beat"');
+    expect(app).toContain('title="Set the loop end at the current beat"');
+    expect(app).toMatch(
+      /\.loop-markers button\[data-part="Timeline\.Start"\][\s\S]*?\.player-panel>button\[data-part="Transport\.Metronome"\][\s\S]*?width: 39px;/,
+    );
+    expect(app).toMatch(
+      /\.lab \.player-panel>\.loop-markers\{flex:0 0 auto;width:auto\}/,
+    );
+    expect(app).toMatch(
+      /\.lab \.player-panel>button\[data-part="Transport\.Metronome"\]\{flex:0 0 39px;width:39px;min-width:39px\}/,
+    );
+  });
+
+  it("matches the Practice Lab guitar sound control to the metronome width", async () => {
+    const app = await Bun.file(
+      new URL("../src/App.svelte", import.meta.url),
+    ).text();
+    expect(app).toMatch(
+      /\.player-panel>button\[data-part="Transport\.Metronome"\],\s*\.player-panel>button\[data-part="Audio\.guitar"\][\s\S]*?width: 39px;/,
+    );
+    expect(app).toMatch(
+      /\.lab \.player-panel>button\[data-part="Audio\.guitar"\],\s*\.lab \.player-panel>button\[data-part="Transport\.Metronome"\]\{flex:0 0 39px;width:39px;min-width:39px\}/,
+    );
+  });
+
+  it("places the Practice Lab view, tempo, and layers controls beside the stage status", async () => {
+    const app = await Bun.file(
+      new URL("../src/App.svelte", import.meta.url),
+    ).text();
+    const status = app.indexOf('data-part="Stage.Status"');
+    const headOptions = app.indexOf('class="lane-head-options"', status);
+    const view = app.indexOf('data-part="Stage.View"', headOptions);
+    const tempo = app.indexOf('data-part="Transport.Tempo"', view);
+    const layers = app.indexOf('data-part="Stage.Layers"', tempo);
+    const feedback = app.indexOf("{@render timingFeedback()}", layers);
+    const options = app.indexOf('data-part="Stage.Options"', feedback);
+    expect(status).toBeGreaterThan(-1);
+    expect(headOptions).toBeGreaterThan(status);
+    expect(view).toBeGreaterThan(headOptions);
+    expect(tempo).toBeGreaterThan(view);
+    expect(layers).toBeGreaterThan(tempo);
+    expect(feedback).toBeGreaterThan(layers);
+    expect(options).toBeGreaterThan(feedback);
+  });
+
+  it("places the Practice Lab guitar sound control immediately before metronome", async () => {
+    const app = await Bun.file(
+      new URL("../src/App.svelte", import.meta.url),
+    ).text();
+    const guitar = app.indexOf(
+      'data-part="Audio.guitar"',
+      app.indexOf('data-part="Transport.Loop"'),
+    );
+    const metronome = app.indexOf('data-part="Transport.Metronome"');
+    expect(guitar).toBeGreaterThan(-1);
+    expect(metronome).toBeGreaterThan(guitar);
+    expect(app.slice(guitar, metronome)).toContain('uiIcon("guitar")');
+  });
+
+  it("shows an accumulated passed-loop count beside the Loop label", async () => {
+    const app = await Bun.file(
+      new URL("../src/App.svelte", import.meta.url),
+    ).text();
+    expect(app).toContain('class="loop-count" data-part="Transport.LoopCount"');
+    expect(app).toContain("loopsPassed += 1");
+    expect(app).toContain("loopsPassed = 0");
+    expect(app).toContain("aria-label={`${loopsPassed} loops passed`}");
+  });
+
+  it("routes the R shortcut through the Restart transport action", async () => {
+    const app = await Bun.file(
+      new URL("../src/App.svelte", import.meta.url),
+    ).text();
+    expect(app).toContain(
+      'window.addEventListener("keydown", handleTransportShortcut)',
+    );
+    expect(app).toContain('event.key.toLowerCase() !== "r"');
+    expect(app).toContain(
+      "event.target.closest('input, textarea, select, [role=\"textbox\"]')",
+    );
+    expect(app).toContain("resetPass();");
+    expect(app).toContain(
+      'window.removeEventListener("keydown", handleTransportShortcut)',
+    );
+  });
+
   it("previews standalone rhythm and TAB notation specimens in rhythm", async () => {
     const styleguide = await Bun.file(
       new URL("../src/ui/StyleguideView.svelte", import.meta.url),
@@ -607,7 +864,7 @@ describe("core UI components", () => {
     expect(rhythm).toContain("chartX(event.beat)");
     expect(rhythm).toContain("playing?: boolean");
     // The Mock Loop path translates the chart under a shared fixed playhead.
-    expect(rhythm).toContain("clock?: PlaybackClock");
+    expect(rhythm).toContain('clock?: Pick<PlaybackClock, "loopAt">');
     expect(rhythm).toContain("rv-track");
     expect(rhythm).toContain("rv-playhead");
     expect(rhythm).toContain("translate3d");
@@ -747,12 +1004,13 @@ describe("core UI components", () => {
     expect(transition).toContain("◇");
     expect(transition).not.toContain("--fret-degree");
     expect(transition).toContain("--pill-height");
+    expect(transition).toContain("font-size: 18px");
     expect(transition).not.toMatch(/\.live|renderer\/|duration|offset/);
     expect(transition).not.toContain('class="below"');
 
     const cues = await readComponent("HighwayCues.svelte");
     expect(cues).toContain("<TechniquePill");
-    expect(cues).toContain("techniqueFrame");
+    expect(cues).toContain("songPillSize");
     expect(cues).toContain("scale(var(--scale))");
     expect(cues).not.toMatch(/\.badge|\.symbol|\.pill-face|--live-pill/);
 

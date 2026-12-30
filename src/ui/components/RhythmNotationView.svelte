@@ -29,6 +29,7 @@ import {
 interface Props {
   staffPitch?: StaffPitch;
   stageOnly?: boolean;
+  tabStartX?: number;
   targets?: readonly Landing[];
   ariaLabel?: string;
   compact?: boolean;
@@ -45,7 +46,7 @@ interface Props {
    * Shared Mock Loop clock. When present the chart translates under a fixed
    * playhead instead of scroll-following on its own.
    */
-  clock?: PlaybackClock;
+  clock?: Pick<PlaybackClock, "loopAt">;
   /** Overrides the tempo label when the shared clock runs at another BPM. */
   tempo?: number;
   tempoUnit?: number;
@@ -61,6 +62,7 @@ let {
   compact = false,
   staffPitch = "guitar",
   stageOnly = false,
+  tabStartX,
   targets,
   instrument,
   showFingeringControl = false,
@@ -90,7 +92,7 @@ type LayerId =
 interface RhythmEvent {
   readonly measure: number;
   readonly beat: number;
-  readonly value: 1 | 2 | 4 | 8 | 16;
+  readonly value: 1 | 2 | 4 | 8 | 16 | 32;
   readonly kind: RhythmEventKind;
   readonly beam?: string;
   readonly triplet?: boolean;
@@ -147,7 +149,7 @@ interface ChartBeam {
   readonly x2: number;
   readonly y: number;
   readonly down: boolean;
-  readonly secondary: ReturnType<typeof secondaryBeams>;
+  readonly secondary: { x1: number; x2: number; level: number }[];
 }
 
 interface RhythmTie {
@@ -450,6 +452,8 @@ const chartScale = $derived(
   chartHeight > 0 ? Math.min(1, heightAllocation / chartHeight) : 1,
 );
 const renderedHeight = $derived(chartHeight * chartScale);
+const playheadX = $derived(tabStartX ?? CHART_START_X * chartScale);
+const trackOffset = $derived(playheadX - CHART_START_X * chartScale);
 const CHART_END_PADDING = 30;
 
 const LAYERS: readonly LayerToggle[] = [
@@ -457,7 +461,7 @@ const LAYERS: readonly LayerToggle[] = [
   { id: "fretboards", label: "Fretboards", hint: "▤" },
   { id: "fingering", label: "Fingering", hint: "E×…e0" },
   { id: "counts", label: "Counts", hint: "1 e & a" },
-  { id: "strums", label: "Strums", hint: "↓ ↑ X" },
+  { id: "strums", label: "Strums", hint: "↑ ↓ X" },
   { id: "lyrics", label: "Lyrics", hint: "abc" },
   { id: "nav", label: "Dynamics & Nav", hint: "mf ||:" },
 ];
@@ -843,10 +847,10 @@ const TRIPLET_X1 = beatX(2, 0);
 const TRIPLET_X2 = beatX(2, 2 / 3);
 
 const STROKE_CLASS: Record<StrumDirection, string> = {
-  down: "↓",
-  up: "↑",
+  down: "↑",
+  up: "↓",
   mute: "X",
-  ghost: "↓",
+  ghost: "↑",
 };
 
 const grid = $derived(chart && clock ? songGrid(chart) : undefined);
@@ -961,7 +965,13 @@ const chartBeams = $derived.by(() => {
       x2: stemXFor(chartX(last.beat), down),
       y,
       down,
-      secondary: secondaryBeams(sorted, (beat) => stemXFor(chartX(beat), down)),
+      secondary: ([16, 32] as const).flatMap((level) =>
+        secondaryBeams(
+          sorted,
+          (beat) => stemXFor(chartX(beat), down),
+          level,
+        ).map((segment) => ({ ...segment, level })),
+      ),
     });
   }
   return spans;
@@ -1317,7 +1327,7 @@ $effect(() => {
       class:clocked={Boolean(clock)}
       bind:this={scrollEl}
     >
-      <div class="rv-track" bind:this={trackEl}>
+      <div class="rv-track" style:margin-left={tabStartX===undefined?undefined:trackOffset+"px"} bind:this={trackEl}>
         <svg
           class="rhythm-svg chart"
           viewBox={`0 ${chartTop} ${chartWidth} ${chartHeight}`}
@@ -1333,7 +1343,7 @@ $effect(() => {
         {#each [0, 1, 2, 3, 4] as staffLine (staffLine)}
           <line
             class="staff-line"
-            x1={clock ? -chart.beatsPerBar * beatWidth : 8}
+            x1={clock ? -Math.max(chart.beatsPerBar * beatWidth,trackOffset/(chartScale||1)) : 8}
             y1={STAFF_TOP + staffLine * STAFF_GAP}
             x2={clock ? chartWidth + 840 : chartWidth - 8}
             y2={STAFF_TOP + staffLine * STAFF_GAP}
@@ -1414,10 +1424,10 @@ $effect(() => {
             x2={beam.x2}
             y2={beam.y}
           />
-          {#each beam.secondary as segment (segment.x1)}
+          {#each beam.secondary as segment ([segment.level,segment.x1].join("-"))}
             <line class="beam" x1={segment.x1} x2={segment.x2}
-              y1={beam.y + (beam.down ? -5 : 5)}
-              y2={beam.y + (beam.down ? -5 : 5)} />
+              y1={beam.y + (beam.down ? -5 : 5) * (segment.level / 16)}
+              y2={beam.y + (beam.down ? -5 : 5) * (segment.level / 16)} />
           {/each}
         {/each}
         {#each chartTies as tie (tie.id)}
@@ -1509,10 +1519,10 @@ $effect(() => {
         </text>
 
         </svg>
-        {#if targets}<span class="staff-cue" bind:this={staffCue} style:left={`${CHART_START_X * chartScale}px`} aria-hidden="true"></span>{/if}
+        {#if targets}<span class="staff-cue" bind:this={staffCue} style:left={`${playheadX}px`} aria-hidden="true"></span>{/if}
         <div
           class="rv-playhead"
-          style={`left:${CHART_START_X * chartScale}px;top:${(STAFF_TOP-chartTop) * chartScale}px;height:${(ink.bottom-STAFF_TOP) * chartScale}px`}
+          style={`left:${playheadX}px;top:${(STAFF_TOP-chartTop) * chartScale}px;height:${(ink.bottom-STAFF_TOP) * chartScale}px`}
           aria-hidden="true"
         >
           <span class="rv-playhead-head"></span>
@@ -1882,8 +1892,8 @@ $effect(() => {
       <span><b>♩</b> note value</span>
       <span><b>♩·</b> dotted</span>
       <span><b>3</b> triplet</span>
-      <span><b>↓</b> down</span>
-      <span><b>↑</b> up</span>
+      <span><b>↑</b> down</span>
+      <span><b>↓</b> up</span>
       <span><b>&gt;</b> accent</span>
       <span><b>X</b> chuck</span>
       <span><b>◡</b> tie</span>
@@ -1921,7 +1931,7 @@ $effect(() => {
 
 <style>
   .rhythm-notation.stageOnly {border:0;}
-  .staff-cue {position:absolute;top:-5px;margin-left:-5px;width:10px;height:10px;border-radius:var(--radius-full);background:var(--ui-accent);box-shadow:0 0 0 1px var(--bg-canvas);z-index:2;}
+  .staff-cue {position:absolute;top:-8px;margin-left:-8px;width:16px;height:16px;border:2.5px solid var(--ball-ring);border-radius:var(--radius-full);background:var(--ui-accent);z-index:3;}
   .rhythm-notation {
     display: grid;
     gap: 10px;
@@ -2149,8 +2159,8 @@ $effect(() => {
     left: 0;
     width: 2px;
     border-radius: 1px;
-    background: var(--color-primary);
-    box-shadow: 0 0 10px var(--color-primary);
+    background: var(--feedback-hit);
+    box-shadow: 0 0 10px var(--feedback-hit);
     transform: translateX(-1px);
     pointer-events: none;
   }

@@ -14,20 +14,22 @@ import type { RhythmChartEvent } from "../../renderer/rhythm-chart";
 
 export { chartBarlineX } from "../../renderer/highway-projection";
 
-/** Secondary beams cover only sixteenths, with a short hook for a singleton. */
+/** Secondary beams cover sixteenths and shorter values, with a short hook for a singleton. */
 export function secondaryBeams(
   group: readonly RhythmChartEvent[],
   x: (beat: number) => number,
+  threshold: 16 | 32 = 16,
 ) {
   const segments: { x1: number; x2: number }[] = [];
   for (let index = 0; index < group.length; index++) {
     const event = group[index];
-    if (event?.value !== 16) continue;
+    if (!event || event.value < threshold) continue;
     const previous = group[index - 1];
     const next = group[index + 1];
     const x1 = x(event.beat);
-    if (next?.value === 16) segments.push({ x1, x2: x(next.beat) });
-    else if (previous?.value !== 16)
+    if (next && next.value >= threshold)
+      segments.push({ x1, x2: x(next.beat) });
+    else if (!previous || previous.value < threshold)
       segments.push({ x1, x2: x1 + (index ? -8 : 8) });
   }
   return segments;

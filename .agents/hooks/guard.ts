@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { verifyStop } from "../verify";
+import { verifyStop } from "../verify.ts";
 
 interface HookPayload {
   tool_name?: string;
@@ -151,11 +151,11 @@ function handleStop(payload: HookPayload, root: string): unknown {
 }
 
 const mode = process.argv[2];
-const raw = await Bun.stdin.text();
+const raw = readFileSync(0, "utf8");
 const payload: HookPayload = raw.trim() ? JSON.parse(raw) : {};
 if (!payload.toolCall && payload.tool_name)
   payload.toolCall = { name: payload.tool_name, args: payload.tool_input };
-const root = path.resolve(import.meta.dir, "../..");
+const root = path.resolve(import.meta.dirname, "../..");
 
 let out: unknown = {};
 if (mode === "pre") {

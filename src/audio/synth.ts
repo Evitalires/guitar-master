@@ -17,6 +17,24 @@ export class ReferenceSynth {
     return ctx;
   }
 
+  tone(hz: number) {
+    this.stop();
+    const ctx = this.getContext();
+    const start = ctx.currentTime;
+    const voice = ctx.createOscillator();
+    const gain = ctx.createGain();
+    voice.frequency.value = hz;
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(0.12, start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 1.5);
+    voice.connect(gain).connect(ctx.destination);
+    voice.onended = () => this.voices.delete(voice);
+    this.voices.add(voice);
+    voice.start(start);
+    voice.stop(start + 1.5);
+    return (start + 1.5) * 1000;
+  }
+
   stop() {
     for (const voice of this.voices) voice.stop();
     this.voices.clear();

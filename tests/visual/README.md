@@ -4,6 +4,21 @@
 2. Esperar `PASS` en el encabezado. En automatización, esperar `#report[data-result]` y exigir `data-result="pass"`. Un fallo identifica el caso y lanza una excepción. Recargar para repetir.
 3. Ejecutar también `bun test tests/technique-layout.test.ts tests/mock-loop-grid.test.ts tests/strum-gestures.test.ts` para comprobar límites, costura del bucle, ataques escritos y programación de audio.
 
+## Matriz de transición de Practice Lab
+
+La [prueba instrumentada](p3-playlist.html) abre `/practice-lab` en un iframe del mismo origen. Importar la matriz con el control de la app y pulsar Play cuando el informe indique que está listo. Mantener la pestaña en primer plano. En automatización, esperar `#report[data-result="pass"]` o leer el motivo de `data-result="fail"`. Comprueba identidad y desmontaje de Stage y canvas, geometría de seis cuerdas y píxeles de la hit-line en ambos bordes, orden de los segmentos, una sola travesía y número y tiempos de las llamadas de inicio de Web Audio. Un analizador muestrea la salida digital de la app y verifica actividad superior a 0,0001 de amplitud en una ventana de 25 ms desde el primer ataque escrito de cada segmento. Las ventanas pueden incluir sostenidos. La medición es previa al dispositivo de salida.
+
+La página usa 1152×720 por defecto. Añadir [`?viewport=landscape`](p3-playlist.html?viewport=landscape) para 844×390 o [`?viewport=portrait`](p3-playlist.html?viewport=portrait) para 390×844.
+
+La variante [Staff + TAB](p3-playlist.html?view=staff-tab) compara también la secuencia del pentagrama y la posición de su playhead con la línea del Highway. La variante [a velocidad de práctica](p3-playlist.html?view=staff-tab&rate=practice) usa 160 BPM × 1,5. El [registro de verificación](../../docs/progress.md#hitos-y-bloqueos-recientes) documenta los fallos pendientes.
+
+1. Abrir `/practice-lab` en un origen de desarrollo de prueba. Importar [p3-transition-matrix.json](p3-transition-matrix.json) con el botón **Import**. La importación reemplaza la Playlist de ese origen.
+2. En TAB, pulsar **Stop**, fijar **240 BPM** y **2×**, y pulsar **Play**. Comprobar que el encabezado recorre C Major (Ionian) → D Major (Ionian) → C Major → E Major (Ionian) → Ember Steps · Em → G Major → Am Minor → Touch & Tone · C → Seconds & voices → F Major (Ionian). Esta secuencia cubre las nueve combinaciones ordenadas de escala, acorde y canción.
+3. Durante el recorrido, comprobar Play activo, encabezado, posición, dimensiones de `[data-part="Stage"][data-view]`, altura y alineación de cuerdas, hit-line y ausencia de errores de consola. Repetir en Staff + TAB y en 1152×720, 844×390 y 390×844.
+4. Con guitarra de referencia habilitada, probar pausa/reanudación, selección manual en marcha, Stop, búsqueda con Home y un bucle A/B. La comprobación de consola y posición no mide la señal de salida. Para medir continuidad de audio, capturar únicamente la salida de la app, marcar los onsets y comparar con los beats esperados. Informar separadamente de la práctica con guitarra física y micrófono.
+
+Para la comprobación física, importar la misma matriz, elegir 80 BPM y 1× y desactivar guitarra de referencia y metrónomo. Activar el micrófono y completar la calibración antes de pulsar Play. Tocar las notas visibles y rasguear los acordes con la digitación indicada. Pasar por escala→acorde y acorde→canción sin detener el transporte. Registrar navegador, dispositivo, estado del micrófono antes y después de los límites, eventos detectados y cualquier pérdida de ataque o indicación fuera de tiempo.
+
 ## Evaluación aislada de grabado (B2)
 
 La página [engraving-eval.html](engraving-eval.html) compara el renderizador actual (`proto=A|B|C|Astage`) y el candidato aislado B2 (`proto=B2`, solo `src/engraving/`). Parámetros: `fixture=figures|phrase|voices|em|collision|unsupported`, `variant=240|120` y `view=sheet|stage`. Expone `window.__b2` y `window.__evalState` para medir SVG, hueco de pentagrama, cajas de anotaciones, políticas de composición y reproducción. La evidencia de referencia está en `docs/engraving-evidence/measurements.json` y las capturas PNG de esa carpeta. B2 no está integrado en producción y requiere aprobación visual explícita antes de sustituir el renderizador.

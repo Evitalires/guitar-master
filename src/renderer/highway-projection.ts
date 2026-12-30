@@ -11,6 +11,7 @@
  *   right-to-left infinite loop, never depth travel.
  */
 
+import { type ChordFret, chordSlabDepthRange } from "./chord-slab";
 import {
   type RhythmChart,
   type RhythmChartEvent,
@@ -71,6 +72,8 @@ export interface HighwayProjectionConfig {
   readonly travelSpan: number;
   /** Clocked songs share the staff time axis, independent of lane depth. */
   readonly songLoopBeats?: number;
+  /** Shared playhead in stage pixels, including the string-name gutter. */
+  readonly songStartX?: number;
 }
 
 export interface ProjectedPoint extends ScreenPoint {
@@ -102,6 +105,34 @@ export interface ProjectedTravelSpan {
 export const SONG_BEAT_WIDTH = 80;
 export const SONG_START_X = 84;
 export const SONG_GUTTER = 26;
+export const LEGACY_HIGHWAY_HIT_X = 230;
+export function practiceStartX(stageWidth: number) {
+  return stageWidth > 0 ? Math.max(SONG_GUTTER, stageWidth / 4) : SONG_START_X;
+}
+
+/**
+ * Canonical geometry contract shared across heterogeneous Practice Lab
+ * segments (Scale / Chord / Song). Invariant across all 9 transitions.
+ */
+export interface UnifiedHighwayGeometry {
+  readonly startX: number;
+  readonly gutterWidth: number;
+  readonly beatWidth: number;
+  readonly stringCount: 6;
+  readonly legacyHitX: typeof LEGACY_HIGHWAY_HIT_X;
+}
+
+export function computeUnifiedHighwayGeometry(
+  stageWidth: number,
+): UnifiedHighwayGeometry {
+  return {
+    startX: practiceStartX(stageWidth),
+    gutterWidth: SONG_GUTTER,
+    beatWidth: SONG_BEAT_WIDTH,
+    stringCount: 6,
+    legacyHitX: LEGACY_HIGHWAY_HIT_X,
+  };
+}
 
 /** CSS positions in one untranslated staff lap. Only barlines reserve ink
  * clearance. Attacks, pulse guides and note lengths always use written time. */
@@ -249,6 +280,7 @@ export function resolveHighwayProjection(
     ),
     pitch: clamp01(overrides.pitch ?? HIGHWAY_PROJECTION_DEFAULTS.pitch),
     songLoopBeats: overrides.songLoopBeats,
+    songStartX: overrides.songStartX,
     travelSpan: Math.max(
       0.5,
       overrides.travelSpan ?? HIGHWAY_PROJECTION_DEFAULTS.travelSpan,
@@ -385,36 +417,16 @@ export interface ChordDepthRange {
   readonly farZ: number;
 }
 
-const CHORD_SLAB_MIN_Z = 0.015;
-const CHORD_SLAB_MAX_Z = 0.985;
-const CHORD_SLAB_STRING_PAD_Z = 0.075;
-
 /**
- * Vertical depth span for a fretted chord shape. Unplayed (`null`) strings are
- * left out, while open (`0`) and dead (`"x"`) strings are included, then a
- * small margin is added so the slab clears the outermost played strings.
+ * Vertical depth span for a chord shape. Delegates to the shared ChordSlab
+ * geometry so omitted (`null`) strings stay outside the slab while open (`0`),
+ * fretted and dead (`"x"`) strings are covered with symmetric capsule room.
  */
 export function chordShapeDepthRange(
-  frets: readonly (number | null | "x")[],
+  frets: readonly ChordFret[],
   stringCount = Math.max(1, frets.length),
 ): ChordDepthRange {
-  let near = Number.POSITIVE_INFINITY;
-  let far = Number.NEGATIVE_INFINITY;
-  frets.forEach((fret, index) => {
-    if (fret === null) {
-      return;
-    }
-    const z = stringDepth(index, stringCount);
-    near = Math.min(near, z);
-    far = Math.max(far, z);
-  });
-  if (!Number.isFinite(near) || !Number.isFinite(far)) {
-    return { nearZ: CHORD_SLAB_MIN_Z, farZ: CHORD_SLAB_MAX_Z };
-  }
-  return {
-    nearZ: Math.max(CHORD_SLAB_MIN_Z, near - CHORD_SLAB_STRING_PAD_Z),
-    farZ: Math.min(CHORD_SLAB_MAX_Z, far + CHORD_SLAB_STRING_PAD_Z),
-  };
+  return chordSlabDepthRange(frets, stringCount);
 }
 
 /** Travel position of a fret wire; wires sit exactly on cell boundaries. */
@@ -459,14 +471,11 @@ export function projectTravelPoint(
   if (!config.songLoopBeats) return point;
   // Wrap at the centre of the visible strip, so returns enter from the right.
   const period = config.songLoopBeats * SONG_BEAT_WIDTH;
+  const anchor = (config.songStartX ?? SONG_START_X) - SONG_GUTTER;
   const x =
-    SONG_START_X -
-    SONG_GUTTER +
-    ((lateral - HIGHWAY_HIT_LATERAL) * period) / config.travelSpan;
+    anchor + ((lateral - HIGHWAY_HIT_LATERAL) * period) / config.travelSpan;
   const margin =
-    period < config.width
-      ? period / 2 - (SONG_START_X - SONG_GUTTER)
-      : (period - config.width) / 2;
+    period < config.width ? period / 2 - anchor : (period - config.width) / 2;
   return { ...point, x: wrapTravel(x + margin, period) - margin };
 }
 
@@ -484,13 +493,12 @@ export function songPillX(
   scroll: number,
   length: number,
   lapOffset: number,
+  startX = SONG_START_X,
 ): number {
   const progress =
     (travel - scroll - HIGHWAY_HIT_LATERAL) / HIGHWAY_TRAVEL_SPAN;
   return (
-    SONG_START_X -
-    SONG_GUTTER +
-    (progress + lapOffset) * length * SONG_BEAT_WIDTH
+    startX - SONG_GUTTER + (progress + lapOffset) * length * SONG_BEAT_WIDTH
   );
 }
 

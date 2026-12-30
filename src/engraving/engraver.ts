@@ -145,6 +145,10 @@ export type AnnotationTextMeasurer = (
 ) => Bounds | undefined;
 
 export interface EngravingOptions {
+  /** Set false to drop the bar-number row. */
+  readonly measureNumbers?: boolean;
+  /** Stem length in staff spaces (default 3). */
+  readonly stemSpaces?: number;
   /** Optional browser-provided ink metrics relative to x=0, baseline=0. */
   readonly measureAnnotationText?: AnnotationTextMeasurer;
   /** Explicit active learning aids survive compact/minimal composition. */
@@ -256,7 +260,12 @@ export function validateChart(chart: RhythmChart): void {
     if (!Number.isFinite(event.duration) || event.duration <= 0) {
       throw new RangeError(`Invalid duration on event ${event.id}`);
     }
-    if (![1, 2, 4, 8, 16].includes(event.value)) {
+    if (
+      ![1, 2, 4, 8, 16, 32].includes(event.value) ||
+      (event.value === 32 &&
+        ((event.kind !== "note" && event.kind !== "rest") ||
+          event.duration !== (event.triplet ? 1 / 12 : 1 / 8)))
+    ) {
       throw new RangeError(
         `Unsupported note value ${String(event.value)} on event ${event.id}`,
       );
@@ -283,9 +292,9 @@ export function validateChart(chart: RhythmChart): void {
     tuplets.set(event.tuplet, list);
   }
   for (const [id, members] of tuplets) {
-    if (members.length !== 3) {
+    if (members.length !== (members[0]?.tupletSize ?? 3)) {
       throw new RangeError(
-        `Unsupported tuplet group ${id}: expected a triplet, got ${members.length} events`,
+        `Unsupported tuplet group ${id}: expected ${members[0]?.tupletSize && members[0].tupletSize > 3 ? members[0].tupletSize : "a triplet"}, got ${members.length} events`,
       );
     }
   }
@@ -532,8 +541,8 @@ export function buildEngraving(
   if (!Number.isFinite(staffSpace) || staffSpace < 6) {
     throw new RangeError("staffSpace must be finite and at least 6 design px");
   }
-  if (staffSpace > 10) {
-    throw new RangeError("staffSpace above 10 design px is not part of B2");
+  if (staffSpace > 14) {
+    throw new RangeError("staffSpace above 14 design px is not part of B2");
   }
   const pitch = options.pitch ?? "guitar";
   const policy = options.policy ?? "full";
@@ -544,6 +553,7 @@ export function buildEngraving(
     }
   }
   for (const aid of options.requiredAssistance ?? []) flags[aid] = true;
+  if (options.measureNumbers === false) flags.measure = false;
 
   const draftText = (
     kind: EngravedAnnotation["kind"],
@@ -569,7 +579,7 @@ export function buildEngraving(
 
   const G = staffSpace;
   const HALF = G / 2;
-  const STEM_LEN = 3.5 * G;
+  const STEM_LEN = (options.stemSpaces ?? 3) * G;
   const BEAM_T = 0.5 * G;
   const LINE_W = 0.13 * G;
   const HEAD_W = 1.18 * G;
@@ -1075,11 +1085,13 @@ export function buildEngraving(
     includeInkForGroup(group, stemBounds);
     trackY(stemBounds.top, stemBounds.bottom);
     if (value >= 8) {
-      const flagName = `${value >= 16 ? "flag16th" : "flag8th"}${group.down ? "Down" : "Up"}`;
-      const flagAnchor = glyphAnchor(
-        flagName,
-        group.down ? "stemDownSW" : "stemUpNW",
-      );
+      const flagName = `${value === 32 ? "flag32nd" : value >= 16 ? "flag16th" : "flag8th"}${group.down ? "Down" : "Up"}`;
+      // The bundled 32nd outlines have a stem junction at the origin,
+      // but no named anchor in the trimmed Bravura metadata.
+      const flagAnchor =
+        value === 32
+          ? ([0, 0] as const)
+          : glyphAnchor(flagName, group.down ? "stemDownSW" : "stemUpNW");
       const originX = stemStartX - flagAnchor[0] * G;
       const originY = group.tipY + flagAnchor[1] * G;
       const ink = glyphInk(flagName, originX, originY, G);
@@ -1093,7 +1105,7 @@ export function buildEngraving(
           originY,
           G,
           "b2-flag",
-          `data-group="${escapeXml(group.id)}" data-part="flag"`,
+          `data-group="${escapeXml(group.id)}" data-part="flag" data-glyph="${flagName}"`,
           false,
         ),
       );
@@ -1117,7 +1129,7 @@ export function buildEngraving(
       glyphName = "rest8th";
       originY = MIDDLE_Y;
     } else {
-      glyphName = "rest16th";
+      glyphName = event.value === 32 ? "rest32nd" : "rest16th";
       originY = MIDDLE_Y;
     }
     const b = glyphBox(glyphName);
@@ -1130,7 +1142,7 @@ export function buildEngraving(
         originY,
         G,
         "b2-rest",
-        `data-event-id="${escapeXml(event.id)}" data-part="rest"`,
+        `data-event-id="${escapeXml(event.id)}" data-part="rest" data-glyph="${glyphName}"`,
         true,
         event.id,
       ),
@@ -1226,17 +1238,23 @@ export function buildEngraving(
     };
     for (const group of uniqueLayouts) includeInkForGroup(group, beamBounds);
     trackY(beamBounds.top, beamBounds.bottom);
-    const segments = secondaryBeams(sorted, (beat) => {
-      const event = sorted.find((e) => e.beat === beat);
-      const group = event ? groupByEventId.get(event.id) : undefined;
-      return group?.stemX ?? xBeat(beat);
-    });
-    for (const segment of segments) {
-      const sy = beamY + (down ? -0.75 * G : 0.75 * G);
-      beamLayer.push(
-        `<rect class="b2-beam" x="${segment.x1.toFixed(2)}" y="${(sy - BEAM_T / 2).toFixed(2)}" width="${(segment.x2 - segment.x1).toFixed(2)}" height="${BEAM_T.toFixed(2)}" />`,
+    for (const level of [16, 32] as const) {
+      const segments = secondaryBeams(
+        sorted,
+        (beat) => {
+          const event = sorted.find((e) => e.beat === beat);
+          const group = event ? groupByEventId.get(event.id) : undefined;
+          return group?.stemX ?? xBeat(beat);
+        },
+        level,
       );
-      trackY(sy - BEAM_T / 2, sy + BEAM_T / 2);
+      for (const segment of segments) {
+        const sy = beamY + (down ? -0.75 * G : 0.75 * G) * (level / 16);
+        beamLayer.push(
+          `<rect class="b2-beam" x="${segment.x1.toFixed(2)}" y="${(sy - BEAM_T / 2).toFixed(2)}" width="${(segment.x2 - segment.x1).toFixed(2)}" height="${BEAM_T.toFixed(2)}" />`,
+        );
+        trackY(sy - BEAM_T / 2, sy + BEAM_T / 2);
+      }
     }
     beamInfo.set(beamId, { down, x1, x2, y: beamY });
   }
@@ -1323,6 +1341,29 @@ export function buildEngraving(
     }
   };
 
+  if (flags.techniques) {
+    const dynamics = new Map<number, string>();
+    for (const event of chart.events) {
+      const level = event.expression?.replace(/^>/, "");
+      if (level) dynamics.set(event.beat, level);
+    }
+    if (dynamics.size) {
+      const drafts = Array.from(dynamics, ([beat, level]) =>
+        draftText(
+          "technique",
+          level,
+          xBeat(beat),
+          12,
+          "middle",
+          false,
+          "b2-dynamic",
+        ),
+      );
+      const { placed, edge } = placeRow(drafts, cursorTop, "above");
+      commitAbove(placed);
+      cursorTop = edge;
+    }
+  }
   // Accents: use the SMuFL articulation glyph, never a text substitute.
   if (flags.accents) {
     const accentDrafts: AnnotationDraft[] = [];
@@ -1364,7 +1405,7 @@ export function buildEngraving(
     if (placed.length > 0) cursorTop = edge;
   }
 
-  // Tuplets (triplets only; validated above).
+  // Tuplets (validated above).
   if (flags.tuplets) {
     const tuplets = new Map<string, RhythmChartEvent[]>();
     for (const event of chart.events) {
@@ -1375,12 +1416,14 @@ export function buildEngraving(
     }
     const tupletDrafts: AnnotationDraft[] = [];
     const small = 0.55 * G;
-    const b = glyphBox("timeSig3");
+
     for (const [, list] of tuplets) {
       const sorted = [...list].sort((a, b) => a.beat - b.beat);
       const first = sorted[0];
       const last = sorted[sorted.length - 1];
       if (!first || !last) continue;
+      const numberGlyph = `timeSig${sorted.length}`;
+      const b = glyphBox(numberGlyph);
       const firstGroup = groupByEventId.get(first.id);
       const lastGroup = groupByEventId.get(last.id);
       const x1 = firstGroup?.stemX ?? xBeat(first.beat);
@@ -1394,7 +1437,7 @@ export function buildEngraving(
       );
       (below ? lowerTuplets : tupletDrafts).push({
         kind: "tuplet",
-        text: "3",
+        text: String(sorted.length),
         x: centerX,
         relative: {
           left: beamed
@@ -1409,7 +1452,7 @@ export function buildEngraving(
         optional: false,
         render: (baseline, lane) =>
           glyph(
-            "timeSig3",
+            numberGlyph,
             originX,
             baseline,
             small,
@@ -1594,7 +1637,8 @@ export function buildEngraving(
         "b2-count",
       ),
     );
-    const { placed, edge } = placeRow(countDrafts, bottomCursor, "below");
+    // Counts sit directly under the lowest ink.
+    const { placed, edge } = placeRow(countDrafts, bottomCursor, "below", 0);
     commitBelow(placed);
     if (placed.length > 0) bottomCursor = edge;
   }
@@ -1846,8 +1890,8 @@ export function composeEngraving(
     minStaffSpace,
     options.staffSpace ?? (options.optimizeStaffSpace ? 10 : 6),
   );
-  if (!Number.isFinite(preferred) || preferred > 10)
-    throw new RangeError("staffSpace must be between 6 and 10");
+  if (!Number.isFinite(preferred) || preferred > 14)
+    throw new RangeError("staffSpace must be between 6 and 14");
   const sizes = [preferred];
   if (options.optimizeStaffSpace) {
     for (let size = preferred - 0.5; size > minStaffSpace; size -= 0.5)
@@ -1860,6 +1904,8 @@ export function composeEngraving(
     requiredAssistance: options.requiredAssistance,
     visibleAssistance: options.visibleAssistance,
     measureAnnotationText: options.measureAnnotationText,
+    stemSpaces: options.stemSpaces,
+    measureNumbers: options.measureNumbers,
   };
   const allPolicies: AnnotationPolicyId[] = ["full", "compact", "minimal"];
   const requested = options.policy;

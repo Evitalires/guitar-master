@@ -9,12 +9,42 @@ import {
   HIGHWAY_SMALL_GAP_CELLS,
   collectHighwayJumpTargets,
   scrollHighwayScene,
+  songPaintLayers,
 } from "../src/renderer/highway-mock";
 import {
   HIGHWAY_FRET_COUNT,
   HIGHWAY_TRAVEL_SPAN,
+  sortFarToNear,
   wrapLateral,
 } from "../src/renderer/highway-projection";
+
+import {
+  EM_STUDY,
+  commonGround,
+  songHighwayScene,
+} from "../src/renderer/highway-songs";
+
+it("reuses depth order without wrapping clock-projected notes and refreshes on replacement", () => {
+  for (const song of [commonGround("Alternating"), EM_STUDY]) {
+    const scene = songHighwayScene(song);
+    const first = songPaintLayers(scene, 0);
+    expect(first.notes).toEqual(
+      sortFarToNear(scene.notes).filter((n) => !n.slabId),
+    );
+    expect(first.chords).toEqual([]);
+    expect(songPaintLayers(scene, 0.7)).toBe(first);
+    const replacement = { ...scene, notes: scene.notes.slice(1) };
+    expect(songPaintLayers(replacement, 0).notes).toEqual(
+      sortFarToNear(replacement.notes).filter((n) => !n.slabId),
+    );
+    expect(songPaintLayers(replacement, 0)).not.toBe(first);
+  }
+  for (const scroll of [-1, 0, 0.4, HIGHWAY_TRAVEL_SPAN]) {
+    expect(songPaintLayers(HIGHWAY_MOCK_SCENE, scroll).chords).toEqual(
+      sortFarToNear(scrollHighwayScene(HIGHWAY_MOCK_SCENE, scroll).chords),
+    );
+  }
+});
 
 describe("highway mock scene", () => {
   it("keeps deterministic notes and chords inside lane bounds", () => {

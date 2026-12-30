@@ -9,7 +9,7 @@ export function practiceSong(
   song: HighwaySong,
 ): (NoteEvent & { id: string })[] {
   return song.notes.map((note) => {
-    const degree = Number(note.degree.replace(/^b/, ""));
+    const degree = Number(note.degree.replace(/^[b#]/, ""));
     const syllable = ["Do", "Re", "Mi", "Fa", "Sol", "La", "Si"][degree - 1];
     return {
       kind: "note",
@@ -22,7 +22,13 @@ export function practiceSong(
       noteName: note.noteName,
       degree,
       intervalLabel: note.degree,
-      solfege: (syllable ?? "") + (note.degree.startsWith("b") ? "♭" : ""),
+      solfege:
+        (syllable ?? "") +
+        (note.degree.startsWith("b")
+          ? "♭"
+          : note.degree.startsWith("#")
+            ? "♯"
+            : ""),
     };
   });
 }
@@ -32,9 +38,18 @@ export function practiceSong(
 export class PracticePlayer {
   readonly clock: PlaybackClock;
   readonly pulses: LabPulse[];
-  readonly start: number;
-  readonly end: number;
+  private readonly standaloneStart: number;
+  private readonly standaloneEnd: number;
+
+  get start(): number {
+    return this.session ? this.clock.getLoopStart() : this.standaloneStart;
+  }
+
+  get end(): number {
+    return this.session ? this.clock.getLoopEnd() : this.standaloneEnd;
+  }
   readonly loop: boolean;
+  private readonly session: boolean;
 
   constructor(options: {
     song?: HighwaySong;
@@ -45,27 +60,33 @@ export class PracticePlayer {
     countIn: boolean;
     speed: number;
     from: number;
+    sessionClock?: PlaybackClock;
   }) {
-    const { song, total, loop, a, b, countIn, speed, from } = options;
-    this.start = loop ? (a ?? 0) : 0;
-    this.end = loop ? (b ?? total) : total;
+    const { song, total, loop, a, b, countIn, speed, from, sessionClock } =
+      options;
+    this.session = sessionClock !== undefined;
+    this.standaloneStart = loop ? (a ?? 0) : 0;
+    this.standaloneEnd = loop ? (b ?? total) : total;
     this.loop = loop;
-    const startBeat =
-      from >= this.start && from < this.end ? from - this.start : 0;
+    const start = sessionClock?.getLoopStart() ?? this.standaloneStart;
+    const end = sessionClock?.getLoopEnd() ?? this.standaloneEnd;
+    const startBeat = from >= start && from < end ? from - start : 0;
     const lead =
-      countIn && !this.start && !startBeat
+      countIn && !start && !startBeat
         ? song
           ? song.beatsPerBar - song.pickup
           : 4
         : 0;
-    this.clock = new PlaybackClock({
-      loopBeats: this.end - this.start,
-      bpm: song?.bpm ?? 100,
-      playing: false,
-      startBeat,
-      countInBeats: lead,
-    });
-    this.clock.setSpeed(speed / 100, 0);
+    this.clock =
+      sessionClock ??
+      new PlaybackClock({
+        loopBeats: end - start,
+        bpm: song?.bpm ?? 100,
+        playing: false,
+        startBeat,
+        countInBeats: lead,
+      });
+    if (!sessionClock) this.clock.setSpeed(speed / 100, 0);
     const source = song
       ? labPulses(songRhythmChart(song))
       : Array.from({ length: Math.ceil(total) + 4 }, (_, i) => ({
@@ -83,6 +104,8 @@ export class PracticePlayer {
   at(ms: number) {
     const { lap, absoluteBeat, beat } = this.clock.loopAt(ms);
     const finished = !this.loop && lap > 0;
+    if (this.session)
+      return { lap, finished, beat: finished ? this.end : beat };
     return {
       lap,
       finished,
@@ -90,6 +113,10 @@ export class PracticePlayer {
         ? this.end
         : this.start + (absoluteBeat < 0 ? absoluteBeat : beat),
     };
+  }
+
+  usesSessionClock(): boolean {
+    return this.session;
   }
 
   includes(beat: number) {
