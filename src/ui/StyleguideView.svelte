@@ -107,6 +107,7 @@ import InputGainMeter from "./components/InputGainMeter.svelte";
 import IntervalLegend from "./components/IntervalLegend.svelte";
 import LibraryItemCard from "./components/LibraryItemCard.svelte";
 import LiveTunerMeter from "./components/LiveTunerMeter.svelte";
+import LoopControl from "./components/LoopControl.svelte";
 import MetricBar from "./components/MetricBar.svelte";
 import MicrophoneInput from "./components/MicrophoneInput.svelte";
 import MusicalNumberTranslator from "./components/MusicalNumberTranslator.svelte";
@@ -869,6 +870,7 @@ let demoPlaylist = $state(
   ]),
 );
 let previewLoopScope = $state<Exclude<SessionLoopMode, "ab">>("session");
+let loopDemoCount = $state(0);
 const previewLoop = $derived.by(() => {
   const transport = new SessionTransport({ playlist: demoPlaylist });
   const active = transport.sample(0).activeSegment;
@@ -3433,6 +3435,35 @@ function report(action: string, title: string): void {
               <Slider id="sg-mic-level" label={`Input level · ${MIC_LEVEL_MAX} high · ${MIC_LEVEL_MAX+1} clipping`} bind:value={demoLevel} min={0} max={MIC_LEVEL_MAX+1} step={1} />
             </div>
           </section>
+          <section class="sg-stack">
+            <h3 class="sg-subhead">LoopControl · progressive stroke & counter pulse</h3>
+            <div class="sg-row sg-loop-grid">
+              <div class="sg-variant">
+                <LoopControl enabled={false} count={0} disabled title="Disabled" />
+                <span class="sg-label">Disabled · static neutral</span>
+              </div>
+              <div class="sg-variant">
+                <LoopControl enabled playing={false} progress={0} count={0} title="Enabled, idle" />
+                <span class="sg-label">Enabled · static emerald</span>
+              </div>
+              <div class="sg-variant">
+                <LoopControl enabled playing progress={0.45} count={2} title="Playing" />
+                <span class="sg-label">Playing · 45% stroke</span>
+              </div>
+              <div class="sg-variant">
+                <LoopControl enabled playing={false} paused progress={0.65} count={3} title="Paused" />
+                <span class="sg-label">Paused · frozen at 65%</span>
+              </div>
+              <div class="sg-variant">
+                <LoopControl enabled playing progress={0} count={loopDemoCount} title="Loop completed" />
+                <span class="sg-label">Loop completed · {loopDemoCount}</span>
+              </div>
+            </div>
+            <div class="sg-row">
+              <Button variant="secondary" onclick={() => (loopDemoCount += 1)}>Simulate loop completion</Button>
+              <span class="sg-readout">Enabled states tint the counter emerald and trace the icon. Completion resets the stroke to the loop start and pulses the counter 1 → 1.15 → 1 for ~220 ms. Reduced motion skips the pulse.</span>
+            </div>
+          </section>
           <h3 class="sg-subhead">InputGainMeter</h3>
           <div class="sg-live-grid">
             <InputGainMeter level={0.42} threshold={0.18} gainDb={6} />
@@ -5497,6 +5528,17 @@ function report(action: string, title: string): void {
   .sg-variant {
     display: grid;
     gap: 8px;
+  }
+
+  .sg-row.sg-loop-grid {
+    align-items: start;
+    gap: 18px 24px;
+  }
+
+  .sg-loop-grid .sg-variant {
+    justify-items: center;
+    max-width: 150px;
+    text-align: center;
   }
 
   .sg-label,

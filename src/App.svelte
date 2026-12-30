@@ -181,6 +181,7 @@ import GuitarTuner from "./ui/GuitarTuner.svelte";
 import Button from "./ui/components/Button.svelte";
 import Checkbox from "./ui/components/Checkbox.svelte";
 import EmptyState from "./ui/components/EmptyState.svelte";
+import LoopControl from "./ui/components/LoopControl.svelte";
 import MicrophoneInput from "./ui/components/MicrophoneInput.svelte";
 import PlaybackActions from "./ui/components/PlaybackActions.svelte";
 import PlaylistBar from "./ui/components/PlaylistBar.svelte";
@@ -837,6 +838,24 @@ let audio: AudioContext | undefined;
 let player: PracticePlayer;
 let lap = 0;
 let loopsPassed = $state(0);
+let loopProgress = $state(0);
+const loopPaused = $derived(
+  loopEnabled && !isPlaying && loopProgress > 0 && loopProgress < 1,
+);
+function syncLoopProgress(now = nowMs()): void {
+  if (!loopEnabled) {
+    loopProgress = 0;
+    return;
+  }
+  const clock =
+    sessionActive && sessionTransport ? sessionTransport.clock : player?.clock;
+  if (!clock) {
+    loopProgress = 0;
+    return;
+  }
+  const value = clock.progressAt(now);
+  loopProgress = Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
+}
 let freshStart = true;
 let lastAttack = -1;
 let pendingPickup:
@@ -886,6 +905,7 @@ function syncSessionTransportPlaylist(): void {
   if (!lab || !sessionTransport) return;
   const now = nowMs();
   const timeline = sessionTransport.applyPlaylist(playlistState, now);
+  syncLoopProgress(now);
   if (sessionTransport.getState().detachedSegment) {
     scheduleCues(now);
     return;
@@ -1733,6 +1753,7 @@ function configurePlayer(from = 0, lead = false) {
   )
     ghostCursor++;
   currentBeatUi = Math.max(0, playheadBeat);
+  syncLoopProgress();
 }
 
 function rebuildPass(changeSource?: () => void): void {
@@ -1799,6 +1820,7 @@ function loadPlaylistEntry(entry: PlaylistEntry): boolean {
     if (player?.clock !== transport.clock) configurePlayer();
     freshStart = !isPlaying && segment.startBeat === 0;
     syncPosition(now);
+    syncLoopProgress(now);
     scheduleCues(now);
     return true;
   }
@@ -2058,6 +2080,7 @@ function syncPosition(now = nowMs()) {
     const position = sessionTransport.sample(now);
     if (position.absoluteBeat < 0) {
       playheadBeat = position.absoluteBeat;
+      syncLoopProgress(now);
       setFeedbackMessage(`Count-in · ${Math.ceil(-playheadBeat)}`);
       return;
     }
@@ -2151,6 +2174,7 @@ function syncPosition(now = nowMs()) {
       if (queued?.lap === lap) for (const apply of queued.frames) apply();
     }
   }
+  syncLoopProgress(now);
   if (
     listener &&
     !simulating &&
@@ -3654,6 +3678,7 @@ function pausePlayback() {
     else player.clock.setPlaying(false, now);
     playheadBeat = player.at(now).beat;
     currentBeatUi = Math.max(0, playheadBeat);
+    syncLoopProgress(now);
   }
   isPlaying = false;
   scheduleCues();
@@ -3728,6 +3753,7 @@ async function togglePlayback(
     sessionTransport.play(segmentStart, lead);
   } else player.clock.setPlaying(true, segmentStart);
   isPlaying = true;
+  syncLoopProgress(segmentStart);
   if (
     diagnostic === true &&
     lab &&
@@ -3802,6 +3828,7 @@ function resetPass(): void {
     }
     lap = 0;
     loopsPassed = 0;
+    syncLoopProgress(at);
   } else configurePlayer();
   setFeedbackMessage("Pass reset");
 }
@@ -3809,6 +3836,7 @@ function resetPass(): void {
 function seekWaitPosition(beat: number, at: number): void {
   if (sessionActive && sessionTransport) sessionTransport.seek(beat, at);
   else player.clock.seek(beat - player.start, at);
+  syncLoopProgress(at);
 }
 
 function handleTransportShortcut(event: KeyboardEvent): void {
@@ -4068,6 +4096,7 @@ function setLoopStart(): void {
     if (loopEndBeat !== null && loopEndBeat <= loopStartBeat)
       loopEndBeat = null;
     if (loopEndBeat !== null) applySessionLoopBounds();
+    syncLoopProgress();
     return;
   }
   const resume = isPlaying;
@@ -4092,6 +4121,7 @@ function setLoopEnd(): void {
     if (playheadBeat <= loopStartBeat) return;
     loopEndBeat = playheadBeat;
     applySessionLoopBounds();
+    syncLoopProgress();
     return;
   }
   const resume = isPlaying;
@@ -4115,6 +4145,7 @@ function applySessionLoopBounds() {
   if (!sessionTransport.setAbBounds(loopStartBeat, loopEndBeat, now)) return;
   loopChoice = true;
   sessionTransport.setLoopEnabled(true, now);
+  syncLoopProgress(now);
   scheduleCues(now);
 }
 
@@ -4130,6 +4161,7 @@ function toggleLoop() {
       sessionTransport.setLoopMode(loopScope, now);
     }
     sessionTransport.setLoopEnabled(loopChoice, now);
+    syncLoopProgress(now);
     scheduleCues(now);
     return;
   }
@@ -4158,6 +4190,7 @@ function chooseSessionLoopScope(scope: string) {
   const now = nowMs();
   sessionTransport.setLoopMode(scope, now);
   sessionTransport.setLoopEnabled(true, now);
+  syncLoopProgress(now);
   scheduleCues(now);
 }
 
@@ -4508,6 +4541,7 @@ function seekTo(seek: number) {
       scheduleCues(now);
       persist();
     }
+    syncLoopProgress(now);
     return;
   }
   pausePlayback();
@@ -5580,9 +5614,16 @@ onkeydown={e=>{if(e.key==="Escape"){measureDraft=undefined;e.currentTarget.blur(
 {/if}
 {/if}
 {#if visible("loop")}
-<button disabled={!enabled("loop")} data-part="Transport.Loop" aria-pressed={loopEnabled} title={loopEnabled ? "Turn looping off" : sessionActive ? "Repeat from the current entry to the end of the playlist" : "Repeat the current exercise"} class:option-active={loopEnabled} onclick={toggleLoop}>{@render uiIcon("loop")}
-<span>Loop</span><span class="loop-count" data-part="Transport.LoopCount" aria-label={`${loopsPassed} loops passed`}>{loopsPassed}</span>
-</button>
+<LoopControl
+  enabled={loopEnabled}
+  playing={isPlaying}
+  paused={loopPaused}
+  progress={loopProgress}
+  count={loopsPassed}
+  disabled={!enabled("loop")}
+  title={loopEnabled ? "Turn looping off" : sessionActive ? "Repeat from the current entry to the end of the playlist" : "Repeat the current exercise"}
+  onclick={toggleLoop}
+/>
 {/if}
 {#if lab && visible("guitar")}
 <button disabled={!enabled("guitar")||guitarLoading} data-part="Audio.guitar" title={guitarLoading ? "Loading guitar samples" : guitarSound ? "Turn guitar sound off" : "Turn guitar sound on"} class:option-active={guitarSound} onclick={toggleGuitar} aria-label={`Guitar sound ${guitarSound ? "on" : "off"}`}>{@render uiIcon("guitar")}</button>

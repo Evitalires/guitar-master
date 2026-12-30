@@ -130,7 +130,8 @@ async function run() {
     transportPanel.scrollWidth > transportPanel.clientWidth + 1 ||
     presets.length !== 5 ||
     [...presets].some((button) => !button.getBoundingClientRect().width) ||
-    !loopControl?.innerText.includes("Loop") ||
+    !loopControl?.querySelector('[data-part="Transport.LoopCount"]')
+      ?.textContent ||
     !loopControl.querySelector("svg")?.getBoundingClientRect().width ||
     !app.querySelector('[data-part="Transport.Speed"] input[type="range"]')
   )

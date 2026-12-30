@@ -722,24 +722,58 @@ describe("core UI components", () => {
     const app = await Bun.file(
       new URL("../src/App.svelte", import.meta.url),
     ).text();
-    const guitar = app.indexOf(
-      'data-part="Audio.guitar"',
-      app.indexOf('data-part="Transport.Loop"'),
-    );
-    const metronome = app.indexOf('data-part="Transport.Metronome"');
-    expect(guitar).toBeGreaterThan(-1);
+    const loop = app.indexOf("<LoopControl");
+    const guitar = app.indexOf('data-part="Audio.guitar"', loop);
+    const metronome = app.indexOf('data-part="Transport.Metronome"', loop);
+    expect(loop).toBeGreaterThan(-1);
+    expect(guitar).toBeGreaterThan(loop);
     expect(metronome).toBeGreaterThan(guitar);
     expect(app.slice(guitar, metronome)).toContain('uiIcon("guitar")');
   });
 
-  it("shows an accumulated passed-loop count beside the Loop label", async () => {
+  it("shows an accumulated passed-loop count in the animated Loop control", async () => {
     const app = await Bun.file(
       new URL("../src/App.svelte", import.meta.url),
     ).text();
-    expect(app).toContain('class="loop-count" data-part="Transport.LoopCount"');
+    const loop = await readComponent("LoopControl.svelte");
+    expect(app).toContain("<LoopControl");
     expect(app).toContain("loopsPassed += 1");
     expect(app).toContain("loopsPassed = 0");
-    expect(app).toContain("aria-label={`${loopsPassed} loops passed`}");
+    expect(loop).toContain('class="loop-count"');
+    expect(loop).toContain('data-part="Transport.LoopCount"');
+    expect(loop).toContain("aria-label={`${count} loops passed`}");
+    expect(loop).toContain('pathLength="100"');
+    expect(loop).toContain('stroke-dasharray="100"');
+    expect(loop).toContain("stroke-dashoffset={overlay.offset}");
+    expect(loop).toContain("offset: 100 * (1 - visibleProgress)");
+    expect(loop).toContain('"M7 14l-4 4 4 4"');
+    expect(loop).toContain("stroke-opacity={visibleProgress > 0 ? 1 : 0}");
+    expect(loop).toContain("var(--color-secondary)");
+    expect(loop).toContain("var(--text-muted)");
+    expect(loop).toContain(".loop-control.option-active .loop-count");
+    expect(loop).toMatch(
+      /\.loop-pulse\s*\{[^}]*color:\s*var\(--color-secondary\)/,
+    );
+    expect(loop).toContain("font-variant-numeric: tabular-nums");
+    expect(loop).toContain("min-width: 2ch");
+    expect(loop).toContain("prefers-reduced-motion: reduce");
+    expect(loop).toContain("scale(1.15)");
+  });
+
+  it("documents every Loop control state in the styleguide", async () => {
+    const styleguide = await Bun.file(
+      new URL("../src/ui/StyleguideView.svelte", import.meta.url),
+    ).text();
+    expect(styleguide).toContain("LoopControl · progressive stroke");
+    expect(styleguide).toContain("Disabled · static neutral");
+    expect(styleguide).toContain("Enabled · static emerald");
+    expect(styleguide).toContain("Playing · 45% stroke");
+    expect(styleguide).toContain("Paused · frozen at 65%");
+    expect(styleguide).toContain(
+      '<LoopControl enabled playing progress={0} count={loopDemoCount} title="Loop completed" />',
+    );
+    expect(styleguide).toContain("Loop completed · {loopDemoCount}");
+    expect(styleguide).toContain("Simulate loop completion");
   });
 
   it("routes the R shortcut through the Restart transport action", async () => {
