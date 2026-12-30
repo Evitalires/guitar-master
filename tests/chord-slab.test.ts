@@ -395,7 +395,7 @@ describe("liquid chevron bands", () => {
     expect(vertical.some((p) => Math.abs(p.y - (top + 22)) < 1e-9)).toBe(true);
   });
 
-  it("mirrors the chevron vertically for upstrums around the band center", () => {
+  it("mirrors the chevron vertically for upward screen motion around the band center", () => {
     const down = chordChevronBandPath(width, top, spacing, false);
     const up = chordChevronBandPath(width, top, spacing, true);
     const period = chordChevronPeriod(spacing);
@@ -767,7 +767,7 @@ it("keeps strokes, capsule, crosses and directions on the same rows across feedb
           const arrow = paths[0] ?? [];
           expect(arrow).toHaveLength(5);
           expect(Number(arrow[0]?.[1]) > Number(arrow[1]?.[1])).toBe(
-            direction === "up",
+            direction === "down",
           );
           if (variant === "ContinuationChordSlab") {
             // Repeat strokes sit in the left arrow column, never past centre.

@@ -5,6 +5,7 @@ import type {
   MicSignalSnapshot,
 } from "../audio/mic-controller";
 import {
+  IN_TUNE,
   PitchLock,
   type Preset,
   type StringResponse,
@@ -422,14 +423,14 @@ function resetAll() {
  <div class="columns">
   <section aria-label="Live pitch" class="meter" class:idle={!pitch} class:locked>
    <LiveTunerMeter note={pitch?.target.name??""} cents={pitch?.cents??0}
-     state={locked?"in-tune":(pitch?.cents??0)<0?"flat":"sharp"} ariaLabel={pitch ? `${pitch.target.name}, ${pitch.cents} cents, ${locked ? "in tune" : Math.abs(pitch.cents)<=3 ? "hold" : pitch.cents<0 ? "flat, tune up" : "sharp, tune down"}` : idleTitle}/>
+     state={locked?"in-tune":(pitch?.cents??0)<0?"flat":"sharp"} ariaLabel={pitch ? `${pitch.target.name}, ${pitch.cents} cents, ${locked ? "in tune" : Math.abs(pitch.cents)<=IN_TUNE ? "hold" : pitch.cents<0 ? "flat, tune up" : "sharp, tune down"}` : idleTitle}/>
    {#if pitch || toneError || (connected && hint!=="Listening")}
     <span class="hint" role="status">{hint}</span>
    {/if}
    {#if pitch}
    <div class="readout">
     <strong>{pitch.cents>0?"+":""}{pitch.cents} ¢</strong>
-    <b>{locked?"✓ IN TUNE":Math.abs(pitch.cents)<=3?"HOLD":pitch.cents<0?"↑ TUNE UP":"↓ TUNE DOWN"}</b>
+    <b>{locked?"✓ IN TUNE":Math.abs(pitch.cents)<=IN_TUNE?"HOLD":pitch.cents<0?"↑ TUNE UP":"↓ TUNE DOWN"}</b>
    </div>
    {:else}
     <div class="waiting" role="status"><strong>{idleTitle}</strong><span>{prompt}</span></div>

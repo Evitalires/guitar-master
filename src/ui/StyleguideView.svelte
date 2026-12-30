@@ -2,6 +2,13 @@
 import { onDestroy, onMount, untrack } from "svelte";
 import { BRIDGE_SAMPLES } from "../audio/clean-guitar";
 import { LabBacking } from "../audio/lab-backing";
+import { MIC_LEVEL_MAX } from "../audio/mic-level";
+import advancedExample from "../content/songs/advanced-techniques.json";
+import {
+  arrangementExercise,
+  rhythmCatalog,
+  rhythmExercise,
+} from "../engine/accompaniment";
 import { pitchClassName } from "../engine/notation";
 import {
   appendPlaylistEntries,
@@ -12,6 +19,8 @@ import {
   reorderPlaylistEntries,
   selectPlaylistEntry,
 } from "../engine/playlist";
+import { chordGrids } from "../engine/rhythm-presets";
+import { isSongFeel, rhythmMatches, songFeels } from "../engine/song-rhythm";
 import { articulationLabel } from "../engine/technique";
 import type { LabelMode, ScaleName } from "../engine/types";
 import type { ChordFret } from "../renderer/chord-slab";
@@ -65,12 +74,16 @@ import {
   type SessionLoopMode,
   SessionTransport,
 } from "../renderer/session-transport";
+import { compileSongLibrary } from "../renderer/song-content";
+import { compileSong } from "../renderer/song-content";
 import { landings } from "../renderer/tempo-ball";
+import PracticeStage from "./PracticeStage.svelte";
 import ABLoopBrackets from "./components/ABLoopBrackets.svelte";
 import ArticulationBadge from "./components/ArticulationBadge.svelte";
 import Button from "./components/Button.svelte";
 import Checkbox from "./components/Checkbox.svelte";
 import ChromaticWheel from "./components/ChromaticWheel.svelte";
+import ClassicTab from "./components/ClassicTab.svelte";
 import ConcertStageCard from "./components/ConcertStageCard.svelte";
 import CurriculumCard from "./components/CurriculumCard.svelte";
 import DegreeColorReference from "./components/DegreeColorReference.svelte";
@@ -100,9 +113,12 @@ import MusicalNumberTranslator from "./components/MusicalNumberTranslator.svelte
 import PageHeader from "./components/PageHeader.svelte";
 import PairSwitchDrillWidget from "./components/PairSwitchDrillWidget.svelte";
 import PickingBadge from "./components/PickingBadge.svelte";
+import PlaybackActions from "./components/PlaybackActions.svelte";
 import PlaylistBar from "./components/PlaylistBar.svelte";
 import PlaylistModal from "./components/PlaylistModal.svelte";
+import PulseSetting from "./components/PulseSetting.svelte";
 import RhythmNotationView from "./components/RhythmNotationView.svelte";
+import RhythmPicker from "./components/RhythmPicker.svelte";
 import SearchInput from "./components/SearchInput.svelte";
 import Select from "./components/Select.svelte";
 import SelfRecordingEvaluator from "./components/SelfRecordingEvaluator.svelte";
@@ -133,6 +149,12 @@ import type {
   FilterOption,
   TransportToggle,
 } from "./components/types";
+import {
+  type View as PracticeView,
+  playbackSpeedRange,
+  views as practiceViews,
+  speedPresets,
+} from "./practice";
 import {
   SETTINGS_CATEGORIES,
   type SettingsCategory,
@@ -227,7 +249,106 @@ const HIGHWAY_VIEW_OPTIONS: readonly FilterOption[] = [
   { id: "standard", label: "Staff" },
 ];
 
+const techniqueReview = new URLSearchParams(location.search).has("techniques")
+  ? compileSong(advancedExample)
+  : null;
+const detailReview = new URLSearchParams(location.search).has("ornaments")
+  ? compileSong({
+      version: "1.2",
+      id: "ornaments",
+      title: "Independent voices",
+      root: "C",
+      meter: [4, 4],
+      bpm: 90,
+      bars: [
+        {
+          rhythm: [
+            3,
+            3,
+            3,
+            3,
+            ...Array(5).fill("q16"),
+            ...Array(7).fill("sept16"),
+          ],
+          tab: [
+            {
+              shape: "0----5",
+              holds: { "6": 12 },
+              gestures: { "1": { articulation: "hammer", targetFret: 7 } },
+            },
+            { shape: "-----7", graceFret: 5 },
+            {
+              shape: "----5-",
+              gesture: { articulation: "trill", targetFret: 7 },
+            },
+            { shape: "---5--", gesture: { articulation: "harmonic" } },
+            ...Array(12).fill("-----[12]"),
+          ],
+        },
+      ],
+    })
+  : null;
+const tabReview = new URLSearchParams(location.search).has("tab-review")
+  ? compileSong({
+      version: "1.2",
+      id: "review",
+      title: "Technique check",
+      root: "C",
+      meter: [4, 4],
+      bpm: 90,
+      bars: [
+        {
+          rhythm: [3, 3, 3, 3, 3, 3, 3, 3],
+          tab: [
+            {
+              shape: "0---10",
+              direction: "down",
+              holds: { "6": 12 },
+              dynamic: "mf",
+            },
+            {
+              shape: "-----3",
+              gesture: { articulation: "hammer", targetFret: 5 },
+            },
+            "----[12]-",
+            {
+              shape: "----[10]-",
+              gesture: { articulation: "pull", fromPrevious: true },
+            },
+            { shape: "-02210", direction: "up", accent: true },
+            {
+              shape: "---7--",
+              gesture: { articulation: "slide", targetFret: 9 },
+            },
+            { shape: "--5---", gesture: { articulation: "vibrato" } },
+            "rest",
+          ],
+        },
+        {
+          rhythm: [0.75, 0.75, 1.5, 3, 6, 12],
+          tab: [
+            "-----[12]",
+            "rest",
+            "-----[10]",
+            "-----0",
+            { shape: "dead", direction: "down" },
+            "0----0",
+          ],
+        },
+      ],
+    })
+  : null;
+let showMirror = $state(false);
+let productionView = $state<PracticeView>("classic");
 const labSongs = [
+  ...compileSongLibrary(
+    import.meta.glob<string>("../content/songs/*.json", {
+      eager: true,
+      query: "?raw",
+      import: "default",
+    }),
+    HIGHWAY_SONGS,
+  ),
   ...HIGHWAY_SONGS,
   EM_STUDY,
   GESTURE_STUDY,
@@ -547,7 +668,7 @@ function performanceSpecimen(canvas: HTMLCanvasElement) {
   const length = EM_STUDY.loopBeats;
   let marks: ReturnType<typeof recordHighwayMark> | undefined;
   for (const [index, label] of [
-    [12, "Correct!"],
+    [12, "Perfect!"],
     [14, "Heard"],
     [16, "Wrong"],
     [25, "Early"],
@@ -654,6 +775,15 @@ const mockClock = new PlaybackClock(
   },
   performance.now(),
 );
+function stepMirror(offset: number) {
+  const index = labSongs.findIndex((song) => song.id === highwaySongId);
+  const next = labSongs[(index + offset + labSongs.length) % labSongs.length];
+  if (next) selectHighwaySong(next.id);
+}
+function stopMirror() {
+  if (highwayPlaying) void toggleMockLoop();
+  restartMockLoop();
+}
 const fullSong = $derived(getHighwaySong(highwaySongId));
 const sourceSong = $derived(loopSection(fullSong, loopA, loopB));
 const highwaySong: HighwaySong = $derived(
@@ -680,7 +810,9 @@ const effectiveHorizon = $derived(shown.vanishingY);
 const hasStaff = $derived(highwayViewMode.startsWith("standard"));
 const layers = ["chords", "counts", "strums", "lyrics", "fingering"] as const;
 let demoModal = $state<PlaylistModal>();
+let demoPlaylistOpen = $state(false);
 const demoCatalog = [
+  ...rhythmCatalog,
   {
     id: "0:Major (Ionian)",
     category: "scale",
@@ -689,13 +821,21 @@ const demoCatalog = [
   },
   { id: "7:M", category: "chord", title: "G Major", meta: "Open chord" },
 ] as const;
+function addDemoArrangement(key: string, pattern: string, title: string) {
+  const item = arrangementExercise(key, pattern, title);
+  if (item)
+    demoPlaylist = appendPlaylistEntries(demoPlaylist, [
+      createPlaylistEntry(item),
+    ]);
+}
 function addDemo(id: string) {
   const [root, kind] = id.split(":");
   demoPlaylist = appendPlaylistEntries(demoPlaylist, [
     createPlaylistEntry(
-      kind === "M"
-        ? { category: "chord", root: Number(root), quality: "M" }
-        : { category: "scale", root: Number(root), scale: "Major (Ionian)" },
+      rhythmExercise(id) ??
+        (kind === "M"
+          ? { category: "chord", root: Number(root), quality: "M" }
+          : { category: "scale", root: Number(root), scale: "Major (Ionian)" }),
     ),
   ]);
 }
@@ -1015,6 +1155,25 @@ let tunerCents = $state(-12);
 let primitiveSlider = $state(72);
 let primitiveSwitch = $state(true);
 let primitiveCheck = $state(true);
+let rhythmQuery = $state("");
+const rhythmChoices = $derived(
+  [
+    ...Object.entries(chordGrids).map(([label, value]) => ({
+      label,
+      value: String(value),
+    })),
+    ...songFeels.map((value) => ({ label: value, value })),
+  ].filter(
+    (o) =>
+      o.value === rhythmGrid ||
+      rhythmMatches(
+        o.label as keyof typeof chordGrids | (typeof songFeels)[number],
+        rhythmQuery,
+      ),
+  ),
+);
+let rhythmGrid = $state<string>(chordGrids["Folk syncopation"]);
+let rhythmScope = $state("Current entry");
 let primitiveSelect = $state("standard");
 let primitiveText = $state("A minor pentatonic");
 let primitiveTab = $state("focus");
@@ -1426,6 +1585,26 @@ function report(action: string, title: string): void {
 {/snippet}
 
 <main class="styleguide" aria-labelledby="sg-title">
+{#if new URLSearchParams(location.search).has("rhythm-review")}
+<section id="tab-review"><h2>Playlist · Progressions</h2><RhythmPicker/><h2>Chords</h2><RhythmPicker mode="chord"/></section>
+{:else if new URLSearchParams(location.search).has("chord-review")}
+<section id="tab-review"><h2>Classic TAB · Common Ground</h2>
+<ClassicTab refined detail chordNames height={390} song={COMMON_GROUND} chart={songRhythmChart(COMMON_GROUND)} clock={{positionAt:()=>4}} playing={false} revision={0}/>
+</section>
+{:else if techniqueReview}
+<section id="tab-review"><h2>Classic TAB · advanced techniques</h2>
+<ClassicTab refined detail height={320} song={techniqueReview} chart={songRhythmChart(techniqueReview)} clock={{positionAt:()=>0}} playing={false} revision={0}/>
+</section>
+{:else if detailReview}
+<section id="tab-review"><h2>Classic TAB · independent voices</h2>
+<ClassicTab refined detail marks={{lap:0,animateUntil:0,events:new Map(),labels:new Map([[detailReview.notes[0]?.id??"","Perfect!"]])}} height={352} song={detailReview} chart={songRhythmChart(detailReview)} clock={{positionAt:()=>0}} playing={false} revision={0}/>
+</section>
+{:else if tabReview}
+<section id="tab-review">
+<h2>Classic TAB · technique check</h2>
+<ClassicTab refined height={320} marks={{lap:0,animateUntil:0,events:new Map(),labels:new Map([[tabReview.notes[0]?.id??"","Perfect!"],[tabReview.notes[3]?.id??"","Early"],[tabReview.notes[4]?.id??"","Late"],[tabReview.notes[5]?.id??"","Wrong"]]),heardPitches:new Map([[tabReview.notes[3]?.id??"","G4"]])}} song={tabReview} chart={songRhythmChart(tabReview)} clock={{positionAt:()=>0}} playing={false} revision={0}/>
+</section>
+{/if}
   <div class="sg-shell">
     <header class="sg-header">
       <div>
@@ -1436,7 +1615,7 @@ function report(action: string, title: string): void {
           <code>/uistyleguide</code> or append <code>?ui=preview</code> to any route.
         </p>
       </div>
-      <a class="sg-back" href="/">← Back to practice</a>
+      <a class="sg-back" href="/practice-lab">← Back to practice</a>
     </header>
 
     <div class="sg-layout">
@@ -2794,6 +2973,17 @@ function report(action: string, title: string): void {
             </p>
           </div>
 
+          <h3 class="sg-subhead">Progressions and chords</h3><RhythmPicker/><RhythmPicker mode="chord"/>
+          <h3 class="sg-subhead">Playlist rhythm · 4/4</h3>
+          <div class="sg-preview-grid" data-part="Rhythm.Preview">
+            <SearchInput label="Search rhythms" placeholder="Genre or pattern…" bind:value={rhythmQuery}/>
+            <Select label="Pattern" bind:value={rhythmGrid} options={rhythmChoices}/>
+            <Select label="Apply to" bind:value={rhythmScope} options={["Current entry","Selected entries","Current to last","All compatible entries"].map(value=>({value,label:value}))}/>
+            <div class="sg-sample">
+              <span class="sg-mono">{isSongFeel(rhythmGrid)?rhythmGrid:rhythmGrid.replaceAll("D","↑").replaceAll("U","↓").replaceAll(".","·").replaceAll("-","–").replaceAll("x","×")}</span>
+              <p class="sg-note">↑ thick to thin · ↓ thin to thick · × mute · – hold · dot rest</p>
+            </div>
+          </div>
           <h3 class="sg-subhead">StrumPatternGrid</h3>
           <IntervalLegend items={STRUM_LEGEND} ariaLabel="Strumming legend" />
           <div class="sg-preview-grid sg-top-gap">
@@ -3229,8 +3419,8 @@ function report(action: string, title: string): void {
             </div>
             <div class="sg-row">
               <MicrophoneInput status={demoConnected ? "listening" : "off"} level={demoLevel}
-                clipping={demoLevel === 11} onclick={() => demoConnected = !demoConnected} />
-              <Slider id="sg-mic-level" label="Input level · 10 high · 11 clipping" bind:value={demoLevel} min={0} max={11} step={1} />
+                clipping={demoLevel > MIC_LEVEL_MAX} onclick={() => demoConnected = !demoConnected} />
+              <Slider id="sg-mic-level" label={`Input level · ${MIC_LEVEL_MAX} high · ${MIC_LEVEL_MAX+1} clipping`} bind:value={demoLevel} min={0} max={MIC_LEVEL_MAX+1} step={1} />
             </div>
           </section>
           <h3 class="sg-subhead">InputGainMeter</h3>
@@ -3361,7 +3551,7 @@ function report(action: string, title: string): void {
 
           <h3 class="sg-subhead">ChordSlab &amp; FretboardPlane</h3>
           <p class="sg-readout">
-            A new voicing shows the frets, stroke arrow and name. Repeats keep the arrow. A muted strum shows one cross per string. Downstrums flow downward and upstrums flow upward. Upcoming is amber, Active keeps amber with restrained emphasis, Hit is emerald, Missed is coral and Ghosted is desaturated slate with motion disabled. The Mock Loop and Practice Lab paint the same shared slab engine from real song data.
+            A new voicing shows the frets, stroke arrow and name. Repeats keep the arrow. A muted strum shows one cross per string. Downstrokes flow from thick to thin strings (↑). Upstrokes reverse that path (↓). Upcoming is amber, Active keeps amber with restrained emphasis, Hit is emerald, Missed is coral and Ghosted is desaturated slate with motion disabled. The Mock Loop and Practice Lab paint the same shared slab engine from real song data.
           </p>
 
           <h4 class="sg-subhead">Flow direction</h4>
@@ -3370,7 +3560,7 @@ function report(action: string, title: string): void {
               <div class="sg-highway-sample">
                 <div class="sg-sample-head">
                   <PickingBadge {direction}/>
-                  <span class="sg-mono">{direction === "up" ? "upstrum · upward flow" : "downstrum · downward flow"}</span>
+                  <span class="sg-mono">{direction === "up" ? "upstroke · thin to thick" : "downstroke · thick to thin"}</span>
                 </div>
                 <HighwayCanvas
                   mode="chord"
@@ -3574,6 +3764,27 @@ function report(action: string, title: string): void {
                 <Button variant="ghost" onclick={restartMockLoop}>Restart</Button>
                 <label><input type="checkbox" bind:checked={guitarSound}/> Guitar sound</label>
               </div>
+              <label class="sg-grid-toggle"><input type="checkbox" bind:checked={showMirror} data-part="Mirror.Toggle"/> Practice Lab · production preview</label>
+              {#if showMirror}
+                <section data-part="Mirror" aria-label="Practice Lab preview">
+                  <div class="sg-row">
+                    <select aria-label="Preview musical view" bind:value={productionView}>
+                      {#each Object.entries(practiceViews) as [id,label]}<option value={id}>{label}</option>{/each}
+                    </select>
+                    <PlaybackActions playing={highwayPlaying} toggle={toggleMockLoop} previous={()=>stepMirror(-1)} next={()=>stepMirror(1)} restart={stopMirror} visible={()=>true} enabled={()=>!audioStarting}>
+                      {#snippet children(action)}
+                        <Button variant="outlined" disabled={action.disabled} onclick={action.onclick}>{action.icon==="play"?"Play":action.icon==="pause"?"Pause":action.title}</Button>
+                      {/snippet}
+                    </PlaybackActions>
+                  </div>
+                  <div style:height="390px">
+                    <PracticeStage revision={restartCount} song={highwaySong} clock={mockClock} chart={highwayRhythmChart} preview tap={()=>{}}
+                      view={productionView} playing={highwayPlaying} tempo={highwayTempo} tempoUnit={tempoUnit===1?1:1.5}
+                      degreeRoot="chord" colors={previewColorMode} fretLabels={previewLabelMode==="finger"?"name":previewLabelMode} {follow} pitch={staffPitch}
+                      visible={{...notationLayers,pulse:true,mirror,diagrams:showDiagrams,inlays:highwayShowInlays,hitLine:highwayShowHitLine}}/>
+                  </div>
+                </section>
+              {/if}
               <h4 class="sg-subhead" id="sg-deep-dark-grid">Musical grid</h4>
               <ul class="sg-grid-key" aria-label="Musical grid roles">
                 <li><i style:background="var(--highway-grid-string)" aria-hidden="true"></i>String</li>
@@ -3629,11 +3840,9 @@ function report(action: string, title: string): void {
                       <span></span>
                     </div>
                     <div class="sg-ref-presets">
-                      <span class="sg-ref-preset">0.5×</span>
-                      <span class="sg-ref-preset">0.75×</span>
-                      <span class="sg-ref-preset selected">1×</span>
-                      <span class="sg-ref-preset">1.5×</span>
-                      <span class="sg-ref-preset">2×</span>
+                      {#each speedPresets as preset}
+                        <span class="sg-ref-preset" class:selected={preset.value===100}>{preset.label}</span>
+                      {/each}
                     </div>
                   </div>
                   <svg
@@ -3900,7 +4109,7 @@ function report(action: string, title: string): void {
                 </label>
                 <label class="sg-control">
                   Seek to attack
-                  <select onchange={(event) => {
+                  <select aria-label="Seek to attack" onchange={(event) => {
                     seekMockLoop(Number(event.currentTarget.value));
                     event.currentTarget.selectedIndex = 0;
                   }}>
@@ -3910,10 +4119,9 @@ function report(action: string, title: string): void {
                     {/each}
                   </select>
                 </label>
-                <label class="sg-control">
-                  Speed · {playbackSpeed}%
-                  <input type="range" min="25" max="200" step="5" bind:value={playbackSpeed} />
-                </label>
+                <div class="sg-control">
+                  <Slider label="Speed" {...playbackSpeedRange} unit="%" bind:value={playbackSpeed}/>
+                </div>
                 <label class="sg-control">
                   Tempo unit
                   <select bind:value={tempoUnit}>
@@ -4147,26 +4355,9 @@ function report(action: string, title: string): void {
                       title="Tempo and pulse"
                       description="Control the pulse and the layers that accompany playback."
                     >
-                      <SettingsRow
-                        label="Count-in"
-                        description="Play a short lead-in before the first beat."
-                      >
-                        <Switch
-                          label="Count-in"
-                          hideLabel
-                          bind:checked={settingsDemoCountIn}
-                        />
-                      </SettingsRow>
-                      <SettingsRow
-                        label="Silent alternate loops"
-                        description="Mute every other loop to test recall."
-                      >
-                        <Switch
-                          label="Silent alternate loops"
-                          hideLabel
-                          bind:checked={settingsDemoGap}
-                        />
-                      </SettingsRow>
+                      <PulseSetting dataPart="Audio.countIn" checked={settingsDemoCountIn} onchange={value=>settingsDemoCountIn=value}/>
+                      <PulseSetting dataPart="Audio.drums" checked={settingsDemoDrums} onchange={value=>settingsDemoDrums=value}/>
+                      <PulseSetting dataPart="Audio.gap" checked={settingsDemoGap} onchange={value=>settingsDemoGap=value}/>
                       <SettingsRow
                         label="Guitar volume"
                         description="Level for synthesized guitar playback."
@@ -4182,11 +4373,6 @@ function report(action: string, title: string): void {
                       </SettingsRow>
                     </SettingsGroup>
                     <SettingsGroup title="Guitar sound">
-                      <Switch
-                        label="Drums accompaniment"
-                        description="Add synthesized percussion to the pulse."
-                        bind:checked={settingsDemoDrums}
-                      />
                       <SettingsRow
                         label="Playback instrument"
                         description="Unavailable option demonstrates the disabled select state."
@@ -4546,13 +4732,19 @@ function report(action: string, title: string): void {
           <PlaylistBar
             entries={demoPlaylist.entries}
             activeEntryId={demoPlaylist.activeEntryId}
-            onOpen={() => demoModal?.open()}
+            open={demoPlaylistOpen} onOpen={() => {demoPlaylistOpen=true;demoModal?.open()}}
             onSelectEntry={(id) => (demoPlaylist = selectPlaylistEntry(demoPlaylist, id))}
             onReorder={(from, to) => (demoPlaylist = reorderPlaylistEntries(demoPlaylist, from, to))}
             onClear={() => (demoPlaylist = clearPlaylist(demoPlaylist))}
           />
+          {#snippet demoActions()}<button type="button" disabled={!demoPlaylist.entries.length} onclick={()=>{if(window.confirm("Clear the whole playlist?"))demoPlaylist=clearPlaylist(demoPlaylist)}}>Clear playlist</button>{/snippet}
+          {#snippet sampleSongRhythm()}<RhythmPicker songPreview={COMMON_GROUND}/>{/snippet}
+          {#snippet sampleBuilders(mode:"progression"|"chord",query:string)}
+            {#key mode}<RhythmPicker {mode} {query} onadd={addDemoArrangement} playing={highwayPlaying}/>{/key}
+          {/snippet}
           <PlaylistModal
-            bind:this={demoModal}
+            actions={demoActions} builders={sampleBuilders} songRhythm={sampleSongRhythm}
+            bind:this={demoModal} onClose={()=>demoPlaylistOpen=false}
             entries={demoPlaylist.entries}
             activeEntryId={demoPlaylist.activeEntryId}
             catalog={demoCatalog}

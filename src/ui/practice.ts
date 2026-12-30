@@ -1,9 +1,15 @@
 import { ON_TIME_MS, TIMING_WINDOW_BEATS } from "../engine/grading";
 import type { PlaybackClock } from "../renderer/playback-clock";
 
+export const playbackSpeedRange = { min: 25, max: 200, step: 5 } as const;
+export const speedPresets = [50, 75, 100, 150, 200].map((value) => ({
+  value,
+  label: `${value / 100}×`,
+}));
+
 export const views = {
-  lane: "Practice lane",
   tab: "TAB",
+  classic: "Classic TAB",
   notes: "Notes",
   both: "TAB + Notes",
   "staff-tab": "Staff + TAB",
@@ -27,7 +33,7 @@ export const layers = [
 ] as const;
 export type Layer = (typeof layers)[number];
 export function layerAvailable(view: View, layer: Layer) {
-  if (view === "lane") return false;
+  if (view === "classic") return layer === "hitLine";
   switch (layer) {
     case "pulse":
       return true;
@@ -132,9 +138,13 @@ export function control(config: Lesson, id: Part) {
 }
 export function availableViews(config: Lesson) {
   const choices = Array.from(
-    new Set(config.views ?? (Object.keys(views) as View[])),
+    new Set(
+      (config.views ?? (Object.keys(views) as View[])).filter((v) =>
+        Object.hasOwn(views, v),
+      ),
+    ),
   );
-  return choices.length ? choices : ["lane" as const];
+  return choices.length ? choices : ["tab" as const];
 }
 export function selectedView(config: Lesson, preferred: View): View {
   const choices = availableViews(config);
@@ -143,7 +153,7 @@ export function selectedView(config: Lesson, preferred: View): View {
     ? locked
     : choices.includes(preferred)
       ? preferred
-      : (choices[0] ?? "lane");
+      : (choices[0] ?? "tab");
 }
 export function lessonTempo(config: Lesson, preferred: number) {
   const n = config.locks?.tempo;
@@ -170,7 +180,7 @@ export type ProjectionClock = Pick<
 >;
 export function projectionClock(
   clock: PlaybackClock,
-  now: () => number,
+  now: (stamp: number) => number,
   scoreBeats?: number,
 ): ProjectionClock {
   let frame = Number.NaN;
@@ -178,7 +188,7 @@ export function projectionClock(
   function time(stamp: number) {
     if (frame !== stamp) {
       frame = stamp;
-      sample = now();
+      sample = now(stamp);
     }
     return sample;
   }

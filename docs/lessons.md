@@ -13,6 +13,24 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 - **Regla preventiva:** Regla concreta o check automático para que no vuelva a ocurrir.
 ```
 
+### [2026-12-30] L-059 [Stage] Saltos en pausa con reloj compartido
+
+- **Síntoma:** La revisión detectó que Highway y mástil podían conservar el ataque anterior tras cambiar la posición en pausa.
+- **Causa raíz:** El reloj cambiaba internamente sin cambiar su referencia y la vista en pausa no tenía un ciclo de animación activo.
+- **Regla preventiva:** Invalidar la proyección en cada revisión discreta. Verificar en navegador el cambio de evento y recorrido conservando los nodos.
+
+### [2026-12-30] L-058 [formato] Finales de línea en Classic TAB
+
+- **Síntoma:** Biome informó Formatter would have printed the following content en ClassicTab.svelte durante verify y de nuevo tras mover harmony.
+- **Causa raíz:** La escritura de texto en Windows regeneró CRLF después del formato LF de Biome.
+- **Regla preventiva:** Preservar LF al editar con scripts y formatear los archivos afectados después de la última escritura.
+
+### [2026-12-29] L-057 [DSP] Veredicto durante el ataque
+
+- **Síntoma:** Chrome mostró Perfect! para Mi2 a +43 cents.
+- **Causa raíz:** La primera lectura aceptada fue +30 cents y cerró el ataque antes de estabilizarse. Cinco de seis lecturas claras quedaron fuera de tolerancia.
+- **Regla preventiva:** Comprobar ataques que cruzan el límite en ambos sentidos y conservar la muestra de inicio al aplazar la decisión. Registrar el veredicto junto a la etiqueta si falla Chrome.
+
 ### [2026-12-28] L-056 [pruebas] Diagnóstico de octava en Chrome
 
 - **Síntoma:** Bass correction (0) agotaba la espera sin explicar qué había detectado la aplicación.

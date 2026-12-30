@@ -1,3 +1,5 @@
+import type { Expression } from "../engine/expression";
+import { type GridName, chordBar, chordGrids } from "../engine/rhythm-presets";
 /**
  * Song material for the styleguide highway loop.
  *
@@ -84,7 +86,11 @@ const LETTER_SEMITONES: Record<string, number> = {
   G: 7,
 };
 
-export interface HighwaySongNote {
+export interface HighwaySongNote extends Expression {
+  readonly group?: number;
+  readonly slideToFret?: number;
+  /** Written eighths are performed long-short in a swing pair. */
+  readonly swing?: boolean;
   readonly pick?: "up" | "down";
   readonly voice?: string;
   readonly chordId?: string;
@@ -139,6 +145,8 @@ export interface HighwaySong {
   }[];
   readonly rakes?: readonly DeadStrum[];
   readonly rests?: readonly {
+    readonly group?: number;
+    readonly swing?: boolean;
     id: string;
     beat: number;
     duration: number;
@@ -569,7 +577,7 @@ function projectTechniques(notes: readonly MockHighwayNote[]) {
       pill.duration += note.duration;
       members.set(note.id, pill);
     } else {
-      const offset = note.duration * GESTURE_MIDPOINT;
+      const offset = note.duration * (g.arrival ?? GESTURE_MIDPOINT);
       pill.marks.push({ articulation: g.articulation, offset });
       if (note.targetLabel !== undefined && note.targetInterval) {
         pill.positions[0] = position(note, offset);
@@ -680,7 +688,7 @@ export function songHighwayScene(
           id,
           duration,
           slabId: memberIds.get(id),
-          gesture: note.gesture,
+          gesture: memberIds.has(id) ? undefined : note.gesture,
           targetLabel:
             targetFret === undefined || targetName === undefined
               ? undefined
@@ -933,7 +941,16 @@ function studyWriter(id: string, chords: string[], bpm = 80) {
       direction,
     });
   }
-  return { play, rest, stroke, finish, strumChord };
+  return {
+    play,
+    rest,
+    stroke,
+    finish,
+    strumChord,
+    align: (at: number) => {
+      beat = at;
+    },
+  };
 }
 
 /** Project an existing exercise onto the same written timeline as the library.
@@ -954,17 +971,29 @@ export function exerciseSong(
   );
   let cursor = 0;
   for (const event of events) {
-    if (event.beat > cursor) writer.rest(event.beat - cursor);
-    if (event.kind === "chord") writer.strumChord(event);
-    else {
+    // A sum of thirds can land a fraction of a tick before the next stroke.
+    if (event.beat - cursor > 1e-9) writer.rest(event.beat - cursor);
+    if (event.kind === "chord") {
+      writer.align(event.beat);
+      writer.strumChord(event, event.stroke);
+    } else {
       const shape = Array<number | null>(6).fill(null);
       shape[5 - event.row] = event.fret;
       writer.play(event.duration, shape);
     }
     cursor = event.beat + event.duration;
   }
-  if (cursor < totalBeats) writer.rest(totalBeats - cursor);
+  if (totalBeats - cursor > 1e-9) writer.rest(totalBeats - cursor);
+  if (item.type === "chord" && item.pattern) writer.align(totalBeats);
   const score = writer.finish(title, item.type === "scale" ? "Scale" : "Chord");
+  if (
+    item.type === "chord" &&
+    (item.pattern === "Blues shuffle" || item.pattern === "Swing comping")
+  )
+    return {
+      ...score,
+      notes: score.notes.map((note) => ({ ...note, swing: true })),
+    };
   if (item.type === "chord") return score;
   // Keep the exercise spelling, including the raised fourth in Lydian.
   return {
@@ -1056,11 +1085,12 @@ const patterns = {
   string,
   readonly [number, Strum["direction"], boolean?][]
 >;
-export const COMMON_PATTERNS = Object.keys(
-  patterns,
-) as (keyof typeof patterns)[];
+export const COMMON_PATTERNS = Object.keys({ ...patterns, ...chordGrids }) as (
+  | keyof typeof patterns
+  | GridName
+)[];
 export function commonGround(
-  pattern: keyof typeof patterns = "One downstroke",
+  pattern: keyof typeof patterns | GridName = "One downstroke",
 ) {
   const bars = progression.map(([root, quality], i) =>
     createChordEvent(root, quality, i * 4),
@@ -1070,13 +1100,34 @@ export function commonGround(
     bars.map((c) => c.name),
     60,
   );
+  const grid = Object.hasOwn(chordGrids, pattern)
+    ? chordBar(pattern as GridName)
+    : undefined;
   for (const bar of bars) {
-    for (const [duration, direction, muted] of patterns[pattern]) {
+    if (grid) {
+      for (const { beat, duration, stroke } of grid) {
+        writer.align(bar.beat + beat);
+        if (stroke === "rest") writer.rest(duration);
+        else if (stroke === "dead") writer.stroke("dead", duration, "down");
+        else writer.strumChord({ ...bar, duration }, stroke);
+      }
+      writer.align(bar.beat + 4);
+      continue;
+    }
+    for (const [duration, direction, muted] of patterns[
+      pattern as keyof typeof patterns
+    ]) {
       if (muted) writer.stroke("dead", duration, direction);
       else writer.strumChord({ ...bar, duration }, direction);
     }
   }
-  return writer.finish("Common Ground", `${pattern} · 60 to 100 BPM`);
+  const score = writer.finish("Common Ground", `${pattern} · 60 to 100 BPM`);
+  if (pattern === "Blues shuffle" || pattern === "Swing comping")
+    return {
+      ...score,
+      notes: score.notes.map((note) => ({ ...note, swing: true })),
+    };
+  return score;
 }
 export const COMMON_GROUND = commonGround();
 

@@ -20,6 +20,7 @@ import {
   HIGHWAY_FRET_COUNT,
   HIGHWAY_TRAVEL_SPAN,
   type songGrid,
+  sortFarToNear,
   stringDepth,
   wrapTravel,
 } from "./highway-projection";
@@ -35,7 +36,8 @@ export const INTERVALS = [
 ] as const;
 export type NoteInterval = (typeof INTERVALS)[number];
 
-export interface GuitarGesture {
+import type { GestureShape } from "../engine/ornaments";
+export interface GuitarGesture extends GestureShape {
   articulation: Articulation;
   /** A second pitch within the same gesture, without a second pick. */
   targetFret?: number;
@@ -51,6 +53,7 @@ export interface StrumShape {
 }
 
 export interface Strum extends StrumShape {
+  percussion?: "body" | "slap";
   direction: "up" | "down";
   palmMute?: boolean;
 }
@@ -264,5 +267,29 @@ export function scrollHighwayScene(
   return {
     notes: scene.notes.map((note) => ({ ...note, x: wrap(note.x) })),
     chords: scene.chords.map((chord) => ({ ...chord, x: wrap(chord.x) })),
+  };
+}
+
+const songLayers = new WeakMap<MockHighwayScene, MockHighwayScene>();
+
+/** Song pills and strums use clock projection directly. Only legacy slabs wrap.
+ * A new immutable scene (including a relabel or queue edit) gets its own order. */
+export function songPaintLayers(
+  scene: MockHighwayScene,
+  scroll: number,
+): MockHighwayScene {
+  let layers = songLayers.get(scene);
+  if (!layers) {
+    layers = {
+      notes: sortFarToNear(scene.notes.filter((n) => !n.slabId)),
+      chords: sortFarToNear(scene.chords.filter((c) => !c.strum)),
+    };
+    songLayers.set(scene, layers);
+  }
+  if (!layers.chords.length) return layers;
+  return {
+    notes: layers.notes,
+    chords: scrollHighwayScene({ notes: [], chords: layers.chords }, scroll)
+      .chords,
   };
 }

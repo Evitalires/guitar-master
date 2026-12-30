@@ -1,6 +1,6 @@
 # Practice Lab
 
-Prototipo local en `/practice-lab`. La ruta `/` conserva su interfaz. El Mock Loop de `/uistyleguide` sigue disponible para comparar resultados.
+Practice Lab es el reproductor principal en `/practice-lab`. La portada provisional `/` solo muestra «home». La interfaz anterior está disponible en `/classic`. El Mock Loop de `/uistyleguide` sigue disponible para comparar resultados.
 
 Ode to Joy sigue la tablatura de referencia en Sol mayor, 4/4 y 120 BPM. Son 20 compases, 86 ataques y dos silencios de negra en los compases 8 y 20. La vuelta dura 40 segundos al 100 % sin cuenta previa. Empieza en la segunda cuerda al aire. Los acordes son referencias armónicas inferidas.
 

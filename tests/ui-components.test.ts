@@ -253,14 +253,15 @@ describe("core UI components", () => {
     expect(styleguide).toContain("Staff + Fret");
     expect(styleguide).toContain("songHighwayScene");
     expect(styleguide).toContain("HIGHWAY_SONGS");
-    // The three staff modes share the scrolling rhythm/strum chart.
+    // Staff and Classic TAB consume the same written chart.
+    expect(styleguide).toContain("<ClassicTab");
     expect(styleguide).toContain("songRhythmChart");
     expect(styleguide.match(/chart=\{highwayRhythmChart\}/g)?.length ?? 0).toBe(
-      1,
+      2,
     );
-    // One shared clock feeds the staff, the highway and the static neck.
+    // One shared clock feeds Classic TAB, staff, highway and static neck.
     expect(styleguide).toContain("new PlaybackClock(");
-    expect(styleguide.match(/clock=\{mockClock\}/g)?.length ?? 0).toBe(3);
+    expect(styleguide.match(/clock=\{mockClock\}/g)?.length ?? 0).toBe(4);
     expect(styleguide).toContain("<SongFretboard");
     expect(styleguide).toContain("Camera Pitch");
     expect(styleguide).toContain("Vanishing Point Y");

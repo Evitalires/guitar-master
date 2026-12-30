@@ -1,4 +1,5 @@
 import { MAX_FRET, STANDARD_TUNING } from "./instrument";
+import { chordBar, isChordPattern, isScalePattern } from "./rhythm-presets";
 import type {
   ChordEvent,
   ChordQualityId,
@@ -457,12 +458,32 @@ export function buildPassFromQueue(
         stage,
         offset,
       );
-      events.push(...generated.events);
-      offset += generated.beats;
+      if (isScalePattern(item.pattern)) {
+        const cells = chordBar(item.pattern);
+        for (const [i, note] of generated.events.entries()) {
+          const cell = cells[i % cells.length];
+          if (!cell) throw Error("Missing scale subdivision");
+          events.push({ ...note, beat: offset, duration: cell.duration });
+          offset += cell.duration;
+        }
+      } else {
+        events.push(...generated.events);
+        offset += generated.beats;
+      }
     } else {
-      events.push(
-        createChordEvent(item.root, item.quality, offset, 4, events.length),
+      const chord = createChordEvent(
+        item.root,
+        item.quality,
+        offset,
+        4,
+        events.length,
       );
+      if (isChordPattern(item.pattern)) {
+        for (const { beat, duration, stroke } of chordBar(item.pattern)) {
+          if (stroke === "up" || stroke === "down")
+            events.push({ ...chord, beat: offset + beat, duration, stroke });
+        }
+      } else events.push(chord);
       offset += 4;
     }
   }

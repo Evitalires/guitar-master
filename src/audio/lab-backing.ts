@@ -1,3 +1,4 @@
+import type { Expression } from "../engine/expression";
 import { STANDARD_TUNING } from "../engine/technique";
 import type { TimelineEvent } from "../engine/types";
 import type { GuitarGesture, Strum } from "../renderer/highway-mock";
@@ -95,6 +96,7 @@ export class LabBacking {
             rake.strum.direction,
             (rake.duration * clock.millisecondsPerQuarter()) / 1000,
             practice?.guitarOutput,
+            rake.strum.percussion,
           );
         }
         if (pluck) {
@@ -258,7 +260,8 @@ function playCue(context: AudioContext, voice: LabVoice, at: number) {
   return source;
 }
 
-export interface GuitarAttack {
+export interface GuitarAttack extends Expression {
+  slideToFret?: number;
   beat: number;
   midi: number;
   duration: number;
@@ -274,6 +277,7 @@ export type Pluck = GuitarAttack & {
   carry: boolean;
 };
 
+const oscillatorBank: BridgeBank = new Map();
 export function playGuitarAttack(
   context: AudioContext,
   note: Pluck,
@@ -282,7 +286,18 @@ export function playGuitarAttack(
   output?: AudioNode,
   bridge?: BridgeBank,
 ) {
-  const bank = instrument?.bank ?? bridge;
+  const bank =
+    instrument?.bank ??
+    bridge ??
+    (note.graceFret !== undefined ||
+    note.slideToFret !== undefined ||
+    note.gesture ||
+    note.dynamic ||
+    note.accent ||
+    note.releaseMs ||
+    note.palmMute
+      ? oscillatorBank
+      : undefined);
   return bank
     ? cleanString(context, bank, note, at, instrument?.id, output)
     : playString(context, note, at, output);

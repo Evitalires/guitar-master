@@ -92,7 +92,7 @@ type LayerId =
 interface RhythmEvent {
   readonly measure: number;
   readonly beat: number;
-  readonly value: 1 | 2 | 4 | 8 | 16;
+  readonly value: 1 | 2 | 4 | 8 | 16 | 32;
   readonly kind: RhythmEventKind;
   readonly beam?: string;
   readonly triplet?: boolean;
@@ -149,7 +149,7 @@ interface ChartBeam {
   readonly x2: number;
   readonly y: number;
   readonly down: boolean;
-  readonly secondary: ReturnType<typeof secondaryBeams>;
+  readonly secondary: { x1: number; x2: number; level: number }[];
 }
 
 interface RhythmTie {
@@ -461,7 +461,7 @@ const LAYERS: readonly LayerToggle[] = [
   { id: "fretboards", label: "Fretboards", hint: "▤" },
   { id: "fingering", label: "Fingering", hint: "E×…e0" },
   { id: "counts", label: "Counts", hint: "1 e & a" },
-  { id: "strums", label: "Strums", hint: "↓ ↑ X" },
+  { id: "strums", label: "Strums", hint: "↑ ↓ X" },
   { id: "lyrics", label: "Lyrics", hint: "abc" },
   { id: "nav", label: "Dynamics & Nav", hint: "mf ||:" },
 ];
@@ -847,10 +847,10 @@ const TRIPLET_X1 = beatX(2, 0);
 const TRIPLET_X2 = beatX(2, 2 / 3);
 
 const STROKE_CLASS: Record<StrumDirection, string> = {
-  down: "↓",
-  up: "↑",
+  down: "↑",
+  up: "↓",
   mute: "X",
-  ghost: "↓",
+  ghost: "↑",
 };
 
 const grid = $derived(chart && clock ? songGrid(chart) : undefined);
@@ -965,7 +965,13 @@ const chartBeams = $derived.by(() => {
       x2: stemXFor(chartX(last.beat), down),
       y,
       down,
-      secondary: secondaryBeams(sorted, (beat) => stemXFor(chartX(beat), down)),
+      secondary: ([16, 32] as const).flatMap((level) =>
+        secondaryBeams(
+          sorted,
+          (beat) => stemXFor(chartX(beat), down),
+          level,
+        ).map((segment) => ({ ...segment, level })),
+      ),
     });
   }
   return spans;
@@ -1418,10 +1424,10 @@ $effect(() => {
             x2={beam.x2}
             y2={beam.y}
           />
-          {#each beam.secondary as segment (segment.x1)}
+          {#each beam.secondary as segment ([segment.level,segment.x1].join("-"))}
             <line class="beam" x1={segment.x1} x2={segment.x2}
-              y1={beam.y + (beam.down ? -5 : 5)}
-              y2={beam.y + (beam.down ? -5 : 5)} />
+              y1={beam.y + (beam.down ? -5 : 5) * (segment.level / 16)}
+              y2={beam.y + (beam.down ? -5 : 5) * (segment.level / 16)} />
           {/each}
         {/each}
         {#each chartTies as tie (tie.id)}
@@ -1886,8 +1892,8 @@ $effect(() => {
       <span><b>♩</b> note value</span>
       <span><b>♩·</b> dotted</span>
       <span><b>3</b> triplet</span>
-      <span><b>↓</b> down</span>
-      <span><b>↑</b> up</span>
+      <span><b>↑</b> down</span>
+      <span><b>↓</b> up</span>
       <span><b>&gt;</b> accent</span>
       <span><b>X</b> chuck</span>
       <span><b>◡</b> tie</span>

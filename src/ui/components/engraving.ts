@@ -195,7 +195,7 @@ export function techniqueRanges(events: readonly RhythmChartEvent[]) {
       label:
         target === undefined
           ? e.technique
-          : `${e.technique} ${target}${e.gesture?.articulation === "bend" ? " ↘" : ""}`,
+          : `${e.technique} ${target}${e.gesture?.articulation === "bend" && e.technique === "b" ? " ↘" : ""}`,
     });
   }
   return ranges;

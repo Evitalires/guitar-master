@@ -41,7 +41,7 @@ let { direction, label }: Props = $props();
     stroke-linejoin: round;
   }
 
-  .pick.up svg {
+  .pick.down svg {
     transform: rotate(180deg);
   }
 

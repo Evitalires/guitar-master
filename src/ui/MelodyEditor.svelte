@@ -103,7 +103,7 @@ function download() {
 }
 </script>
 
-<button onclick={()=>{load(entries.find(e=>e.song.id===current.id));dialog.showModal()}}>My songs</button>
+<button class="open-library" onclick={()=>{load(entries.find(e=>e.song.id===current.id));dialog.showModal()}}>My songs</button>
 <dialog bind:this={dialog} aria-label="My songs">
 <div class="editor">
 <header><strong>My songs</strong><button onclick={()=>dialog.close()}>Close</button></header>
@@ -142,6 +142,7 @@ header{justify-content:space-between}
 section label{flex:1 1 7rem}
 input,select,textarea,button{min-width:0;max-width:100%;box-sizing:border-box;color:var(--text-primary);background:var(--bg-elevated);padding:var(--space-2);border:1px solid var(--border-subtle);border-radius:var(--radius-md)}
 button{cursor:pointer}
+.open-library{flex-shrink:0;white-space:nowrap}
 textarea{font-family:var(--font-mono)}
 [role=alert]{color:var(--color-primary)}
 </style>

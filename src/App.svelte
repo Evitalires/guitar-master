@@ -21,6 +21,14 @@ import {
   selectActiveAudioSchedulerMode,
 } from "./audio/session-scheduler";
 import { ReferenceSynth } from "./audio/synth";
+import {
+  arrangementExercise,
+  chordBed,
+  meterLabel,
+  rhythmCatalog,
+  rhythmExercise,
+  styles,
+} from "./engine/accompaniment";
 import { ELECTIVE_CATALOG, instantiateElective } from "./engine/electives";
 import {
   ON_TIME_MS,
@@ -79,6 +87,7 @@ import {
   expandPreset,
   presetCatalogItem,
 } from "./engine/playlist-presets";
+import { type RhythmScope, planChordRhythm } from "./engine/playlist-rhythm";
 import {
   type LiveCue,
   bassEvidence,
@@ -93,6 +102,13 @@ import {
   reliablePitch,
   sustainedRevision,
 } from "./engine/practice-input";
+import {
+  type GridName,
+  chordGrids,
+  isChordPattern,
+  isScalePattern,
+} from "./engine/rhythm-presets";
+import { rhythmMatches, songFeels, varySong } from "./engine/song-rhythm";
 import { createInitialSrsState, updateSrsAfterPass } from "./engine/srs";
 import {
   CHORD_TYPES,
@@ -113,6 +129,8 @@ import type {
   SrsCardState,
   TimelineEvent,
 } from "./engine/types";
+import { arrangeSong, arrangement } from "./renderer/accompaniment";
+import { measureBeat, tabBars } from "./renderer/classic-tab";
 import {
   HIGHWAY_HEIGHT,
   HIGHWAY_WIDTH,
@@ -139,6 +157,7 @@ import {
   type SessionLoopMode,
   SessionTransport,
 } from "./renderer/session-transport";
+import { compileSongLibrary } from "./renderer/song-content";
 import {
   type PassHistoryEntry,
   type TimelineRollState,
@@ -163,8 +182,12 @@ import Button from "./ui/components/Button.svelte";
 import Checkbox from "./ui/components/Checkbox.svelte";
 import EmptyState from "./ui/components/EmptyState.svelte";
 import MicrophoneInput from "./ui/components/MicrophoneInput.svelte";
+import PlaybackActions from "./ui/components/PlaybackActions.svelte";
 import PlaylistBar from "./ui/components/PlaylistBar.svelte";
 import PlaylistModal from "./ui/components/PlaylistModal.svelte";
+import PulseSetting from "./ui/components/PulseSetting.svelte";
+import RhythmPicker from "./ui/components/RhythmPicker.svelte";
+import SearchInput from "./ui/components/SearchInput.svelte";
 import Select from "./ui/components/Select.svelte";
 import SettingsGroup from "./ui/components/SettingsGroup.svelte";
 import SettingsNav from "./ui/components/SettingsNav.svelte";
@@ -173,6 +196,10 @@ import Slider from "./ui/components/Slider.svelte";
 import Switch from "./ui/components/Switch.svelte";
 import TextField from "./ui/components/TextField.svelte";
 import type { CatalogItem } from "./ui/playlist-meta";
+import {
+  speedPresets as playbackPresets,
+  playbackSpeedRange,
+} from "./ui/practice";
 import {
   type PracticeReport,
   PracticeTrace,
@@ -183,13 +210,12 @@ import {
   type SettingsCategory,
 } from "./ui/settings-categories";
 
+import { builtInSongs } from "./content/built-in-songs";
 import {
   COMMON_GROUND,
   COMMON_PATTERNS,
-  EM_STUDY,
   FRET_CHECK,
   GESTURE_STUDY,
-  VOICE_STUDY,
   commonGround,
   exerciseSong,
   songAttacks,
@@ -243,7 +269,6 @@ import {
   studyProgress,
   sustainedChord,
 } from "./ui/study-feedback";
-import { WRITING_STUDY } from "./ui/styleguide-writing";
 import type { DspAnalysisMessage } from "./workers/capture";
 
 let { lab = false, lesson = {} }: { lab?: boolean; lesson?: Lesson } = $props();
@@ -255,18 +280,17 @@ function commitMelody(items: Entry[], pick?: HighwaySong) {
   personal = items;
   selectSong(pick ?? HIGHWAY_SONGS[0]);
 }
+const contentSongs = compileSongLibrary(
+  import.meta.glob<string>("./content/songs/*.json", {
+    eager: true,
+    query: "?raw",
+    import: "default",
+  }),
+  builtInSongs,
+);
 const library = $derived(
   lab
-    ? [
-        ...HIGHWAY_SONGS,
-        EM_STUDY,
-        GESTURE_STUDY,
-        WRITING_STUDY,
-        VOICE_STUDY,
-        COMMON_GROUND,
-        FRET_CHECK,
-        ...personal.map((e) => e.song),
-      ]
+    ? [...builtInSongs, ...contentSongs, ...personal.map((e) => e.song)]
     : HIGHWAY_SONGS,
 );
 const visible = (id: Part) => !lab || control(lesson, id) !== "hidden";
@@ -297,6 +321,7 @@ const currentItem = $derived(
 let stage = $state<ScaffoldingStage>(3);
 let catalogSong = $state.raw<HighwaySong>();
 let previewItem = $state.raw<QueueItem>();
+let draftPattern = $state<(typeof COMMON_PATTERNS)[number]>("One downstroke");
 let pattern = $state<(typeof COMMON_PATTERNS)[number]>("One downstroke");
 const song = $derived(
   catalogSong ?? (previewItem ? exerciseSong(previewItem, stage) : undefined),
@@ -340,9 +365,7 @@ const practiceTitle = $derived(
   sessionActive ? sessionSegment?.title : stageScore?.title,
 );
 let preferredView = $state<View>("tab");
-const view = $derived(
-  lab && stageScore ? selectedView(lesson, preferredView) : "lane",
-);
+const view = $derived(lab ? selectedView(lesson, preferredView) : "lane");
 const mixedStudy = $derived(!!song && needsStudyListener(song));
 let listener: StudyListener | undefined;
 let earlyStudy:
@@ -647,6 +670,49 @@ function showCue(cue?: StageCue) {
 let micPitchClarity = $state<number | null>(null);
 let showRoutine = $state(false);
 let showSettings = $state(false);
+let rhythmDialog = $state<HTMLDialogElement>();
+let rhythmOpen = $state(false);
+let rhythmAnchor: HTMLButtonElement;
+let previewTempo = $state(80);
+function positionRhythm() {
+  if (!rhythmDialog?.open || !rhythmAnchor) return;
+  const rect = rhythmAnchor.getBoundingClientRect();
+  const center = rect.left + rect.width / 2;
+  const width = rhythmDialog.offsetWidth;
+  const left = Math.max(
+    8,
+    Math.min(center - width / 2, window.innerWidth - width - 8),
+  );
+  const top = Math.max(8, rect.bottom + 14);
+  rhythmDialog.style.left = `${left}px`;
+  rhythmDialog.style.top = `${top}px`;
+  rhythmDialog.style.maxHeight = `${Math.max(0, window.innerHeight - top - 10)}px`;
+  rhythmDialog.style.setProperty(
+    "--tip",
+    `${Math.min(width - 20, Math.max(20, center - left))}px`,
+  );
+}
+$effect(() => {
+  if (!rhythmOpen) return;
+  const observer = new ResizeObserver(positionRhythm);
+  observer.observe(rhythmAnchor);
+  window.addEventListener("resize", positionRhythm);
+  document.addEventListener("scroll", positionRhythm, true);
+  return () => {
+    observer.disconnect();
+    window.removeEventListener("resize", positionRhythm);
+    document.removeEventListener("scroll", positionRhythm, true);
+  };
+});
+function setSongRhythm(source: HighwaySong, v: string) {
+  libraryRhythms[source.id] = v;
+  if (source.id !== lastSong.id) return;
+  draftPattern = COMMON_PATTERNS.find((p) => p === v) ?? "One downstroke";
+  if (
+    shouldReplaceStageOnBrowse(lab, isPlaying, playlistState.entries.length > 0)
+  )
+    selectMaterial(previewArrangement(source, v));
+}
 let settingsDialog = $state<HTMLDialogElement>();
 let playlistModal = $state<PlaylistModal>();
 let searchText = $state("");
@@ -1235,6 +1301,7 @@ const libraryCatalog: readonly CatalogItem[] = $derived([
   p3Warmup,
   chordWarmup,
   ...chordRootWarmups,
+  ...rhythmCatalog,
   ...library.map((entry) => ({
     id: `song:${entry.id}`,
     category: "song" as const,
@@ -1265,8 +1332,108 @@ const libraryCatalog: readonly CatalogItem[] = $derived([
   })),
 ]);
 
+const rhythmOptions = Object.keys(chordGrids) as GridName[];
+let scaleDraft = $state<GridName | "">("");
+let chordDraft = $state<GridName | "">("");
+function changeBuilderRhythm(value: string) {
+  if (builderTab === "song") return setSongRhythm(lastSong, value);
+  if (builderTab === "scale") scaleDraft = isScalePattern(value) ? value : "";
+  else chordDraft = isChordPattern(value) ? value : "";
+  previewExercise();
+}
+let rhythmSelection = $state<string[]>([]);
+let scope = $state("current");
+let rhythmChoice = $state("");
+let rhythmSearch = $state("");
+const allRhythms = [...rhythmOptions, ...songFeels];
+const filteredRhythms = $derived(
+  allRhythms.filter((name) => rhythmMatches(name, rhythmSearch)),
+);
+const grooveChoices = styles.map((s) => ({
+  value: `groove:${s.id}` as const,
+  label: `${s.genre} · ${s.name} ${s.variation} · ${meterLabel(s)}`,
+}));
+const matchingGrooves = $derived(
+  grooveChoices.filter((o) =>
+    o.label.toLowerCase().includes(rhythmSearch.trim().toLowerCase()),
+  ),
+);
+const rhythmPlan = $derived.by(() => {
+  const target: RhythmScope =
+    scope === "selected"
+      ? new Set(rhythmSelection)
+      : scope === "all" || scope === "remaining"
+        ? scope
+        : "current";
+  const pattern =
+    allRhythms.find((name) => name === rhythmChoice) ??
+    grooveChoices.find((o) => o.value === rhythmChoice)?.value ??
+    null;
+  return planChordRhythm(playlistState, target, pattern, library);
+});
+const previewChange = $derived.by(() => {
+  const entry = rhythmPlan.state.entries.find(
+    (e, i) => e !== playlistState.entries[i],
+  );
+  if (!entry) return;
+  const a = entry.artifact;
+  if (a.category !== "song") {
+    const item = playlistEntryToQueueItem(entry);
+    return item ? exerciseSong(item, stage) : undefined;
+  }
+  const generated = arrangement(a.songId, a.pattern);
+  if (generated) return generated;
+  const source = library.find((s) => s.id === a.songId);
+  if (!source) return;
+  return previewArrangement(source, a.pattern ?? "");
+});
+function previewArrangement(source: HighwaySong, selected: string) {
+  const common =
+    source.id === COMMON_GROUND.id
+      ? COMMON_PATTERNS.find((p) => p === selected)
+      : undefined;
+  return common
+    ? commonGround(common)
+    : varySong(arrangeSong(source, selected), selected);
+}
+const rhythmActiveChange = $derived(
+  playlistState.entries.some(
+    (e, i) => e.id === playingEntryId() && e !== rhythmPlan.state.entries[i],
+  ),
+);
+function applyRhythm() {
+  if (!rhythmPlan.changed || (rhythmActiveChange && isPlaying)) return;
+  const reload = rhythmActiveChange;
+  const next = rhythmPlan.state;
+  if (!appStateHydrated) queueTouchedBeforeHydration = true;
+  playlistState = next;
+  syncSessionTransportPlaylist();
+  if (reload) {
+    const entry = next.entries.find((e) => e.id === playingEntryId());
+    if (entry) loadPlaylistEntry(entry);
+  }
+  persist();
+}
 function metaFor(entry: PlaylistEntry): string {
   const { artifact } = entry;
+  if (artifact.category === "song" && artifact.songId.startsWith("rhythm-")) {
+    const choice = grooveChoices.find(
+      (g) =>
+        g.value ===
+        `groove:${artifact.pattern ?? artifact.songId.split("--")[1]}`,
+    );
+    if (choice) return choice.label;
+  }
+  if (
+    (artifact.category === "chord" ||
+      artifact.category === "scale" ||
+      artifact.category === "song") &&
+    artifact.pattern
+  )
+    return (
+      grooveChoices.find((o) => o.value === artifact.pattern)?.label ??
+      artifact.pattern
+    );
   const id =
     artifact.category === "song"
       ? `song:${artifact.songId}`
@@ -1282,6 +1449,31 @@ function metaFor(entry: PlaylistEntry): string {
   );
 }
 
+function addArrangement(key: string, pattern: string, title: string) {
+  const item = arrangementExercise(key, pattern, title);
+  if (!item) return;
+  const entry = createPlaylistEntry(item);
+  if (!appStateHydrated) queueTouchedBeforeHydration = true;
+  playlistState = appendPlaylistEntries(playlistState, [entry]);
+  syncSessionTransportPlaylist();
+  persist();
+  rejoinPlaylist();
+  setFeedbackMessage(`${title} added to your queue`);
+}
+let libraryRhythms = $state<Record<string, string>>({});
+const selectedRhythm = $derived(
+  builderTab === "scale"
+    ? scaleDraft
+    : builderTab === "chord"
+      ? chordDraft
+      : (libraryRhythms[lastSong.id] ??
+        (lastSong.id === COMMON_GROUND.id ? draftPattern : "")),
+);
+const rhythmLabel = $derived(
+  grooveChoices.find((o) => o.value === selectedRhythm)?.label ||
+    selectedRhythm ||
+    "Original rhythm",
+);
 function addFromLibrary(id: string): void {
   const [kind, first, second] = id.split(":");
   const item = libraryCatalog.find((entry) => entry.id === id);
@@ -1319,26 +1511,43 @@ function addFromLibrary(id: string): void {
     setFeedbackMessage(`${item.title} added to your queue`);
     return;
   }
-  if (kind !== "song" && kind !== "scale" && kind !== "chord") {
+  const rhythm = rhythmExercise(id);
+  if (!rhythm && kind !== "song" && kind !== "scale" && kind !== "chord") {
     addElective(id);
     sessionTab = "library";
     return;
   }
-  const entry = createPlaylistEntry(
+  const contentSong =
     kind === "song"
-      ? {
-          category: "song",
-          songId: first ?? "",
-          title: item.title,
-          ...(first === COMMON_GROUND.id ? { pattern } : {}),
-        }
-      : kind === "scale"
-        ? { category: "scale", root: Number(first), scale: second as ScaleName }
-        : {
-            category: "chord",
-            root: Number(first),
-            quality: second as ChordQualityId,
-          },
+      ? contentSongs.find((song) => song.id === first)
+      : undefined;
+  const entry = createPlaylistEntry(
+    rhythm ??
+      (kind === "song"
+        ? {
+            category: "song",
+            songId: first ?? "",
+            title: item.title,
+            ...(contentSong ? { config: { bpm: contentSong.bpm } } : {}),
+            ...(first && Object.hasOwn(libraryRhythms, first)
+              ? libraryRhythms[first]
+                ? { pattern: libraryRhythms[first] }
+                : {}
+              : first === COMMON_GROUND.id
+                ? { pattern: draftPattern }
+                : {}),
+          }
+        : kind === "scale"
+          ? {
+              category: "scale",
+              root: Number(first),
+              scale: second as ScaleName,
+            }
+          : {
+              category: "chord",
+              root: Number(first),
+              quality: second as ChordQualityId,
+            }),
   );
   if (!appStateHydrated) queueTouchedBeforeHydration = true;
   playlistState = appendPlaylistEntries(playlistState, [entry]);
@@ -1576,7 +1785,10 @@ function loadPlaylistEntry(entry: PlaylistEntry): boolean {
       localTempo =
         segment.score?.id === FRET_CHECK.id
           ? FRET_CHECK.bpm
-          : entry.artifact.config?.bpm;
+          : (entry.artifact.config?.bpm ??
+            (segment.kind === "song"
+              ? (segment.sourceTempo ?? undefined)
+              : undefined));
       waitMode = false;
     } else pendingPlay++;
     sessionTimeline = transport.getTimeline();
@@ -1596,7 +1808,9 @@ function loadPlaylistEntry(entry: PlaylistEntry): boolean {
     return false;
   }
   if (playable.kind === "song") {
-    const found = library.find((item) => item.id === playable.songId);
+    const found =
+      arrangement(playable.songId, playable.pattern) ??
+      library.find((item) => item.id === playable.songId);
     if (!found) {
       setFeedbackMessage(`${playlistEntryTitle(entry)} is unavailable`);
       return false;
@@ -1608,12 +1822,14 @@ function loadPlaylistEntry(entry: PlaylistEntry): boolean {
         playable.pattern as (typeof COMMON_PATTERNS)[number],
       )
         ? commonGround(playable.pattern as (typeof COMMON_PATTERNS)[number])
-        : found;
+        : varySong(arrangeSong(found, playable.pattern), playable.pattern);
     rebuildPass(() => {
       learnChord();
       if (nextSong.id !== catalogSong?.id) localTempo = undefined;
-      if (nextSong.id === COMMON_GROUND.id && playable.pattern) {
-        pattern = playable.pattern as (typeof COMMON_PATTERNS)[number];
+      if (nextSong.id === COMMON_GROUND.id) {
+        pattern =
+          COMMON_PATTERNS.find((name) => name === playable.pattern) ??
+          "One downstroke";
       }
       catalogSong = nextSong;
       previewItem = undefined;
@@ -1730,7 +1946,9 @@ function selectMaterial(next?: HighwaySong, exercise?: QueueItem) {
 function selectSong(next?: HighwaySong) {
   if (song === next) return;
   if (next === COMMON_GROUND) pattern = "One downstroke";
-  if (next) lastSong = next;
+  if (next) {
+    lastSong = next;
+  }
   selectMaterial(next);
 }
 
@@ -2432,7 +2650,7 @@ let studyFeedbackUntil: number | undefined;
 function labelForCue(cue?: LiveCue) {
   switch (cue?.tone) {
     case "match":
-      return "Correct!";
+      return "Perfect!";
     case "wrong":
       return "Wrong";
     case "early":
@@ -3616,8 +3834,13 @@ function syncExerciseBuilder(item: QueueItem | undefined = currentItem): void {
   if (!item) return;
   selectedRoot = item.root;
   scaleType = item.type === "scale";
-  if (item.type === "scale") selectedScale = item.scale;
-  else selectedQuality = item.quality;
+  if (item.type === "scale") {
+    selectedScale = item.scale;
+    scaleDraft = item.pattern ?? "";
+  } else {
+    selectedQuality = item.quality;
+    chordDraft = item.pattern ?? "";
+  }
 }
 
 function hasUpcoming(): boolean {
@@ -3661,18 +3884,22 @@ function selectedExercise(id: string): QueueItem {
         type: "scale",
         root: selectedRoot,
         scale: selectedScale,
+        ...(scaleDraft ? { pattern: scaleDraft } : {}),
       }
     : {
         id,
         type: "chord",
         root: selectedRoot,
         quality: selectedQuality,
+        ...(chordDraft ? { pattern: chordDraft } : {}),
       };
 }
 
 function addSelected(): void {
   if (builderTab === "song") {
-    if (lastSong) addFromLibrary(`song:${lastSong.id}`);
+    if (lastSong) {
+      addFromLibrary(`song:${lastSong.id}`);
+    }
     return;
   }
   const useScale = lab ? builderTab === "scale" : scaleType;
@@ -3718,8 +3945,15 @@ function chooseQueueItem(index: number): void {
   const entry = playlistState.entries[index];
   if (!entry) return;
   const wasPlaying = isPlaying;
+  const previous = playlistState;
   playlistState = selectPlaylistEntry(playlistState, entry.id);
   const loaded = loadPlaylistEntry(entry);
+  if (!loaded) {
+    playlistState = previous;
+    return;
+  }
+  if (!appStateHydrated) queueTouchedBeforeHydration = true;
+  persist();
   if (!lab && shouldPreservePlaybackOnManualSelection(wasPlaying, loaded)) {
     void togglePlayback();
   }
@@ -4209,6 +4443,51 @@ function auditionTechnique(beat: number) {
   seekTo(beat);
   void togglePlayback();
 }
+const measureScore = $derived(
+  sessionActive ? sessionSegment?.score : stageScore,
+);
+const measures = $derived(measureScore ? tabBars(measureScore) : []);
+const measureOffset = $derived(
+  sessionActive ? (sessionSegment?.startBeat ?? 0) : 0,
+);
+const measureNumber = $derived(
+  measureScore
+    ? Math.max(
+        measures[0]?.number ?? 1,
+        Math.min(
+          measures.at(-1)?.number ?? 1,
+          1 +
+            (measureScore.firstBar ?? 0) +
+            Math.floor(
+              (currentBeatUi - measureOffset - measureScore.pickup + 1e-7) /
+                measureScore.beatsPerBar,
+            ),
+        ),
+      )
+    : undefined,
+);
+let measureDraft = $state<string>();
+$effect(() => {
+  void measureScore;
+  measureDraft = undefined;
+});
+function jumpMeasure(input: HTMLInputElement) {
+  if (!measureScore || activePlayback.detached || !input.reportValidity())
+    return;
+  const target = measureBeat(measureScore, input.valueAsNumber, measureOffset);
+  if (target === undefined) return;
+  if (
+    loopStartBeat !== null &&
+    loopEndBeat !== null &&
+    (target < loopStartBeat || target >= loopEndBeat)
+  )
+    loopStartBeat = loopEndBeat = null;
+  const resume = isPlaying && !sessionActive;
+  seekTo(target);
+  measureDraft = undefined;
+  input.blur();
+  if (resume) void togglePlayback();
+}
 function seekTo(seek: number) {
   if (sessionActive && sessionTransport) {
     const now = nowMs();
@@ -4429,7 +4708,7 @@ $effect(() => {
 </svelte:head>
 
 {#snippet homeLink()}
-<a data-part="Header.Home" class="app-mark" href="#practice" title="Return to the practice lane" aria-label="Practice home">P</a>
+<a data-part="Header.Home" class="app-mark" href="#practice" title="Return to practice" aria-label="Practice home">P</a>
 {/snippet}
 {#snippet feedbackStats()}
 <div data-part="Feedback.Stats" class="header-stats">
@@ -4463,12 +4742,12 @@ $effect(() => {
 {/snippet}
 {#snippet speedSlider(showValue: boolean)}
 <label data-part="Transport.Speed" class="speed-slider">
-<input title="Adjust playback speed" disabled={speedLocked} type="range" min="25" max="200" step="5" value={speed} oninput={(e)=>changeSpeed(e.currentTarget.valueAsNumber)} aria-label="Speed"/>{#if showValue}<output>{speed}%</output>{/if}
+<input title="Adjust playback speed" disabled={speedLocked} type="range" {...playbackSpeedRange} value={speed} oninput={(e)=>changeSpeed(e.currentTarget.valueAsNumber)} aria-label="Speed"/>{#if showValue}<output>{speed}%</output>{/if}
 </label>
 {/snippet}
 {#snippet speedPresets()}
 <div data-part="Transport.Presets" class="speed-presets" inert={speedLocked||!enabled("presets")}>
-{#each [{label:"0.5×",value:50},{label:"0.75×",value:75},{label:"1×",value:100},{label:"1.5×",value:150},{label:"2×",value:200}] as preset}
+{#each playbackPresets as preset}
 <button type="button" data-part={"Transport.Speed."+preset.value} title="Set playback speed to {preset.label}" aria-pressed={speed === preset.value} class:speed-active={speed === preset.value} onclick={()=>changeSpeed(preset.value)}>{preset.label}
 </button>
 {/each}
@@ -4649,19 +4928,13 @@ $effect(() => {
                   </SettingsRow>
                 {/if}
                 {#if visible("countIn")}
-                  <SettingsRow label="Count-in" description="Play a short lead-in before the first beat." dataPart="Audio.countIn">
-                    <Switch label="Count-in" hideLabel checked={countIn} disabled={!enabled("countIn")} onchange={(checked)=>{countIn=checked;}} />
-                  </SettingsRow>
+                  <PulseSetting dataPart="Audio.countIn" checked={countIn} disabled={!enabled("countIn")} onchange={(checked)=>{countIn=checked;}} />
                 {/if}
                 {#if visible("drums")}
-                  <SettingsRow label="Drums" description="Add synthesized percussion to the pulse." dataPart="Audio.drums">
-                    <Switch label="Drums" hideLabel checked={drums} disabled={!enabled("drums")} onchange={(checked)=>{drums=checked;scheduleCues();}} />
-                  </SettingsRow>
+                  <PulseSetting dataPart="Audio.drums" checked={drums} disabled={!enabled("drums")} onchange={(checked)=>{drums=checked;scheduleCues();}} />
                 {/if}
                 {#if visible("gap")}
-                  <SettingsRow label="Silent alternate loops" description="Mute every other loop to test recall." dataPart="Audio.gap">
-                    <Switch label="Silent alternate loops" hideLabel checked={gap} disabled={!enabled("gap")} onchange={(checked)=>{gap=checked;scheduleCues();}} />
-                  </SettingsRow>
+                  <PulseSetting dataPart="Audio.gap" checked={gap} disabled={!enabled("gap")} onchange={(checked)=>{gap=checked;scheduleCues();}} />
                 {/if}
               </SettingsGroup>
             {/if}
@@ -4691,7 +4964,7 @@ $effect(() => {
         </div>
 
         <div class="settings-pane" id="settings-panel-notation" role="tabpanel" aria-labelledby="settings-tab-notation" hidden={settingsCategory !== "notation"} tabindex="0">
-          {#if lab && stageScore && view !== "lane" && ((view === "staff-fret" && visible("labels")) || (view.startsWith("staff") && visible("pitch")) || (view !== "staff" && visible("degreeRoot")) || visible("layers"))}
+          {#if lab && stageScore && view !== "lane" && ((view === "staff-fret" && visible("labels")) || (view.startsWith("staff") && visible("pitch")) || (view !== "staff" && view !== "classic" && visible("degreeRoot")) || visible("layers"))}
             {#if (view === "staff-fret" && visible("labels")) || (view.startsWith("staff") && visible("pitch"))}
               <SettingsGroup title="Staff and note labels" description="Control how notes are named on the staff and fretboard.">
                 {#if view === "staff-fret" && visible("labels")}
@@ -4713,9 +4986,9 @@ $effect(() => {
                 {/if}
               </SettingsGroup>
             {/if}
-            {#if (view !== "staff" && visible("degreeRoot")) || visible("layers")}
-              <SettingsGroup title={view !== "staff" && visible("degreeRoot") ? "Musical reference and layers" : "Musical layers"} description={view !== "staff" && visible("degreeRoot") ? "Choose the reference key and the musical layers shown on screen." : "Choose the musical layers shown on screen."}>
-                {#if view !== "staff" && visible("degreeRoot")}
+            {#if (view !== "staff" && view !== "classic" && visible("degreeRoot")) || visible("layers")}
+              <SettingsGroup title={view !== "staff" && view !== "classic" && visible("degreeRoot") ? "Musical reference and layers" : "Musical layers"} description={view !== "staff" && view !== "classic" && visible("degreeRoot") ? "Choose the reference key and the musical layers shown on screen." : "Choose the musical layers shown on screen."}>
+                {#if view !== "staff" && view !== "classic" && visible("degreeRoot")}
                   <SettingsRow label="Degree reference" forId="settings-degree-reference" dataPart="Stage.DegreeRoot">
                     <Select id="settings-degree-reference" label="Degree reference" hideLabel value={String(degreeRoot)} disabled={!enabled("degreeRoot")||lesson.locks?.degreeRoot!==undefined} onchange={(value)=>preferredRoot=value==="chord"?"chord":Number(value)} options={[
                       { value: "chord", label: "Chord root" },
@@ -4975,6 +5248,16 @@ $effect(() => {
   </div>
 </dialog>
 {#if visible("session")}
+{#snippet rhythmButton()}
+    <button type="button" data-part="Session.Rhythm" aria-haspopup="dialog" aria-label={"Open "+builderTab+" rhythm selector · "+rhythmLabel} aria-expanded={rhythmOpen} aria-controls="song-rhythm" onclick={e=>{
+      if(builderTab==="song")libraryRhythms[lastSong.id]=selectedRhythm;
+      rhythmAnchor=e.currentTarget;
+      previewTempo=tempo;
+      rhythmOpen=true;
+      rhythmDialog?.showModal();
+      positionRhythm();
+    }}>{rhythmLabel} ☷</button>
+{/snippet}
 <section inert={!enabled("session")} data-part="Session" role="group" aria-label="Exercise picker and upcoming queue" class="session-bar">
 {#if visible("picker")}
 <div inert={!enabled("picker")} data-part="Session.Picker" class="picker-tools">
@@ -4995,6 +5278,8 @@ $effect(() => {
     const selected = library.find((item) => item.id === event.currentTarget.value);
     if (!selected) return;
     lastSong = selected;
+    delete libraryRhythms[selected.id];
+    if(selected.id===COMMON_GROUND.id) draftPattern="One downstroke";
     if (!lab && !hasUpcoming()) selectSong(selected);
     else if (shouldReplaceStageOnBrowse(lab, isPlaying, playlistState.entries.length > 0)) {
       selectSong(selected);
@@ -5006,11 +5291,19 @@ $effect(() => {
   </select>
   <button type="button" data-part="Session.Add" aria-label="Add this song to the playlist" title="Add this song to the playlist" onclick={addSelected}>{@render uiIcon("add")}
   </button>
-  {#if catalogSong?.id===COMMON_GROUND.id}
-    <select data-part="Session.Pattern" aria-label="Strum pattern" value={pattern} onchange={e=>{
+  {#if lab}
+    {@render rhythmButton()}
+  {:else if lastSong.id===COMMON_GROUND.id}
+    <select data-part="Session.Pattern" aria-label="Strum pattern" value={draftPattern} onchange={e=>{
       const choice=e.currentTarget.value;
       const next=COMMON_PATTERNS.find(p=>p===choice);
-      if(next){pattern=next; selectSong(commonGround(next));}
+      if(next){
+        draftPattern=next;libraryRhythms[lastSong.id]=next;
+        if((!lab && !hasUpcoming()) || shouldReplaceStageOnBrowse(lab,isPlaying,playlistState.entries.length>0)){
+          pattern=next;
+          selectSong(commonGround(next));
+        }
+      }
     }}>
       {#each COMMON_PATTERNS as value}<option {value}>{value}</option>{/each}
     </select>
@@ -5025,11 +5318,17 @@ $effect(() => {
 {#each scales as scale}<option value={scale}>{scale}</option>
 {/each}
 </select>
+{#if lab}
+{@render rhythmButton()}
+{/if}
 {:else}
 <select value={selectedQuality} onchange={e=>{selectedQuality=e.currentTarget.value as ChordQualityId;previewExercise()}} data-part="Session.Chord" aria-label="Chord" title="Choose the chord quality">
 {#each qualities as quality}<option value={quality}>{CHORD_TYPES[quality].name}</option>
 {/each}
 </select>
+{#if lab}
+{@render rhythmButton()}
+{/if}
 {/if}
 <button type="button" data-part="Session.Add" title="Add this exercise to the queue" onclick={addSelected}>{@render uiIcon("add")}
 </button>
@@ -5070,6 +5369,15 @@ $effect(() => {
 />
 </section>
 {/if}
+{#snippet playlistRhythm()}
+<SearchInput label="Search rhythms" placeholder="Genre or pattern…" bind:value={rhythmSearch}/>
+<Select label="Pattern" bind:value={rhythmChoice} options={[{label:"Original rhythm",value:""},...allRhythms.filter(name=>name===rhythmChoice||filteredRhythms.includes(name)).map(name=>({label:name,value:name})),...grooveChoices.filter(o=>o.value===rhythmChoice||matchingGrooves.includes(o))]}/>
+{#if rhythmSearch.trim() && !filteredRhythms.length && !matchingGrooves.length}<span role="status">No matching rhythm</span>{/if}
+<Select label="Apply to" bind:value={scope} options={[{label:"Current entry",value:"current"},{label:"Selected entries",value:"selected"},{label:"Current to last",value:"remaining"},{label:"All compatible entries",value:"all"}]}/>
+<span aria-live="polite">{rhythmPlan.changed} to change · {rhythmPlan.skipped} skipped{#if rhythmPlan.skipped} · {rhythmPlan.reasons.join(" · ")}{/if}{#if rhythmActiveChange&&isPlaying} · Pause to change the playing entry{/if}</span>
+{#if previewChange && showRoutine}<RhythmPicker songPreview={previewChange} {tempo} instrument={guitarInstrument} playing={isPlaying}/>{/if}
+<button type="button" data-part="Routine.ApplyRhythm" disabled={!rhythmPlan.changed||(rhythmActiveChange&&isPlaying)} onclick={applyRhythm}>Apply rhythm</button>
+{/snippet}
 {#snippet playlistActions()}
 {#if visible("picker")}
 <button disabled={!enabled("picker")} data-part="Routine.AddSelected" type="button" onclick={addSelected}>Add this exercise</button>
@@ -5080,8 +5388,53 @@ $effect(() => {
 {#if visible("wait")}
 <button disabled={!enabled("wait")||mixedStudy||simulating} data-part="Routine.Wait" type="button" title="Pause between notes until you play each one" class:option-active={waitMode} onclick={toggleWait}>Ⅱ Wait mode</button>
 {/if}
+{#if visible("upcoming")}
+<button type="button" data-part="Routine.Clear" disabled={!enabled("upcoming")||!playlistState.entries.length} onclick={confirmClearPlaylist}>Clear playlist</button>
+{/if}
 {/snippet}
+{#snippet builders(mode:"progression"|"chord",query:string)}
+{#key mode}<RhythmPicker {mode} {query} {tempo} playing={isPlaying} instrument={guitarInstrument} onadd={addArrangement}/>{/key}
+{/snippet}
+{#snippet songMenu(id:string)}
+{@const source=library.find(s=>`song:${s.id}`===id)}
+{#if source}
+{@const choices=source.id===COMMON_GROUND.id?COMMON_PATTERNS:songFeels.filter(f=>varySong(source,f)!==source)}
+{@const selected=libraryRhythms[source.id]??""}
+{@const preview=previewArrangement(source,selected)}
+{@const genres=chordBed(source)?grooveChoices.filter(o=>o.label.endsWith(source.timeSignature.join("/"))):[]}
+<Select label="Song rhythm" value={selected} onchange={v=>setSongRhythm(source,v)} options={[{label:"Original rhythm",value:""},...choices.map(value=>({label:value,value})),...genres]}/>
+{#if !genres.length}<small>Melody protected · Only compatible variations are shown.</small>{/if}
+<RhythmPicker songPreview={preview} {tempo} instrument={guitarInstrument} playing={isPlaying}/>
+{/if}
+{/snippet}
+{#if lab}
+<dialog id="song-rhythm" data-part="Session.RhythmPanel" aria-label={builderTab+" rhythm"} bind:this={rhythmDialog} onclose={()=>{rhythmOpen=false;rhythmAnchor?.focus()}} onpointerdown={e=>{
+ if(e.target!==rhythmDialog)return;
+ const r=rhythmDialog.getBoundingClientRect();
+ if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)rhythmDialog.close();
+}}>
+{#if rhythmOpen}
+{@const selected=selectedRhythm}
+{@const preview=builderTab==="song"?previewArrangement(lastSong,selected):exerciseSong(selectedExercise("rhythm-preview"),stage)}
+{@const choices=builderTab==="scale"?rhythmOptions.filter(isScalePattern):builderTab==="chord"?rhythmOptions.filter(isChordPattern):lastSong.id===COMMON_GROUND.id?COMMON_PATTERNS:songFeels.filter(f=>varySong(lastSong,f)!==lastSong)}
+{@const available=builderTab==="song"&&chordBed(lastSong)?styles.filter(s=>meterLabel(s)===lastSong.timeSignature.join("/")):[]}
+{@const current=available.find(s=>`groove:${s.id}`===selected)}
+{@const genre=current?.genre??"Practice"}
+{@const family=available.filter(s=>s.genre===genre)}
+<div class="rhythm-inside">
+<header><button type="button" aria-label={"Close "+builderTab+" rhythm"} onclick={()=>rhythmDialog?.close()}>×</button></header>
+<div class="rhythm-fields">
+<Select label="Genre" value={genre} disabled={!available.length} options={Array.from(new Set(["Practice",...available.map(s=>s.genre)]),value=>({label:value,value}))} onchange={v=>{const first=available.find(s=>s.genre===v);changeBuilderRhythm(first?`groove:${first.id}`:"")}}/>
+<Select label="Rhythm" dataPart="Session.RhythmChoice" value={current?.name??selected} options={current?Array.from(new Set(family.map(s=>s.name)),value=>({label:value,value})):[{label:"Original rhythm",value:""},...choices.map(value=>({label:value,value}))]} onchange={v=>{const first=family.find(s=>s.name===v);changeBuilderRhythm(first?`groove:${first.id}`:v)}}/>
+<Select label="Pattern" value={selected} disabled={!current} options={current?family.filter(s=>s.name===current.name).map(s=>({label:`Variation ${s.variation}`,value:`groove:${s.id}`})):[{label:"Variation 1",value:selected}]} onchange={v=>changeBuilderRhythm(v)}/>
+</div>
+<div class="rhythm-listen"><RhythmPicker songPreview={preview} tempo={previewTempo||tempo} instrument={guitarInstrument} playing={isPlaying}/><label>♩ BPM<input type="number" min="30" max="240" bind:value={previewTempo} onchange={()=>previewTempo=Math.max(30,Math.min(240,previewTempo||tempo))}/></label></div>
+</div>
+{/if}
+</dialog>
+{/if}
 <PlaylistModal
+  builders={lab?builders:undefined} songRhythm={lab?songMenu:undefined}
   bind:this={playlistModal}
   bind:tab={sessionTab}
   bind:query={searchText}
@@ -5091,12 +5444,15 @@ $effect(() => {
   {metaFor}
   onAdd={addFromLibrary}
   actions={playlistActions}
+  pickingRhythm={lab&&scope==="selected"}
+  bind:rhythmSelection
+  rhythm={lab?playlistRhythm:undefined}
   onSelect={selectPlaylistEntryById}
   onReorder={reorderPlaylist}
   onRemove={removeQueueItem}
   onClose={() => (showRoutine = false)}
 />
-<section role="group" aria-label="Practice lane" data-part="Stage.Panel" class="lane-panel">
+<section role="group" aria-label="Practice stage" data-part="Stage.Panel" class="lane-panel">
 {#if lab}
 <div class="lane-head">
 {#if visible("title")}{@render laneTitle()}{/if}
@@ -5113,6 +5469,19 @@ $effect(() => {
 <label data-part="Transport.Tempo">BPM <input type="number" min="30" max="240" aria-label="Tempo" value={tempo} disabled={!enabled("tempo")||lesson.locks?.tempo!==undefined} onchange={e=>{localTempo=Math.min(240,Math.max(30,e.currentTarget.valueAsNumber||tempo));e.currentTarget.value=String(localTempo)}}/>
 </label>
 {/if}
+{#if measureScore && measures.length>1 && visible("timeline")}
+{#key measureScore}
+<form class="measure-jump" data-part="Timeline.Measure" onsubmit={e=>{e.preventDefault();const field=e.currentTarget.elements.namedItem("bar");if(field instanceof HTMLInputElement)jumpMeasure(field)}} onfocusout={e=>{if(!(e.relatedTarget instanceof Node&&e.currentTarget.contains(e.relatedTarget)))measureDraft=undefined}}>
+<label>Bar
+<input name="bar" type="number" inputmode="numeric" aria-label="Go to measure" title={`Measure ${measures[0]?.number}–${measures.at(-1)?.number} · Enter to jump`} required min={measures[0]?.number} max={measures.at(-1)?.number} step="1" disabled={!enabled("timeline")||activePlayback.detached} value={measureDraft??measureNumber}
+onfocus={e=>{measureDraft=e.currentTarget.value;e.currentTarget.select()}}
+oninput={e=>measureDraft=e.currentTarget.value}
+onkeydown={e=>{if(e.key==="Escape"){measureDraft=undefined;e.currentTarget.blur()}}}/>
+</label>
+<button type="submit" data-part="Timeline.Go" disabled={!enabled("timeline")||activePlayback.detached}>Go</button>
+</form>
+{/key}
+{/if}
 {#if view!=="lane" && visible("layers")}
 <button type="button" data-part="Stage.Layers" disabled={!enabled("layers")} onclick={openSettings}>Layers</button>
 {/if}
@@ -5125,7 +5494,7 @@ $effect(() => {
 {#if showLaneOptions}
 <div class="lane-options" inert={!enabled("options")} data-part="Stage.Options">
 {#if showLaneRange}
-<label data-part="Stage.Range" >Range <select title="Choose how many notes the practice lane reveals" disabled={!!catalogSong||!enabled("range")} value={stage} onchange={(e)=>{stage=Number(e.currentTarget.value) as ScaffoldingStage; rebuildPass();}}><option value={1}>Root anchors</option><option value={2}>First positions</option><option value={3}>Full scale</option>
+<label data-part="Stage.Range" >Range <select title="Choose how many notes the exercise reveals" disabled={!!catalogSong||!enabled("range")} value={stage} onchange={(e)=>{stage=Number(e.currentTarget.value) as ScaffoldingStage; rebuildPass();}}><option value={1}>Root anchors</option><option value={2}>First positions</option><option value={3}>Full scale</option>
 </select>
 </label>
 {/if}
@@ -5149,7 +5518,9 @@ $effect(() => {
 <div class="highway-wrap" data-part="Stage" inert={!enabled("stage")}>
 {#if visible("stage")}
 {#if lab&&projected&&stageScore&&view!=="lane"}
-<PracticeStage badge={visible("feedback")&&studyView.timing?badge:undefined} marks={visible("feedback")&&studyView.marks?highwayMarks:undefined} {tempo} {tempoUnit} {degreeRoot} {colors} {fretLabels} {follow} song={stageScore} player={projected} {view} {pitch} visible={shown} playing={isPlaying} now={stageNow} tap={tapAttack} preview={simulating||mixedStudy||!enabled("attack")}/>
+<PracticeStage revision={isPlaying?0:currentBeatUi} badge={visible("feedback")&&studyView.timing?badge:undefined} marks={visible("feedback")&&studyView.marks?highwayMarks:undefined} {tempo} {tempoUnit} {degreeRoot} {colors} {fretLabels} {follow} song={stageScore} player={projected} {view} {pitch} visible={shown} playing={isPlaying} now={stageNow} tap={tapAttack} preview={simulating||mixedStudy||!enabled("attack")}/>
+{:else if lab}
+<div class="empty-stage" data-part="Stage.Empty">Choose an exercise to begin</div>
 {:else}
 <canvas inert={!enabled("attack")||mixedStudy||simulating} data-part="Stage.Lane" title="Tap a note as it reaches the line to score it" bind:this={highwayCanvas} class="highway-canvas" role="button" tabindex="0" aria-label="Practice timeline on the six guitar strings; tap notes to score" onclick={handleTap} onkeydown={(event) => {if(event.key==="Enter"||event.key===" "){event.preventDefault(); const i=nextPending();if(i>=0)scoreEvent(i,"tap");}}}>
 </canvas>
@@ -5172,27 +5543,18 @@ $effect(() => {
 <div class="bottom-controls" class:noMic={!visible("microphone")}>
 {#if visible("transport")||isPlaying}
 <section data-part="Transport" role="group" aria-label="Playback controls" class="player-panel">
-<button data-part="Transport.PlayPause" disabled={!enabled("transport")&&!isPlaying} class="play-button" title={isPlaying ? "Pause practice playback" : "Start practice playback"} onclick={togglePlayback} aria-label={isPlaying?"Pause":"Play"}>
-{#if isPlaying}{@render uiIcon("pause")}
-{:else}{@render uiIcon("play")}
-{/if}
-</button>
-{#if visible("previous")}
-<button disabled={!enabled("previous")} data-part="Transport.Previous" type="button" class="transport-icon" title="Previous exercise" onclick={previousItem}>{@render uiIcon("previous")}
-</button>
-{/if}
-{#if visible("next")}
-<button disabled={!enabled("next")} data-part="Transport.Next" type="button" class="transport-icon" title="Next exercise" onclick={skipItem}>{@render uiIcon("next")}
-</button>
-{/if}
-{#if visible("restart")}
-<button disabled={!enabled("restart")} data-part="Transport.Restart" type="button" class="transport-icon" title="Stop and reset this pass" onclick={resetPass}>{@render uiIcon("stop")}
-</button>
-{/if}
+<PlaybackActions playing={isPlaying} toggle={togglePlayback} previous={previousItem} next={skipItem} restart={resetPass} {visible} {enabled}>
+  {#snippet children(action)}
+    {@const primary=action.part==="Transport.PlayPause"}
+    <button type="button" data-part={action.part} disabled={action.disabled} class={primary?"play-button":"transport-icon"} title={action.title} onclick={action.onclick} aria-label={primary?(isPlaying?"Pause":"Play"):action.title}>
+      {@render uiIcon(action.icon)}
+    </button>
+  {/snippet}
+</PlaybackActions>
 {#if lab}
 {#if visible("speed")}
 <div class="speed-control">
-<Slider dataPart="Transport.Speed" label="Speed" hideLabel min={25} max={200} step={5} value={speed} unit="%" disabled={speedLocked} oninput={(value)=>changeSpeed(value)}/>
+<Slider dataPart="Transport.Speed" label="Speed" hideLabel {...playbackSpeedRange} value={speed} unit="%" disabled={speedLocked} oninput={(value)=>changeSpeed(value)}/>
 {#if visible("presets")}{@render speedPresets()}{/if}
 </div>
 {/if}
@@ -5250,6 +5612,19 @@ $effect(() => {
 {/if}
 </div>
 <style>
+#song-rhythm{position:fixed;inset:auto;margin:0;padding:0;width:min(640px,calc(100vw - 20px));box-sizing:border-box;overflow:visible;border:1px solid var(--border-subtle);border-radius:16px;background:var(--bg-interactive);color:var(--text-primary);font:var(--text-label) var(--font-body)}
+#song-rhythm::backdrop{background:transparent}
+#song-rhythm::before{content:"";position:absolute;top:-9px;left:var(--tip);width:16px;height:16px;transform:translateX(-50%) rotate(45deg);border-top:1px solid var(--border-subtle);border-left:1px solid var(--border-subtle);background:var(--bg-interactive)}
+.rhythm-inside{padding:18px 18px 10px;overflow:auto;max-height:inherit;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.rhythm-inside header,.rhythm-listen{display:flex;gap:14px;align-items:center;justify-content:space-between}
+.rhythm-inside header{justify-content:flex-end;margin-bottom:-12px}
+.rhythm-inside button{background:transparent;border:0;color:inherit;font-size:22px;cursor:pointer}
+.rhythm-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:12px}
+.rhythm-listen{border-top:1px solid var(--border-subtle);flex-wrap:wrap}
+.rhythm-listen :global(.picker){flex:1 1 260px;min-width:0}
+.rhythm-listen label{display:grid;gap:6px;color:var(--text-muted)}
+.rhythm-listen input{width:80px;background:var(--bg-surface);color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:10px}
+
 :global(*){box-sizing:border-box}:global(:root){font-family:var(--font-body);background:var(--bg-canvas);color:var(--text-primary)}:global(body){margin:0;min-width:320px;min-height:100vh;background:var(--bg-canvas)}:global(button),:global(input),:global(select){font:inherit}:global(button){color:inherit}:global(button:focus-visible),:global(select:focus-visible),:global(input:focus-visible),:global(canvas:focus-visible){outline:2px solid #86b4f4;outline-offset:2px}
 .practice-app{--surface:#20212a;--border:#363742;--muted:#9b9ca7;min-height:100vh;padding:8px 12px;background:linear-gradient(140deg,#1c1d26,#15161d);color:#eee}.practice-app.light{background:#f2f3f7;color:#222}.app-header{display:grid;grid-template-columns:auto minmax(100px,1fr) auto auto;align-items:center;gap:12px;min-height:50px;padding-bottom:7px}.app-mark{display:grid;place-items:center;width:42px;height:42px;border:1px solid #41424d;border-radius:12px;background:#292a34;text-decoration:none;font-size:24px}.header-stats{display:flex;gap:6px}.header-stats span{display:flex;align-items:center;gap:6px;padding:0 9px;height:36px;border:1px solid #33343f;border-radius:11px;background:#24252e;font-size:11px;white-space:nowrap}.header-actions{display:flex}.settings-toggle{height:37px;border:1px solid #474853;border-radius:10px;background:#292a34}.settings-toggle{width:36px;border:0;background:none;font-size:19px}.practice-layout{display:grid;gap:8px;max-width:1800px;margin:auto}.session-bar{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(220px,1fr);align-items:center;gap:8px;padding:6px 8px;border:1px solid #2d2e37;border-radius:10px;background:#20212a}.picker-tools{display:flex;align-items:center;gap:6px;min-width:0}.picker-tools select,.lane-options select{max-width:130px;height:31px;padding:0 7px;border:0;border-radius:8px;background:#2b2c36;color:inherit;font-size:10px}.segmented{display:flex;gap:2px;padding:3px;background:#181920;border-radius:12px}.segmented button{border:0;border-radius:10px;background:none;padding:6px 10px;color:var(--muted);transition:background-color 140ms ease,color 140ms ease}.segmented .segment-active{border-radius:10px;background:#383944;color:white}.picker-tools>button{padding:7px 9px;border:1px solid #383944;border-radius:8px;background:#292a34;white-space:nowrap}.lane-panel{padding:8px 10px 6px;border:1px solid #2d2e37;border-radius:12px;background:#20212a;min-width:0}.lane-heading{display:flex;align-items:center;gap:10px;min-height:26px}.lane-heading h1{margin:0;font-size:14px;font-weight:550}.ready-indicator{font-size:9px;color:#77bc92}.lane-options{display:flex;align-items:center;gap:12px;min-height:33px;overflow:auto}.lane-options label{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:10px;white-space:nowrap}.lane-legend{margin-left:auto;color:var(--muted);font-size:9px;white-space:nowrap}.highway-wrap{position:relative;overflow:hidden;border:1px solid #383944;border-radius:10px;background:#1c1d25}.highway-canvas{display:block;width:100%;height:clamp(165px,35vh,380px);cursor:pointer;touch-action:manipulation}.lane-position{display:flex;justify-content:space-between;padding-top:4px;color:var(--muted);font-size:9px}.roll-canvas{width:100%;height:12px;display:block;margin-top:3px;border:0;border-radius:8px;background:#292a34;touch-action:none}.bottom-controls{display:contents}.session-bar,.lane-panel{grid-column:1/-1}.player-panel{grid-column:span 9}.mic-panel{grid-column:span 3}.player-panel,.mic-panel{position:relative;min-height:65px;display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid #3a3b46;border-radius:14px;background:#20212a}.play-button{width:47px;height:47px;border:1px solid #45414f;border-radius:13px;background:#342e3d;font-size:18px}.speed-slider{position:relative;flex:1}.speed-slider input{width:100%;accent-color:#62ae89}.speed-slider output{position:absolute;right:0;top:-25px;padding:4px 8px;border:1px solid #3a3b46;border-radius:15px;background:#2a2b35;font-size:10px}.audio-bars{height:43px;flex:1;display:flex;align-items:end;gap:3px;border-left:1px solid #ddd;padding-left:5px}.audio-bars i{height:calc(20% + (var(--i,1)*1%));width:5%;background:#518dac}.audio-bars i:nth-child(3n){height:55%;background:#c99559}.audio-bars i:nth-child(4n){height:82%;background:#885fc0}.audio-bars i:nth-child(5n){height:95%;background:#c85562}.player-panel>button:not(.play-button){height:42px;padding:0 10px;border:1px solid #393a45;border-radius:9px;background:#282933}.option-active{color:var(--color-secondary)!important}.mic-panel{flex-direction:column;justify-content:center;gap:4px}.mic-panel>button{min-height:43px;display:flex;align-items:center;gap:8px;padding:5px 8px;border:1px solid #48434f;border-radius:11px;background:#302a39}.mic-panel>button span{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:#40384b}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.toast{position:fixed;z-index:20;bottom:12px;left:50%;transform:translateX(-50%);padding:8px 12px;border:1px solid #555;border-radius:8px;background:#292a34}
 @media(orientation:landscape) and (max-height:600px){.practice-app{padding:4px 8px}.app-header{min-height:37px;padding-bottom:3px}.app-mark{width:34px;height:34px}.header-stats span{height:29px}.settings-toggle{height:33px}.practice-layout{gap:6px}.lane-panel{padding:5px 7px}.lane-options{min-height:27px}.highway-canvas{height:clamp(120px,38vh,220px)}.player-panel{grid-column:span 8}.mic-panel{grid-column:span 4}.player-panel,.mic-panel{min-height:49px;padding:4px 7px}.play-button{width:37px;height:37px}.audio-bars{height:34px}.player-panel>button:not(.play-button){height:35px}.mic-panel>button{min-height:32px}}
@@ -5434,7 +5809,7 @@ $effect(() => {
 }
 @media(max-width:520px) and (orientation:portrait){
  .lab .lane-head{flex-wrap:wrap;row-gap:var(--space-1)}
- .lab .lane-head-options{flex:1 1 auto}
+ .lab .lane-head-options{flex:1 1 auto;flex-wrap:wrap;gap:var(--space-1)}
  .lab .lane-head .lane-position{flex:1 0 100%;justify-content:flex-end;margin-left:0}
 }
 .loop-markers button[data-part="Timeline.Start"],
@@ -5456,6 +5831,8 @@ $effect(() => {
 /* Deep Dark surfaces use the same semantic roles in both themes. */
 .practice-app.lab { background:var(--bg-canvas); color:var(--text-primary) }
 .lab :is(.session-bar,.player-panel,.mic-panel) { background:var(--bg-surface); border-color:var(--border-subtle) }
+.measure-jump{display:flex;align-items:center;gap:4px;flex:none;margin:0}
+.empty-stage{display:grid;place-items:center;height:100%;color:var(--text-muted)}
 .lab .lane-panel,.lab .highway-wrap { background:var(--bg-stage); border-color:var(--border-subtle) }
 .lab .segmented,.lab .player-panel>.roll-canvas { background:var(--bg-canvas); border-color:var(--border-subtle) }
 .lab .picker-tools :is(select,button:not(.segment-active)),.lab .player-panel>button:not(.play-button),.lab .loop-markers button,.lab .lane-head-options :is(input,select) {

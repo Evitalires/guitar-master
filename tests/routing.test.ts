@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { STYLEGUIDE_PATH, isStyleguidePath } from "../src/ui/routing";
+import { STYLEGUIDE_PATH, appRoute, isStyleguidePath } from "../src/ui/routing";
 
 describe("isStyleguidePath", () => {
   it("matches the standalone styleguide route with or without a trailing slash", () => {
@@ -24,4 +24,12 @@ describe("isStyleguidePath", () => {
   it("exposes the canonical route", () => {
     expect(STYLEGUIDE_PATH).toBe("/uistyleguide");
   });
+});
+
+it("reserves home for the placeholder and keeps both players and preview available", () => {
+  expect(appRoute("/")).toBe("home");
+  expect(appRoute("/", "?ui=preview")).toBe("styleguide");
+  expect(appRoute("/uistyleguide")).toBe("styleguide");
+  expect(appRoute("/practice-lab")).toBe("practice-lab");
+  expect(appRoute("/classic")).toBe("classic");
 });

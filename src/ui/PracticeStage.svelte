@@ -6,16 +6,28 @@ import type {
 import { practiceStartX } from "../renderer/highway-projection";
 import type { HighwaySong } from "../renderer/highway-songs";
 import { songHighwayScene, withDegreeRoot } from "../renderer/highway-songs";
+import type { PlaybackClock } from "../renderer/playback-clock";
 import { loopSection } from "../renderer/player-lab";
 import type { PracticePlayer } from "../renderer/practice-player";
 import { musicalGridFor, songRhythmChart } from "../renderer/rhythm-chart";
 import { landings } from "../renderer/tempo-ball";
+import ClassicTab from "./components/ClassicTab.svelte";
 import EngravedStage from "./components/EngravedStage.svelte";
 import HighwayCanvas from "./components/HighwayCanvas.svelte";
 import SongFretboard from "./components/SongFretboard.svelte";
 import { type Layer, type View, projectionClock } from "./practice";
 
+type Source =
+  | { player: PracticePlayer; now: () => number; chart?: never; clock?: never }
+  | {
+      player?: never;
+      now?: never;
+      chart: ReturnType<typeof songRhythmChart>;
+      clock: PlaybackClock;
+    };
+
 let {
+  revision,
   marks,
   badge,
   song,
@@ -25,15 +37,15 @@ let {
   colors,
   fretLabels,
   follow,
-  player,
   view,
   playing,
-  now,
   pitch,
   visible,
   tap,
   preview,
-}: {
+  ...input
+}: Source & {
+  revision: number;
   marks?: HighwayMarks;
   badge?: HighwayBadge;
   song: HighwaySong;
@@ -43,10 +55,8 @@ let {
   colors: "degree" | "layers";
   fretLabels: "name" | "degree" | "none";
   follow: "beat" | "notes";
-  player: PracticePlayer;
   view: View;
   playing: boolean;
-  now: () => number;
   pitch: "guitar" | "concert";
   visible: Record<Layer, boolean>;
   tap: () => void;
@@ -64,21 +74,26 @@ const instrumentHeight = $derived(
   Math.max(1, height - (staff ? scoreHeight : 0)),
 );
 const source = $derived(
-  player.usesSessionClock()
+  !input.player || input.player.usesSessionClock()
     ? song
-    : loopSection(song, player.start, player.end),
+    : loopSection(song, input.player.start, input.player.end),
 );
 const section = $derived(
   degreeRoot === "chord" ? source : withDegreeRoot(source, degreeRoot),
 );
-const clock = $derived(
-  projectionClock(
-    player.clock,
-    now,
-    player.usesSessionClock() ? song.loopBeats : undefined,
-  ),
-);
-const chart = $derived(songRhythmChart(section));
+// A paused seek changes the traversal without starting another animation loop.
+// Refresh the projection, preserving both the underlying clock and the Stage.
+const clock = $derived.by(() => {
+  void revision;
+  return input.player
+    ? projectionClock(
+        input.player.clock,
+        input.now,
+        input.player.usesSessionClock() ? song.loopBeats : undefined,
+      )
+    : projectionClock(input.clock, (stamp) => stamp);
+});
+const chart = $derived(input.chart ?? songRhythmChart(section));
 // Only the engraved staff also writes arrival notes; cues keep the attacks.
 const engravedChart = $derived(
   songRhythmChart(section, undefined, { arrivals: true }),
@@ -101,7 +116,9 @@ const musicalGrid = $derived(musicalGridFor(scene.grid, chart));
    <EngravedStage compact tabStartX={view==="staff-tab"?songStartX:undefined} stageOnly showFingeringControl staffPitch={pitch} {visible} chart={engravedChart} {clock} targets={view==="staff-tab"&&!visible.mirror?undefined:targets} {playing} chartMaxHeight={Math.max(1,scoreBudget)} {tempo} {tempoUnit} ariaLabel={song.title+" staff"}/>
   </div>
  {/if}
- {#if view==="staff-fret"}
+ {#if view==="classic"}
+  <ClassicTab refined detail chordNames song={section} {chart} {clock} {playing} {revision} {marks} height={instrumentHeight} hitLine={visible.hitLine}/>
+ {:else if view==="staff-fret"}
   <div data-part="Stage.Fretboard" style:--neck-limit={instrumentHeight+"px"}>
    <SongFretboard song={section} {playing} {clock} labelMode={fretLabels} colorMode={colors} ariaLabel={song.title+" fretboard"}/>
   </div>

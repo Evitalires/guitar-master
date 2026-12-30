@@ -33,6 +33,7 @@ import {
   type Strum,
   collectHighwayJumpTargets,
   scrollHighwayScene,
+  songPaintLayers,
 } from "./highway-mock";
 import {
   HIGHWAY_FRET_COUNT,
@@ -104,13 +105,13 @@ export interface SlabSpecimen {
 export const CHORD_CHEVRON_CYCLE_MS = 1800;
 
 /**
- * Chevron direction for a slab's strum badge. Down strums draw downward
- * liquid chevrons and up strums draw upward chevrons.
+ * The thickest string sits at the bottom of the Highway. A physical
+ * downstroke travels from bass to treble, upward on this screen.
  */
 export function chordChevronDirection(
   direction?: Strum["direction"],
 ): SlabChevronDirection {
-  return direction === "up" ? "up" : "down";
+  return direction === "up" ? "down" : "up";
 }
 
 /** Normalized 0..1 phase for the seamless chord chevron flow loop. */
@@ -237,7 +238,7 @@ export type PerformanceLabel =
   | "Early"
   | "Late"
   | "Wrong"
-  | "Correct!";
+  | "Perfect!";
 const PITCH_FONT = "700 15.6px system-ui, sans-serif";
 export function feedbackCenter(
   x: number,
@@ -266,7 +267,7 @@ export function drawPerformanceLabel(
   const tone =
     label === "Heard"
       ? PALETTE.textPrimary
-      : label === "Correct!"
+      : label === "Perfect!"
         ? PALETTE.colorSecondary
         : label === "Wrong"
           ? PALETTE.colorDanger
@@ -1827,11 +1828,17 @@ export function drawHighwayScene(
     return;
   }
 
-  const scene = scrollHighwayScene(
-    options.scene ?? HIGHWAY_MOCK_SCENE,
-    options.scroll ?? 0,
-  );
-  for (const chord of sortFarToNear(scene.chords)) {
+  const layers =
+    options.songLoopBeats && options.scene && options.showJumpArc === false
+      ? songPaintLayers(options.scene, options.scroll ?? 0)
+      : undefined;
+  const scene =
+    layers ??
+    scrollHighwayScene(
+      options.scene ?? HIGHWAY_MOCK_SCENE,
+      options.scroll ?? 0,
+    );
+  for (const chord of layers?.chords ?? sortFarToNear(scene.chords)) {
     if (chord.strum) continue;
     drawChordSlab(ctx, {
       projection,
@@ -2058,7 +2065,7 @@ export function drawHighwayScene(
       }
     }
   }
-  for (const note of sortFarToNear(notes)) {
+  for (const note of layers?.notes ?? sortFarToNear(notes)) {
     if (note.slabId) continue;
     for (const lap of laps) {
       const screenX = length

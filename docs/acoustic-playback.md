@@ -1,4 +1,6 @@
-# Practice Lab · guitarra acústica (candidato)
+# Practice Lab · guitarra acústica
+
+[M1.8 · Medición y escucha actuales](m18.md). El resto documenta la integración inicial.
 
 - Electric clean conserva el banco FreePats y el fallback original.
 - Steel-string: 15 muestras WAV de Martin HD28 (Jeff Learman, CC0).

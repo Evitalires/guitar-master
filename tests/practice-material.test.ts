@@ -140,7 +140,7 @@ test("Common Ground keeps all 32 bars and loop boundaries in the six strum patte
     "Em Em Am Am C C G G D Dsus2 Dsus4 D A Am A7 Am E5 E5 G5 G5 A5 A5 F F Cmaj7 Am7 Dm7 G7 C F G7 C".split(
       " ",
     );
-  for (const [i, pattern] of COMMON_PATTERNS.entries()) {
+  for (const [i, pattern] of COMMON_PATTERNS.slice(0, 6).entries()) {
     const score = commonGround(pattern);
     expect(score.chords).toEqual(harmony);
     expect(score).toMatchObject({

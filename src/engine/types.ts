@@ -68,6 +68,7 @@ export interface NoteEvent {
 }
 
 export interface ChordEvent {
+  readonly stroke?: "up" | "down";
   readonly kind: "chord";
   readonly beat: number;
   readonly duration: number;
@@ -85,11 +86,13 @@ export type QueueItemDraft =
       readonly type: "scale";
       readonly root: number; // 0..11
       readonly scale: ScaleName;
+      readonly pattern?: import("./rhythm-presets").GridName;
     }
   | {
       readonly type: "chord";
       readonly root: number; // 0..11
       readonly quality: ChordQualityId;
+      readonly pattern?: import("./rhythm-presets").GridName;
     };
 
 export type QueueItem = QueueItemDraft & { readonly id: string };

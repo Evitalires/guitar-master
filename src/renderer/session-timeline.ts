@@ -1,3 +1,5 @@
+import { varySong } from "../engine/song-rhythm";
+import { arrangeSong, arrangement } from "./accompaniment";
 /**
  * Unified Session Timeline (P2 · ADR-015).
  *
@@ -19,7 +21,14 @@ import type {
   ScaffoldingStage,
   TimelineEvent,
 } from "../engine/types";
-import { HIGHWAY_SONGS, type HighwaySong, exerciseSong } from "./highway-songs";
+import {
+  COMMON_GROUND,
+  COMMON_PATTERNS,
+  HIGHWAY_SONGS,
+  type HighwaySong,
+  commonGround,
+  exerciseSong,
+} from "./highway-songs";
 import { practiceSong } from "./practice-player";
 
 export type SessionSegmentKind = "scale" | "chord" | "song" | "drill";
@@ -106,7 +115,12 @@ export interface CompileSessionTimelineOptions {
   readonly songsScorable?: boolean;
 }
 
-function defaultResolveSong(songId: string): HighwaySong | undefined {
+function defaultResolveSong(
+  songId: string,
+  pattern?: string,
+): HighwaySong | undefined {
+  if (songId === COMMON_GROUND.id)
+    return commonGround(COMMON_PATTERNS.find((name) => name === pattern));
   return HIGHWAY_SONGS.find((song) => song.id === songId);
 }
 
@@ -343,7 +357,8 @@ function adaptSongEntry(
   options: CompileSessionTimelineOptions,
 ): SessionSegment {
   const resolver = options.resolveSong ?? defaultResolveSong;
-  const song = resolver(songId, pattern);
+  const source = arrangement(songId, pattern) ?? resolver(songId, pattern);
+  const song = source && varySong(arrangeSong(source, pattern), pattern);
   if (!song) {
     return makeSkippedSegment({
       entry,

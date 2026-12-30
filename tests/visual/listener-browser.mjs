@@ -13,7 +13,11 @@ const profile = await mkdtemp(join(tmpdir(), "gm-ls7-"));
 const done = Promise.withResolvers();
 const runId = randomUUID();
 const suite =
-  process.argv[3] === "tuner" ? "tuner-browser" : "listener-browser";
+  process.argv[3] === "rhythm"
+    ? "rhythm-browser"
+    : process.argv[3] === "tuner"
+      ? "tuner-browser"
+      : "listener-browser";
 const viewport = ["portrait", "landscape"].includes(process.argv[3])
   ? process.argv[3]
   : "desktop";
@@ -56,6 +60,13 @@ const child = spawn(
     "--no-first-run",
     "--no-default-browser-check",
     "--mute-audio",
+    ...(process.argv[4] === "touch"
+      ? [
+          "--touch-events=enabled",
+          "--blink-settings=primaryPointerType=2,availablePointerTypes=2",
+          "--force-prefers-reduced-motion",
+        ]
+      : []),
     "--autoplay-policy=no-user-gesture-required",
     "--window-size=1440,960",
     `--user-data-dir=${profile}`,

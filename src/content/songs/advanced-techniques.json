@@ -1,0 +1,91 @@
+{
+  "version": "1.3",
+  "id": "advanced-techniques",
+  "title": "Advanced techniques",
+  "root": "C",
+  "meter": [4, 4],
+  "bpm": 90,
+  "bars": [
+    {
+      "rhythm": [6, 6, 6, 6],
+      "tab": [
+        {
+          "shape": "-----5",
+          "gesture": {
+            "articulation": "hammer",
+            "targetFret": 7,
+            "arrival": 0.25,
+            "vibratoAt": 0.4
+          }
+        },
+        {
+          "shape": "----7-",
+          "gesture": {
+            "articulation": "bend",
+            "targetFret": 9,
+            "arrival": 0.5,
+            "release": 0.75
+          }
+        },
+        {
+          "shape": "---7--",
+          "gesture": {
+            "articulation": "bend",
+            "targetFret": 8,
+            "preBend": true,
+            "release": 0.6
+          }
+        },
+        {
+          "shape": "--5---",
+          "gesture": {
+            "articulation": "slide",
+            "targetFret": 9,
+            "start": 0.4,
+            "arrival": 0.75,
+            "vibratoAt": 0.8
+          }
+        }
+      ]
+    },
+    {
+      "rhythm": [3, 3, 3, 6, 3, 6],
+      "tab": [
+        {
+          "shape": "-----[12]",
+          "gesture": {
+            "articulation": "harmonic",
+            "harmonicKind": "natural"
+          }
+        },
+        {
+          "shape": "-----[12]",
+          "gesture": {
+            "articulation": "harmonic",
+            "harmonicKind": "artificial"
+          }
+        },
+        {
+          "shape": "-----[12]",
+          "gesture": {
+            "articulation": "harmonic",
+            "harmonicKind": "pinch"
+          }
+        },
+        {
+          "shape": "----5-",
+          "tremolo": 4
+        },
+        {
+          "shape": "dead",
+          "percussion": "body"
+        },
+        {
+          "shape": "dead",
+          "percussion": "slap"
+        }
+      ]
+    }
+  ],
+  "subtitle": "Bends, slides, harmonics, tremolo and percussion"
+}

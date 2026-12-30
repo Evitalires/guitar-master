@@ -398,6 +398,7 @@ export function runSessionAudio(
           attack.strum.direction,
           endMs / 1000,
           options.output,
+          attack.strum.percussion,
         );
       }
       const durationMs =

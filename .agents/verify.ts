@@ -105,12 +105,15 @@ export function reusable(
   hash: string,
   build: boolean,
   now: number,
+  content = false,
 ) {
   try {
     const receipt = JSON.parse(raw);
     return (
       receipt.hash === hash &&
-      receipt.check === true &&
+      (content
+        ? receipt.scope === "content" && receipt.check === false
+        : receipt.scope !== "content" && receipt.check === true) &&
       receipt.tests === true &&
       typeof receipt.build === "boolean" &&
       (!build || receipt.build === true) &&
@@ -127,19 +130,31 @@ function invalidateOnFailure<T>(root: string, inspect: () => T) {
   try {
     return inspect();
   } catch (error) {
-    const path = join(root, ".verification.local");
-    if (existsSync(path)) writeFileSync(path, "");
+    for (const receipt of [
+      ".verification.local",
+      ".verification-content.local",
+    ]) {
+      const path = join(root, receipt);
+      if (existsSync(path)) writeFileSync(path, "");
+    }
     throw error;
   }
 }
 
 export function verify(
   root: string,
-  build: boolean,
+  requestedBuild: boolean,
   mode: "fresh" | "stop" | "confirm" = "fresh",
   split = false,
+  full = false,
 ) {
-  const path = join(root, ".verification.local");
+  const plan = workspacePlan(root);
+  const build = requestedBuild || plan === "build";
+  const content = !build && !full && plan === "content";
+  const path = join(
+    root,
+    content ? ".verification-content.local" : ".verification.local",
+  );
   const { state, hash } = invalidateOnFailure(root, () => ({
     state: validateState(root),
     hash: fingerprint(root, split),
@@ -147,7 +162,7 @@ export function verify(
   if (
     mode !== "fresh" &&
     existsSync(path) &&
-    reusable(readFileSync(path, "utf8"), hash, build, Date.now())
+    reusable(readFileSync(path, "utf8"), hash, build, Date.now(), content)
   ) {
     if (mode === "confirm")
       console.log("Receipt matched. State checked, no commands rerun.");
@@ -159,12 +174,29 @@ export function verify(
   const started = performance.now();
   if (split && process.versions.bun)
     throw Error("Use node .agents/verify.ts --split");
-  const groups = split ? splitTests(root) : undefined;
+  const groups = content
+    ? {
+        app: [
+          "playlist-content",
+          "playlist",
+          "playlist-playback",
+          "playlist-presets",
+          "session-timeline",
+        ].map((name) => `./tests/${name}.test.ts`),
+        harness: [] as string[],
+      }
+    : split
+      ? splitTests(root)
+      : undefined;
+  if (content && mode !== "stop")
+    console.log(
+      "Content only · song and playlist validation and focused regressions",
+    );
   const commands = [
-    ["run", "check"],
+    ...(content ? [] : [["run", "check"]]),
     ["test", ...(groups?.app ?? [])],
   ];
-  if (groups)
+  if (groups?.harness.length)
     commands.push([
       "--test",
       "--test-reporter=tap",
@@ -224,7 +256,8 @@ export function verify(
     path,
     JSON.stringify({
       hash,
-      check: true,
+      scope: content ? "content" : "full",
+      check: !content,
       tests: true,
       build,
       time: Date.now(),
@@ -236,6 +269,18 @@ export function verify(
 }
 
 export function stopPlan(changes: string[]) {
+  const files = changes.filter(Boolean);
+  // Only regular additions and edits. Deletions, renames and mixed work
+  // require full checks, including callers that import a removed fixture.
+  if (
+    files.length &&
+    files.every((line) =>
+      /^(?: M|M |MM|A |AM|\?\?) (?:src\/content\/(?:songs|presets|progressions|exercises)\/[a-z0-9_-]+|tests\/visual\/(?:fret-check|listener-guitar|p3-transition-matrix))\.json$/.test(
+        line,
+      ),
+    )
+  )
+    return "content";
   if (changes.some((line) => /src\/(audio|workers|renderer)\//.test(line)))
     return "build";
   if (
@@ -247,11 +292,15 @@ export function stopPlan(changes: string[]) {
   return "state";
 }
 
-export function verifyStop(root: string) {
+function workspacePlan(root: string) {
   const changes = git(root, ["status", "--porcelain", "-z", "-uall"]).split(
     "\0",
   );
-  const plan = stopPlan(changes);
+  return stopPlan(changes);
+}
+
+export function verifyStop(root: string) {
+  const plan = workspacePlan(root);
   if (plan === "state") {
     invalidateOnFailure(root, () => validateState(root));
     return;
@@ -270,4 +319,5 @@ if (import.meta.main)
     process.argv.includes("--build"),
     process.argv.includes("--confirm") ? "confirm" : "fresh",
     process.argv.includes("--split"),
+    process.argv.includes("--full"),
   );

@@ -1,4 +1,5 @@
 <script lang="ts">
+import { IN_TUNE } from "../../engine/tuner";
 export type TunerState = "flat" | "in-tune" | "sharp";
 
 interface Props {
@@ -25,7 +26,7 @@ const RADIUS = 88;
 const NEEDLE_LENGTH = 78;
 
 const resolvedState = $derived<TunerState>(
-  state ?? (cents < -3 ? "flat" : cents > 3 ? "sharp" : "in-tune"),
+  state ?? (cents < -IN_TUNE ? "flat" : cents > IN_TUNE ? "sharp" : "in-tune"),
 );
 const clampedCents = $derived(Math.max(-50, Math.min(50, cents)));
 const needleAngle = $derived((clampedCents / 50) * 60);

@@ -124,7 +124,15 @@ export function practiceHints(root: HTMLElement, enabled: boolean) {
     (e) => {
       hide();
       const el = target(e);
-      if (!el?.matches(":focus-visible")) return;
+      // Tabs and category filters already expose their name and selection. An automatic hint
+      // here would obscure the queue or search input on dialog entry.
+      if (
+        !el?.matches(":focus-visible") ||
+        el.matches(
+          '[role="tab"][data-part^="Routine."], [data-part^="Routine.Filter."]',
+        )
+      )
+        return;
       const b = el.getBoundingClientRect();
       show(el, b.left + b.width / 2, b.top);
     },

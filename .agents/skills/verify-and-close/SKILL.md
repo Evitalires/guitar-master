@@ -6,7 +6,13 @@ description: >-
 
 # Verificación y continuidad
 
-Ejecuta pruebas específicas durante el trabajo. Tras la última edición usa `bun run verify`. Añade `--build` al cerrar fase o modificar audio, workers o renderer. Aplica los criterios de [docs/test.md](../../../docs/test.md), incluidas las comprobaciones manuales pertinentes.
+Ejecuta pruebas específicas durante el trabajo. Tras la última edición usa `bun run verify`. Elige el nivel más alto aplicable. El verificador y el control de salida comparten el plan y separan los comprobantes de contenido de los completos.
+
+1. **Solo contenido.** Si todos los cambios de Git son altas o modificaciones de JSON de canciones o Playlist en `src/content/{songs,presets,progressions,exercises}/` (nombre simple en minúsculas, dígitos, guion o guion bajo) o en `tests/visual/{fret-check,listener-guitar,p3-transition-matrix}.json`, el comando valida entradas, identidad, importación y timeline y ejecuta las regresiones de Playlist, reproducción y presets. Las [canciones](../../../src/content/songs/README.md) se descubren automáticamente y se validan en TAB, pentagrama y Playlist. Las otras rutas de datos no registran automáticamente elementos en la interfaz.
+2. **Funcional.** Cambios de código (incluidos presets en TypeScript), UI, configuración, borrados, renombres y cambios mixtos requieren check y suite completa. `bun run verify --full` fuerza esta cobertura. Conserva las pruebas visuales y de accesibilidad pertinentes.
+3. **Arquitectura y cierre.** Usa `bun run verify --build` para arquitectura, audio, DSP, transporte, workers, renderer y cualquier cierre de fase o hito. Audio, workers y renderer fuerzan el build por ruta. Ejecuta además los escenarios de navegador aplicables, incluido Mock Loop cuando corresponda. Registra por separado la evidencia física pendiente.
+
+Aplica los criterios de [docs/test.md](../../../docs/test.md), incluidas las comprobaciones manuales pertinentes.
 
 Si el entorno impide que Bun lea .agents, usa `node .agents/verify.ts --split` con el mismo requisito de build. Mantén los permisos y toda la cobertura. Si el lanzador falla, ejecuta por separado `bun run check`, `bun test` y, cuando corresponda, `bun run build`. Comunica lo que no pudiste verificar. El diagnóstico local queda en `.verification-error.local`. Reserva `--confirm` para comprobar una ejecución ya realizada.
 

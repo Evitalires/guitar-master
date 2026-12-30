@@ -17,6 +17,12 @@ Elige el método según la tarea. Busca los símbolos relevantes y consulta solo
 
 ## Verificación
 
-Tras la última edición ejecuta `bun run verify` (check y tests). Añade `--build` al cerrar una fase o tocar audio, workers o renderer. Cumple las pruebas aplicables de docs/test.md. Tras dos fallos del mismo problema, incluso al cambiar de modelo, detente y aplica el cortafuegos. Consulta verify-and-close para alternativas y bloqueos.
+Tras la última edición ejecuta `bun run verify`. Aplica el nivel más alto del cambio según [la política de verificación](.agents/skills/verify-and-close/SKILL.md).
+
+- Solo [canciones](src/content/songs/README.md) y datos de Playlist admitidos en JSON · validación de contenido y regresiones focalizadas automáticas.
+- Funcionalidad, código, configuración o cambios mixtos · check y suite completa. Usa `--full` para forzar ese nivel.
+- Arquitectura, audio, DSP, transporte, workers o renderer · `bun run verify --build` y pruebas de navegador aplicables. Todo cierre de fase o hito requiere `--build`, incluso si solo cambió contenido.
+
+Cumple las pruebas aplicables de docs/test.md. Tras dos fallos del mismo problema, incluso al cambiar de modelo, detente y aplica el cortafuegos. Consulta verify-and-close para alternativas y bloqueos.
 
 Informa del resultado y de lo pendiente. Actualiza docs/current.md si cambia el estado del proyecto. Reserva docs/progress.md para hitos, cambios de fase y bloqueos, y docs/lessons.md para incidentes con aprendizaje reutilizable.

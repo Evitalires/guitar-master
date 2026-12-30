@@ -9,8 +9,8 @@
 export type AccidentalPreference = "sharp" | "flat";
 export type Clef = "treble" | "bass";
 
-/** Note value denominator: 1 = whole, 2 = half, 4 = quarter, 8, 16. */
-export type NoteValue = 1 | 2 | 4 | 8 | 16;
+/** Note value denominator: 1 = whole, 2 = half, 4 = quarter, 8, 16, 32. */
+export type NoteValue = 1 | 2 | 4 | 8 | 16 | 32;
 
 export interface NotationNote {
   readonly kind: "note";

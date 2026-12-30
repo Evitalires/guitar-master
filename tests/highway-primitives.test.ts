@@ -28,15 +28,15 @@ describe("detected pitch feedback", () => {
     expect(performanceText("Heard", heard.heardPitches?.get("a"))).toBe(
       "Heard · A3",
     );
-    const fixed = recordVerdict(heard, 1, ["a"], "Correct!", "A2");
-    expect(fixed.labels?.get("a")).toBe("Correct!");
+    const fixed = recordVerdict(heard, 1, ["a"], "Perfect!", "A2");
+    expect(fixed.labels?.get("a")).toBe("Perfect!");
     expect(fixed.heardPitches?.get("a")).toBe("A2");
   });
   it("updates the pitch with its verdict and clears it on a new lap or tap", () => {
     const wrong = recordVerdict(undefined, 0, ["n"], "Wrong", "G4");
     expect(wrong.heardPitches?.get("n")).toBe("G4");
     const hit = recordHighwayMark(wrong, 0, "n", "hit", 10);
-    const corrected = recordVerdict(hit, 0, ["n"], "Correct!", "G3");
+    const corrected = recordVerdict(hit, 0, ["n"], "Perfect!", "G3");
     expect(
       recordVerdict(corrected, 0, ["n"], "Wrong", "A3").heardPitches?.get("n"),
     ).toBe("G3");
@@ -44,12 +44,12 @@ describe("detected pitch feedback", () => {
       0,
     );
     expect(
-      recordHighwayMark(wrong, 0, "n", "hit", 10, "Correct!").heardPitches
+      recordHighwayMark(wrong, 0, "n", "hit", 10, "Perfect!").heardPitches
         ?.size,
     ).toBe(0);
   });
   it("keeps the octave and leaves chords without an inferred pitch", () => {
-    expect(performanceText("Correct!", "G3")).toBe("Correct! · G3");
+    expect(performanceText("Perfect!", "G3")).toBe("Perfect! · G3");
     expect(performanceText("Wrong", "G4")).toBe("Wrong · G4");
     expect(performanceText("Early")).toBe("Early");
   });
@@ -90,7 +90,7 @@ describe("hit press animation", () => {
         label,
       );
       expect(
-        recordVerdict(marks, 3, ["next"], "Correct!").labels?.has("slab"),
+        recordVerdict(marks, 3, ["next"], "Perfect!").labels?.has("slab"),
       ).toBe(false);
     }
   });
@@ -146,8 +146,8 @@ describe("hit press animation", () => {
       state: "missed",
       press: undefined,
     });
-    const fixed = recordHighwayMark(missed, 0, "a", "hit", 120, "Correct!");
-    expect(fixed.labels?.get("a")).toBe("Correct!");
+    const fixed = recordHighwayMark(missed, 0, "a", "hit", 120, "Perfect!");
+    expect(fixed.labels?.get("a")).toBe("Perfect!");
     expect(highwayMark(fixed, "a", 0, 210, false)?.press).toBe(1);
     const next = recordHighwayMark(fixed, 1, "b", "missed", 300);
     expect(highwayMark(next, "a", 1, 310, false)).toBeUndefined();
@@ -190,10 +190,10 @@ describe("hit press animation", () => {
 });
 
 describe("chord slab chevrons", () => {
-  it("follows the strum direction and defaults to down", () => {
-    expect(chordChevronDirection("up")).toBe("up");
-    expect(chordChevronDirection("down")).toBe("down");
-    expect(chordChevronDirection()).toBe("down");
+  it("maps physical strokes onto bass-bottom strings and defaults to a downstroke", () => {
+    expect(chordChevronDirection("up")).toBe("down");
+    expect(chordChevronDirection("down")).toBe("up");
+    expect(chordChevronDirection()).toBe("up");
   });
 
   it("funnels every chord slab through one shared liquid chevron face", async () => {
@@ -233,9 +233,10 @@ describe("chord slab chevrons", () => {
     // ghosted slab and never apply a second opacity layer.
     const sceneStart = primitives.indexOf("if (length && options.scene) {");
     const sceneEnd = primitives.indexOf(
-      "for (const note of sortFarToNear",
+      "for (const note of layers?.notes ?? sortFarToNear",
       sceneStart,
     );
+    expect(sceneEnd).toBeGreaterThan(sceneStart);
     const scene = primitives.slice(sceneStart, sceneEnd);
     expect(scene).toContain('result?.state === "ghost" ? "ghosted"');
     expect(scene).toContain("screenX,");

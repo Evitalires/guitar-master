@@ -1,3 +1,8 @@
+import {
+  type GridName,
+  isChordPattern,
+  isScalePattern,
+} from "./rhythm-presets";
 import { CHORD_TYPES, ROOT_NAMES, SCALE_FORMULAS } from "./theory";
 import type {
   ChordQualityId,
@@ -48,6 +53,7 @@ export interface ScaleArtifact {
   readonly category: "scale";
   readonly root: number; // 0..11
   readonly scale: ScaleName;
+  readonly pattern?: GridName;
   readonly title?: string;
   readonly subtitle?: string;
   readonly stage?: ScaffoldingStage;
@@ -58,6 +64,7 @@ export interface ChordArtifact {
   readonly category: "chord";
   readonly root: number; // 0..11
   readonly quality: ChordQualityId;
+  readonly pattern?: GridName;
   readonly title?: string;
   readonly subtitle?: string;
   readonly config?: PlaylistArtifactPlaybackConfig;
@@ -560,9 +567,9 @@ export function playlistEntryArtifactKey(artifact: PlaylistArtifact): string {
     case "song":
       return `song:${artifact.songId}:${artifact.pattern ?? ""}`;
     case "scale":
-      return `scale:${artifact.root}:${artifact.scale}:${artifact.stage ?? ""}`;
+      return `scale:${artifact.root}:${artifact.scale}:${artifact.stage ?? ""}${artifact.pattern ? `:${artifact.pattern}` : ""}`;
     case "chord":
-      return `chord:${artifact.root}:${artifact.quality}`;
+      return `chord:${artifact.root}:${artifact.quality}${artifact.pattern ? `:${artifact.pattern}` : ""}`;
     default:
       return `${artifact.category}:${artifact.drillId}`;
   }
@@ -577,6 +584,7 @@ export function queueItemToPlaylistEntry(item: QueueItem): PlaylistEntry {
         category: "scale",
         root: item.root,
         scale: item.scale,
+        ...(item.pattern ? { pattern: item.pattern } : {}),
       },
     };
   }
@@ -586,6 +594,7 @@ export function queueItemToPlaylistEntry(item: QueueItem): PlaylistEntry {
       category: "chord",
       root: item.root,
       quality: item.quality,
+      ...(item.pattern ? { pattern: item.pattern } : {}),
     },
   };
 }
@@ -601,6 +610,7 @@ export function playlistEntryToQueueItem(
       type: "scale",
       root: artifact.root,
       scale: artifact.scale,
+      ...(artifact.pattern ? { pattern: artifact.pattern } : {}),
     };
   }
   if (artifact.category === "chord") {
@@ -609,6 +619,7 @@ export function playlistEntryToQueueItem(
       type: "chord",
       root: artifact.root,
       quality: artifact.quality,
+      ...(artifact.pattern ? { pattern: artifact.pattern } : {}),
     };
   }
   return null;
@@ -669,12 +680,16 @@ function isValidQueueItemDraft(value: unknown): value is QueueItemDraft {
   if (!isValidRoot(obj.root)) return false;
   if (obj.type === "scale") {
     return (
-      typeof obj.scale === "string" && Object.hasOwn(SCALE_FORMULAS, obj.scale)
+      (obj.pattern === undefined || isScalePattern(obj.pattern)) &&
+      typeof obj.scale === "string" &&
+      Object.hasOwn(SCALE_FORMULAS, obj.scale)
     );
   }
   if (obj.type === "chord") {
     return (
-      typeof obj.quality === "string" && Object.hasOwn(CHORD_TYPES, obj.quality)
+      (obj.pattern === undefined || isChordPattern(obj.pattern)) &&
+      typeof obj.quality === "string" &&
+      Object.hasOwn(CHORD_TYPES, obj.quality)
     );
   }
   return false;
@@ -709,6 +724,7 @@ export function isValidPlaylistArtifact(
     case "scale":
       return (
         isValidRoot(obj.root) &&
+        (obj.pattern === undefined || isScalePattern(obj.pattern)) &&
         typeof obj.scale === "string" &&
         Object.hasOwn(SCALE_FORMULAS, obj.scale) &&
         (obj.title === undefined || typeof obj.title === "string") &&
@@ -720,6 +736,7 @@ export function isValidPlaylistArtifact(
     case "chord":
       return (
         isValidRoot(obj.root) &&
+        (obj.pattern === undefined || isChordPattern(obj.pattern)) &&
         typeof obj.quality === "string" &&
         Object.hasOwn(CHORD_TYPES, obj.quality) &&
         (obj.title === undefined || typeof obj.title === "string")

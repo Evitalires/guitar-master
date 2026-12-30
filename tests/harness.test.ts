@@ -18,6 +18,7 @@ import {
   fingerprint,
   reusable,
   splitTests,
+  stopPlan,
   verify,
   verifyStop,
 } from "../.agents/verify.ts";
@@ -723,6 +724,66 @@ function withVerificationProject(run: (root: string) => void) {
     run(root);
   });
 }
+test("only data-only playlist edits qualify for the focused gate", () => {
+  const preset = "?? src/content/presets/blues.json";
+  const song = "?? src/content/songs/study-1.json";
+  expect(stopPlan([song])).toBe("content");
+  expect(stopPlan([song, " M src/App.svelte"])).toBe("check");
+  expect(stopPlan([" D src/content/songs/study-1.json"])).toBe("check");
+  expect(stopPlan([song, " M src/renderer/song-content.ts"])).toBe("build");
+  expect(stopPlan([preset, " M tests/visual/fret-check.json", ""])).toBe(
+    "content",
+  );
+  expect(stopPlan(["A  src/content/progressions/a.json"])).toBe("content");
+  expect(stopPlan([" D tests/visual/listener-guitar.json"])).toBe("check");
+  expect(stopPlan(["R  src/content/exercises/new.json", "old.json"])).toBe(
+    "check",
+  );
+  expect(stopPlan([preset, " M src/engine/playlist-presets.ts"])).toBe("check");
+  expect(stopPlan([preset, " M src/audio/example.ts"])).toBe("build");
+  expect(stopPlan([" M package.json"])).toBe("check");
+});
+
+test("content verification reuses only its own receipt and cannot replace a build", () => {
+  withVerificationProject((root) => {
+    mkdirSync(join(root, "tests"));
+    for (const name of [
+      "playlist-content",
+      "playlist",
+      "playlist-playback",
+      "playlist-presets",
+      "session-timeline",
+    ]) {
+      copyFileSync(
+        join(root, "tiny.test.ts"),
+        join(root, "tests", `${name}.test.ts`),
+      );
+    }
+    const git = (...args: string[]) =>
+      expect(spawnSync("git", args, { cwd: root }).status).toBe(0);
+    git("add", ".");
+    git(
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "commit",
+      "--no-gpg-sign",
+      "-qm",
+      "fixture",
+    );
+    mkdirSync(join(root, "src/content/exercises"), { recursive: true });
+    writeFileSync(join(root, "src/content/exercises/a.json"), "{}");
+    const ran = () => readFileSync(join(root, "ran.local"), "utf8");
+    verifyStop(root);
+    expect(ran()).toBe("ttttt");
+    verifyStop(root);
+    expect(ran()).toBe("ttttt");
+    verify(root, true, "confirm");
+    expect(ran()).toBe("tttttcttttttb");
+  });
+});
+
 test("real receipt reuse rechecks state, build coverage and tracked and untracked inputs", () => {
   withVerificationProject((root) => {
     const ran = () => readFileSync(join(root, "ran.local"), "utf8");

@@ -567,6 +567,12 @@ export class CaptureAnalyzer {
             (!result.reading ||
               result.clarity < 0.9 ||
               Math.abs(result.reading.cents) > 35 ||
+              // A partial attack can briefly land just inside the pitch gate.
+              // Let borderline notes fill the analysis window before scoring.
+              (!this.study &&
+                !this.tuning &&
+                Math.abs(result.reading.cents) >= 25 &&
+                this.nextFrame - onset < WINDOW) ||
               (!this.study &&
                 !this.tuning &&
                 this.nextFrame - onset < this.rate * 0.13 &&

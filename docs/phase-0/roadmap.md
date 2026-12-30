@@ -1,5 +1,13 @@
 # Plan de ejecución después de Fase 0
 
+[Prioridades de Practice Lab y estado de M1.6](../m16-classic-tab.md)
+
+[Practice Lab](../practice-lab.md) es el reproductor principal en `/practice-lab`. La portada `/` queda provisional y `/classic` conserva la interfaz anterior. DEV-1 queda aplazado en [D14](../backlog.md#herramientas-de-desarrollo).
+
+[M4.1 · Composiciones compartidas](../m41.md) · Contratos entre Styleguide y Practice Lab.
+
+[Registro de iniciativas aplazadas](../backlog.md) · Prioridades, dependencias y condiciones de reanudación.
+
 Numeración del nuevo ciclo de consolidación. Conservar el [historial anterior](../archive/progress-history.md). Las salidas son comprobaciones futuras y no declaraciones de funcionalidad existente.
 
 Consultar los [tickets por fase de la evaluación del 16 de diciembre](tickets.md) para ver prioridades propuestas, dependencias, pruebas y descartes. Se mantiene la secuencia y los criterios de salida de esta tabla.
@@ -82,11 +90,11 @@ Iniciativa transversal de cola y biblioteca unificadas para Practice Lab y `/` (
 | `PL-P4` | Modal Queue | `<dialog>` nativo con pestañas doradas `Queue`/`Library`, iconos Search/Close desnudos, fila actual, filas próximas, drag-and-drop vertical, controles accesibles, eliminación, confirmación de vaciado, `Add exercises` y `Done` | Aprobado 2026-12-23 |
 | `PL-P5` | Library | Catálogo unificado (canciones, escalas, acordes, estudios, electivas y categorías faltantes `Rhythms`/`Warm-ups`), accesos rápidos con colores/iconos, búsqueda, filtros, filas de resultado, duplicados y estados vacío/sin resultados | Aprobado 2026-12-23 |
 | `PL-P6` | Integración Practice Lab y Styleguide | Integrar `Scale`, `Chord` y `Song`, Playlist compartida entre pestañas, reutilización de componentes de producción, sección `12` en `StyleguideView.svelte` y consistencia visual | Aprobado visualmente |
-| `PL-P7` | Aseguramiento de calidad | Accesibilidad, responsive, teclado, táctil, consistencia visual, regresiones, reconciliación documental y `bun run verify --build` | Pendiente |
-| `PL-P8` | Revisión arquitectónica final | Inspección independiente completa, verificación de continuidad/persistencia/migración/criterios visuales y funcionales, simplificación, actualización final del roadmap e informe de aceptación | Pendiente |
+| `PL-P7` | Aseguramiento de calidad | Accesibilidad, responsive, teclado, táctil, consistencia visual, regresiones, reconciliación documental y `bun run verify --build` | [M3](../m3.md) · Visual aprobado y pruebas de navegador |
+| `PL-P8` | Revisión arquitectónica final | Inspección independiente completa, verificación de continuidad/persistencia/migración/criterios visuales y funcionales, simplificación, actualización final del roadmap e informe de aceptación | [M3](../m3.md) · Revisión independiente aprobada |
 
 - **Verificación requerida:** `bun run verify` al cerrar cada fase de código y `bun run verify --build` al cerrar `PL-P2` (toca reproducción/renderer), `PL-P7` y `PL-P8`; pruebas focalizadas de dominio/regresión en `tests/`; revisión visual en navegador para `PL-P3`–`PL-P7` (especialmente Styleguide, escritorio y móvil horizontal/vertical, tema oscuro/claro) con aprobación humana explícita antes de dar por cerrada la integración visual.
-- **Trabajo restante:** ejecutar `PL-P3` a `PL-P8`, cada una bajo autorización explícita del usuario.
+- **Trabajo restante:** [M4](../m4.md) solo rendimiento de renderizado. Dispositivos y accesibilidad aplazados. Guitarra en M5.
 
 ## Iniciativa · Practice Lab — Unified Session Timeline
 

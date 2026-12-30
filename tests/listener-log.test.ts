@@ -179,3 +179,31 @@ test("study gaps distinguish silence, weak input, calibration and excluded targe
     ["calibrating", "outside range"],
   ]);
 });
+test("a borderline attack must settle before awarding a pitch verdict", () => {
+  for (const rate of [44100, 48000]) {
+    for (const cents of [0, 33, 43, -43]) {
+      const analyzer = new CaptureAnalyzer(rate, false);
+      const start = 96 * 1024;
+      analyzer.push(new Float32Array(start), 0, () => {});
+      const attacks: DspAnalysisMessage[] = [];
+      let phase = 0;
+      const pluck = Float32Array.from(
+        { length: Math.round(rate * 0.19) },
+        (_, i) => {
+          const offset = i < 3072 ? Math.sign(cents) * 30 : cents;
+          phase += (2 * Math.PI * midiToFrequency(40 + offset / 100)) / rate;
+          return 0.12 * Math.cos(phase);
+        },
+      );
+      analyzer.push(pluck, start, (f) => {
+        if (f.attackSample !== null) attacks.push(f);
+      });
+      expect(attacks).toHaveLength(1);
+      expect(attacks[0]?.attackSample).toBe(start);
+      expect(attacks[0]?.reading?.nearestMidi).toBe(40);
+      expect(Math.abs(attacks[0]?.reading?.cents ?? 100) <= 35).toBe(
+        Math.abs(cents) <= 35,
+      );
+    }
+  }
+});

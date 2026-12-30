@@ -316,7 +316,7 @@ async function run() {
   const proto = win.CanvasRenderingContext2D.prototype;
   const drawText = proto.fillText;
   proto.fillText = function (text, ...args) {
-    if (/^(Heard|Wrong|Correct!|Early|Late)( · |$)/.test(text))
+    if (/^(Heard|Wrong|Perfect!|Early|Late)( · |$)/.test(text))
       canvasLabels.add(text);
     drawText.call(this, text, ...args);
   };
@@ -331,7 +331,7 @@ async function run() {
   tone(first.midi);
   await until(() => cue() === "Correct", "Corrected pitch-only cue", 1200);
   await until(
-    () => canvasLabels.has(`Correct! · ${pitchLabel(first.midi)}`),
+    () => canvasLabels.has(`Perfect! · ${pitchLabel(first.midi)}`),
     "Corrected highway label",
     1000,
   );
@@ -358,6 +358,40 @@ async function run() {
   const pause = `${play}[aria-label="Pause"]`;
   click(app, play);
   await until(() => app.querySelector(pause), "Resume after report");
+  const selector = app.querySelector<HTMLSelectElement>(
+    '[aria-label="Musical view"]',
+  );
+  if (!selector || Array.from(selector.options).some((o) => o.value === "lane"))
+    throw Error("Unexpected Practice Lab view list");
+  const prior = selector.value;
+  selector.value = "classic";
+  selector.dispatchEvent(new win.Event("change", { bubbles: true }));
+  await until(
+    () => app.querySelector('[data-part="ClassicTab"] .fret'),
+    "Classic TAB positions",
+  );
+  const row = app.querySelector(
+    '[data-part="ClassicTab"].refined [data-part="ClassicTrack"]',
+  );
+  if (!row || !row.querySelector(".fret") || !row.closest(".detailed"))
+    throw Error("Missing refined Classic TAB track");
+  const initialX = row?.getAttribute("transform");
+  await until(
+    () => row?.getAttribute("transform") !== initialX,
+    "Scrolling Classic TAB",
+  );
+  if (
+    !app.querySelector(pause) ||
+    app.querySelector('[data-part="Stage.Lane"]')
+  )
+    throw Error("Classic TAB lost playback");
+  selector.value = prior;
+  selector.dispatchEvent(new win.Event("change", { bubbles: true }));
+  await until(
+    () => !app.querySelector('[data-part="ClassicTab"]'),
+    "Return from Classic TAB",
+  );
+  await report("Classic TAB · scrolling and live view change");
   const seek = app.querySelector('[data-part="Timeline.Seek"]');
   if (!seek) throw Error("Missing seek");
   seek.dispatchEvent(
@@ -692,13 +726,40 @@ async function run() {
           () => canvasLabels.has("Heard · E2"),
           "Neutral pitch label",
           1100,
-        );
-        if (canvasLabels.has("Wrong · E2") || canvasLabels.has("Correct! · E2"))
+        ).catch(async (error: unknown) => {
+          const observed = [...canvasLabels].filter((t) =>
+            /Heard|Wrong|Perfect|Late|Early/.test(t),
+          );
+          const input = {
+            observed,
+            cue: cue(),
+            state: source.state,
+            rate: source.sampleRate,
+            track: stream.stream.getAudioTracks()[0]?.readyState,
+            view: app
+              .querySelector('[data-part="Stage"]')
+              ?.getAttribute("data-view"),
+          };
+          click(app, play);
+          await diagnostics();
+          action(app, "Download JSON")?.click();
+          if (!exported) throw error;
+          const loop = JSON.parse(await exported.text()).loops[0];
+          await report(
+            JSON.stringify({
+              ...input,
+              attempts: loop?.attempts,
+              target: loop?.notes?.[0],
+            }),
+          );
+          throw error;
+        });
+        if (canvasLabels.has("Wrong · E2") || canvasLabels.has("Perfect! · E2"))
           throw Error("Detuned note received a verdict");
         await sleep(300);
         tone(40);
         await until(
-          () => canvasLabels.has("Correct! · E2"),
+          () => canvasLabels.has("Perfect! · E2"),
           "Neutral pitch correction",
           1000,
         );
@@ -745,7 +806,7 @@ async function run() {
         bassReport.notes[0]?.outcome !== "pitch only"
       )
         throw Error("Neutral event disagrees with pitch report");
-      await report("Heard · E2 → Correct! · E2, first attempt unscored");
+      await report("Heard · E2 → Perfect! · E2, first attempt unscored");
       continue;
     }
     if (
@@ -765,6 +826,63 @@ async function run() {
           : `One bass pluck · upper octave → E2 after ${delay}s · one confirmed report entry`,
     );
   }
+  click(app, '[data-part="Settings.Close"]');
+  await sleep(100);
+  click(app, '[data-part="Playlist.Clear"]');
+  await sleep(100);
+  click(app, '[data-part="Session.Type.Song"]');
+  await sleep(80);
+  const chooseRhythm = async (selector: string, value: string) => {
+    const el = app.querySelector<HTMLSelectElement>(selector);
+    if (!el) throw Error(selector);
+    el.value = value;
+    if (el.value !== value) throw Error(`Missing rhythm option ${value}`);
+    el.dispatchEvent(new win.Event("change", { bubbles: true }));
+    await sleep(100);
+  };
+  await chooseRhythm('[data-part="Session.Song"]', "let-ring-68");
+  click(app, '[data-part="Session.Rhythm"]');
+  await until(
+    () => app.querySelector('[aria-label="Song preview"]'),
+    "Song rhythm dialog",
+  );
+  await chooseRhythm(
+    '[data-part="Session.RhythmChoice"] select',
+    "Pulse accents",
+  );
+  click(app, '[aria-label="Close song rhythm"]');
+  await sleep(100);
+  click(app, '[data-part="Session.Add"]');
+  await sleep(100);
+  click(app, '[data-part="Routine.Open"]');
+  await sleep(100);
+  click(app, '[data-part="Routine.Queue"]');
+  const rowText = () =>
+    app.querySelector('[data-part^="Routine.Item."]')?.textContent;
+  await until(
+    () => rowText()?.includes("Pulse accents"),
+    "Queued song accents",
+  );
+  const search = app.querySelector<HTMLInputElement>(
+    '[aria-label="Search rhythms"]',
+  );
+  if (!search) throw Error("Missing rhythm search");
+  search.value = "melody";
+  search.dispatchEvent(new win.Event("input", { bubbles: true }));
+  await sleep(80);
+  const menu = '[data-part="Routine.Rhythm"] select';
+  if (app.querySelector(menu)?.textContent?.includes("Punk doubles"))
+    throw Error("Rhythm filter");
+  await chooseRhythm(menu, "Offbeat accents");
+  click(app, '[data-part="Routine.ApplyRhythm"]');
+  await until(
+    () => rowText()?.includes("Offbeat accents"),
+    "Change queued rhythm",
+  );
+  await chooseRhythm(menu, "");
+  click(app, '[data-part="Routine.ApplyRhythm"]');
+  await until(() => !rowText()?.includes("accents"), "Restore original rhythm");
+  await report("Song rhythm · Let Ring · search, apply and restore");
   await source.close();
   host.src = "/uistyleguide#sg-mock-loop";
   await until(
@@ -800,15 +918,35 @@ async function run() {
   click(guide, '[aria-label="Pause mock loop"]');
   host.src = "/";
   await until(
+    () =>
+      host.contentDocument?.querySelector("#app > main")?.textContent ===
+      "home",
+    "Home placeholder",
+  );
+  if (host.contentDocument?.querySelector(".practice-app"))
+    throw Error("Player on home");
+  await report("Home · placeholder only");
+  host.src = "/classic";
+  await until(
     () => host.contentDocument?.querySelector(play),
     "Standalone practice",
   );
   const standalone = host.contentDocument;
-  if (!standalone) throw Error("Missing standalone app");
+  if (
+    !standalone?.querySelector('[data-part="Stage.Lane"]') ||
+    standalone.querySelector(".practice-app.lab")
+  )
+    throw Error("Missing classic standalone app");
   click(standalone, play);
   await until(() => standalone.querySelector(pause), "Standalone play");
   click(standalone, play);
   await until(() => !standalone.querySelector(pause), "Standalone pause");
+  // Keep bulk offline rendering out of the timing-sensitive microphone checks.
+  const { guitarFidelity } = await import("./guitar-fidelity");
+  const measurements = await guitarFidelity();
+  await report(
+    `Offline guitar · ${measurements.length} cases · peak ${Math.max(...measurements.map((row) => row.peak)).toFixed(3)} · silent after cutoff`,
+  );
   await report(
     "PASS · Playlist, continuous input, export, seek, reset, Mock Loop and standalone",
   );

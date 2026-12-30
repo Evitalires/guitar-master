@@ -139,9 +139,18 @@ test("pitch monitoring cannot grant timing credit or bypass playback exclusion w
   expect(check({ wait: true })).toEqual({ mode: "score", at: 500 });
 });
 
-test("Practice Lab is opt-in and the styleguide retains its preview URL", () => {
-  expect(isPracticeLabPath("/practice-lab/")).toBe(true);
-  for (const path of ["/", "/practice-lab/extra", "/uistyleguide"])
+test("Practice Lab opens on its own route while classic and previews remain available", () => {
+  for (const path of ["/practice-lab", "/practice-lab/"]) {
+    expect(isPracticeLabPath(path)).toBe(true);
+    expect(isStyleguidePath(path, "?ui=preview")).toBe(true);
+  }
+  for (const path of [
+    "/",
+    "/classic",
+    "/classic/",
+    "/practice-lab/extra",
+    "/uistyleguide",
+  ])
     expect(isPracticeLabPath(path)).toBe(false);
   expect(isStyleguidePath("/practice-lab")).toBe(false);
   expect(isStyleguidePath("/practice-lab", "?ui=preview")).toBe(true);
@@ -161,7 +170,10 @@ test("lesson visibility, availability and locked values are independent", () => 
   expect(availableViews(lesson)).toEqual(["tab", "staff"]);
   expect(selectedView(lesson, "tab")).toBe("staff");
   expect(selectedView({ ...lesson, views: ["notes"] }, "tab")).toBe("notes");
-  expect(selectedView({ views: [] }, "tab")).toBe("lane");
+  expect(selectedView({ views: [] }, "tab")).toBe("tab");
+  expect(availableViews({})).toContain("classic");
+  expect(availableViews({})).not.toContain("lane");
+  expect(selectedView({}, "classic")).toBe("classic");
   expect(lessonSpeed(lesson, 125)).toBe(75);
   expect(lessonTempo(lesson, 100)).toBe(90);
   expect(lessonTempo({ locks: { tempo: Number.NaN } }, 100)).toBe(100);
@@ -227,6 +239,8 @@ test("only expose projection layers that apply to the selected view", () => {
   expect(layerAvailable("staff-fret", "hitLine")).toBe(false);
   expect(layerAvailable("tab", "hitLine")).toBe(true);
   expect(layerAvailable("notes", "diagrams")).toBe(true);
-  expect(layerAvailable("lane", "pulse")).toBe(false);
+  expect(layerAvailable("classic", "pulse")).toBe(false);
+  expect(layerAvailable("classic", "hitLine")).toBe(true);
+  expect(layerAvailable("classic", "diagrams")).toBe(false);
   expect(layerAvailable("staff-fret", "counts")).toBe(true);
 });
