@@ -1,9 +1,15 @@
 import { expressionGain } from "../engine/expression";
 import { GESTURE_MIDPOINT, STANDARD_TUNING } from "../engine/technique";
+import { performanceTrim } from "./guitar-mix";
 import type { InstrumentId } from "./instrument-library";
 import { instrumentModel } from "./instrument-model";
 import type { GuitarAttack } from "./lab-backing";
-import { loopPosition, prepareSample, sampleProfile } from "./sample-tail";
+import {
+  loopPosition,
+  prepareSample,
+  sampleProfile,
+  sustainBuffer,
+} from "./sample-tail";
 
 // FreePats Electric Guitar FSBS clean, bridge small, 2026-08-07. CC0 1.0.
 // https://github.com/freepats/electric-guitar-FSBS-clean/tree/192cf0d9bf2c4ba6ead8e3524ba3f78818e4fe91
@@ -65,6 +71,12 @@ export async function loadArticulations(
       for (const take of [1, 2]) names.push(`${root}-${layer}-${take}`);
     }
   }
+  // Avoid upsampling 24 kHz archtop files into every device's PCM cache.
+  // Mute contacts are indexed in device frames and stay at the output rate.
+  const decoder =
+    !nylon && context.sampleRate > 24000
+      ? new OfflineAudioContext(1, 1, 24000)
+      : context;
   async function load(name: string) {
     const root = Number(name.split("-")[0]);
     const pitched = Number.isFinite(root);
@@ -75,15 +87,13 @@ export async function loadArticulations(
         : new URL(`./samples/archtop/${file}.wav`, import.meta.url);
     const response = await fetch(url);
     if (!response.ok) return;
-    const decoded = await context.decodeAudioData(await response.arrayBuffer());
+    const decoded = await (pitched ? decoder : context).decodeAudioData(
+      await response.arrayBuffer(),
+    );
     const buffer =
       nylon && pitched ? classicalAttack(context, decoded) : decoded;
     if (pitched)
-      prepareSample(
-        context,
-        buffer,
-        sourceRoot(root, nylon, name.endsWith("-2")),
-      );
+      prepareSample(buffer, sourceRoot(root, nylon, name.endsWith("-2")));
     takes.set(name, buffer);
   }
   // Bound temporary PCM while decoding longer recordings. Missing optional
@@ -175,7 +185,7 @@ export async function loadSampleBank(
         for (let i = 0; i < channel.length; i++)
           channel[i] = (channel[i] ?? 0) / peak;
       }
-      prepareSample(context, buffer, midi);
+      prepareSample(buffer, midi);
       bank.set(midi, buffer);
     }),
   );
@@ -463,15 +473,16 @@ export function cleanString(
       )[0];
   // Reuse a nearby recorded attack only within a minor third. The playback
   // rate and seek integral below both use the same selected sample root.
-  const alternate = note.alternatePick
-    ? nearestSampleRoot(
-        note.midi,
-        Array.from(bank.keys()).filter(
-          (key) => key !== primary && Math.abs(key - note.midi) <= 3,
-        ),
-      )
-    : undefined;
   const take = recordedTake(bank, note);
+  const alternate =
+    !take && note.alternatePick
+      ? nearestSampleRoot(
+          note.midi,
+          Array.from(bank.keys()).filter(
+            (key) => key !== primary && Math.abs(key - note.midi) <= 3,
+          ),
+        )
+      : undefined;
   const root = take?.root ?? alternate ?? primary;
   const candidate = take?.buffer ?? bank.get(root);
   const rate = 2 ** ((note.midi - root) / 12);
@@ -498,7 +509,7 @@ export function cleanString(
       ? profile?.loop
       : undefined;
   const buffer =
-    loop?.buffer ??
+    (loop && candidate ? sustainBuffer(context, candidate) : undefined) ??
     (candidate && (acoustic || sampleEnd <= candidate.duration)
       ? candidate
       : undefined);
@@ -588,6 +599,7 @@ export function cleanString(
     }
   }
   const level =
+    (expressive && buffer ? performanceTrim[instrument] : 1) *
     (note.performanceGain ?? 1) *
     dynamics *
     (buffer ? 0.19 * (profile?.trim ?? 1) : 0.105) *
@@ -791,6 +803,15 @@ export function cleanString(
           : 0,
     );
   else source.start(at);
+  // Release the voice graph even when a scheduler retains its source handle.
+  source.addEventListener(
+    "ended",
+    () => {
+      source.disconnect();
+      envelope.disconnect();
+    },
+    { once: true },
+  );
   source.stop(lifetime);
   return source;
 }

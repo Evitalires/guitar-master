@@ -156,6 +156,20 @@ async function checkPlaybackModes(host: HTMLIFrameElement) {
 
 async function run() {
   if (new URLSearchParams(location.search).get("viewport") === "fidelity") {
+    const probe = new AudioContext({ latencyHint: "interactive" });
+    try {
+      await probe.resume();
+      await report(
+        JSON.stringify({
+          sampleRate: probe.sampleRate,
+          viewport: [innerWidth, innerHeight],
+          baseLatencyMs: probe.baseLatency * 1000,
+          outputLatencyMs: probe.outputLatency * 1000,
+        }),
+      );
+    } finally {
+      await probe.close();
+    }
     const { guitarFidelity } = await import("./guitar-fidelity");
     for (const rate of [24000, 44100, 48000]) {
       const rows = await guitarFidelity(rate);

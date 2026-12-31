@@ -68,7 +68,9 @@ const child = spawn(
         ]
       : []),
     "--autoplay-policy=no-user-gesture-required",
-    "--window-size=1440,960",
+    process.argv[4] === "touch" && viewport === "fidelity"
+      ? "--window-size=844,390"
+      : "--window-size=1440,960",
     `--user-data-dir=${profile}`,
     `${url}tests/visual/${suite}.html?viewport=${viewport}#${runId}`,
   ],

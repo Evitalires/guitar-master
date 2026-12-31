@@ -11,8 +11,8 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 - **2026-12-31 · [M6.10–19 · Modos de reproducción](m6.md)**
   - M6.11–12 · Performance incorpora resonadores independientes y continuidad de mano y voces. Chrome verificó colas y cortes en tres bancos y tres frecuencias. Pruebas de cejilla, pulgar, cruces y desplazamiento. Falta escucha física.
-  - Cambios · M6.13 incorpora 100 grabaciones acústicas CC0 a las 48 tomas adicionales previas. M6.14 modela contactos, ligados, armónicos y apagados. M6.15 añade fraseo por voz y tensión local. M6.16 modela caja, pastilla, amplificador y pantalla. Cortafuegos en vertical, pendiente autorización para diagnosticar.
-  - Verificación · `bun run verify --build` pasó 771 pruebas y compilación antes del registro del bloqueo.
+  - Cambios · M6.13 incorpora 100 grabaciones acústicas CC0 a las 48 tomas adicionales previas. M6.14 modela contactos, ligados, armónicos y apagados. M6.15 añade fraseo por voz y tensión local. M6.16 modela caja, pastilla, amplificador y pantalla. M6.17 reduce el PCM y equilibra la mezcla. Cortafuegos en vertical, pendiente autorización para diagnosticar.
+  - Verificación · `bun run verify --build` pasó 771 pruebas y compilación antes del registro del bloqueo. En M6.17 Chrome pasó 189 casos y nueve renders con limitador estéreo.
   - Visual · Escritorio y horizontal correctos. En 390×844 Chrome indicó `Highway or string geometry changed at seg_matrix-4` (367→401 px). Tras cambiar el ajuste de filas, `Highway or string geometry changed at seg_matrix-3` (433→467 px). Causa pendiente.
   - Incidente · L-061, L-062
 

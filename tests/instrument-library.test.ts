@@ -84,6 +84,8 @@ test("failed acoustic loads can be retried instead of caching a rejection", asyn
 test("acoustic notes keep the recorded attack even when the note outlasts the sample", () => {
   let kind = "";
   let connectedDestination: unknown;
+  const ended: (() => void)[] = [];
+  let disconnected = 0;
   const parameter = () => ({
     value: 0,
     setValueAtTime() {},
@@ -93,6 +95,12 @@ test("acoustic notes keep the recorded attack even when the note outlasts the sa
   });
   const output = {};
   const node = () => ({
+    addEventListener(type: string, listener: () => void) {
+      if (type === "ended") ended.push(listener);
+    },
+    disconnect() {
+      disconnected++;
+    },
     connect(next: unknown) {
       connectedDestination = next;
       return next;
@@ -130,6 +138,9 @@ test("acoustic notes keep the recorded attack even when the note outlasts the sa
   cleanString(context, bank, note, 0, "steel", output as AudioNode);
   assert.equal(kind, "sample");
   assert.equal(connectedDestination, output);
+  assert.equal(disconnected, 0);
+  for (const listener of ended) listener();
+  assert.equal(disconnected, 2);
   cleanString(context, bank, note, 0);
   assert.equal(kind, "oscillator");
 });

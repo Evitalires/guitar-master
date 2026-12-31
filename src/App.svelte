@@ -3,6 +3,7 @@ import { onMount, untrack } from "svelte";
 import fretCheckPlaylist from "../tests/visual/fret-check.json";
 import listenerGuitar from "../tests/visual/listener-guitar.json";
 import p3TransitionMatrix from "../tests/visual/p3-transition-matrix.json";
+import { guitarLimiter } from "./audio/guitar-mix";
 import {
   PLAYBACK_MODES,
   guitarPerformance,
@@ -1005,16 +1006,7 @@ function guitarGain(context: AudioContext) {
     guitarOutput?.disconnect();
     guitarOutput = context.createGain();
     guitarOutput.gain.value = guitarVolume / 100;
-    // A memoryless soft knee protects dense chords without delaying the clock.
-    const limiter = context.createWaveShaper();
-    limiter.curve = Float32Array.from({ length: 2049 }, (_, index) => {
-      const x = index / 1024 - 1;
-      const excess = Math.abs(x) - 0.72;
-      return excess <= 0
-        ? x
-        : Math.sign(x) * (0.72 + 0.24 * Math.tanh(excess / 0.24));
-    });
-    guitarOutput.connect(limiter).connect(context.destination);
+    guitarOutput.connect(guitarLimiter(context)).connect(context.destination);
   }
   return guitarOutput;
 }

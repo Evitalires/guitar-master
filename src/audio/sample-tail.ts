@@ -2,7 +2,7 @@
 export interface PreparedSample {
   onset: number;
   trim: number;
-  loop?: { buffer: AudioBuffer; start: number; end: number };
+  loop?: { buffer?: AudioBuffer; start: number; end: number; fade: number };
 }
 const prepared = new WeakMap<AudioBuffer, PreparedSample>();
 export function sampleProfile(buffer: AudioBuffer) {
@@ -63,26 +63,35 @@ export function blendTail(
       (data[start - fade + j] ?? 0) * weight;
   }
 }
-export function prepareSample(
-  context: BaseAudioContext,
-  buffer: AudioBuffer,
-  midi: number,
-) {
+export function prepareSample(buffer: AudioBuffer, midi: number) {
   const rate = buffer.sampleRate;
   const data = buffer.getChannelData(0);
   const profile: PreparedSample = analyzeAttack(data, rate);
   const window = tailWindow(data, rate, midi);
-  if (window) {
-    const { start, end, fade } = window;
-    const copy = context.createBuffer(buffer.numberOfChannels, end, rate);
-    for (let n = 0; n < buffer.numberOfChannels; n++) {
-      const channel = copy.getChannelData(n);
-      channel.set(buffer.getChannelData(n).subarray(0, end));
-      blendTail(channel, start, end, fade);
-    }
-    profile.loop = { buffer: copy, start: start / rate, end: end / rate };
-  }
+  if (window)
+    profile.loop = {
+      start: window.start / rate,
+      end: window.end / rate,
+      fade: window.fade,
+    };
   prepared.set(buffer, profile);
+}
+
+// Only long holds need the crossfaded copy. Keep it with its original bank.
+export function sustainBuffer(context: BaseAudioContext, buffer: AudioBuffer) {
+  const loop = prepared.get(buffer)?.loop;
+  if (!loop) return;
+  if (loop.buffer) return loop.buffer;
+  const rate = buffer.sampleRate;
+  const end = Math.round(loop.end * rate);
+  const copy = context.createBuffer(buffer.numberOfChannels, end, rate);
+  for (let n = 0; n < buffer.numberOfChannels; n++) {
+    const channel = copy.getChannelData(n);
+    channel.set(buffer.getChannelData(n).subarray(0, end));
+    blendTail(channel, Math.round(loop.start * rate), end, loop.fade);
+  }
+  loop.buffer = copy;
+  return copy;
 }
 export function loopPosition(offset: number, start: number, end: number) {
   return offset < end ? offset : start + ((offset - end) % (end - start));

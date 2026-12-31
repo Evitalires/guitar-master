@@ -4,6 +4,7 @@ import {
   deadRake,
   recordedTake,
 } from "../../src/audio/clean-guitar";
+import { guitarLimiter } from "../../src/audio/guitar-mix";
 import {
   guitarPerformance,
   performNotes,
@@ -130,6 +131,25 @@ async function modelResponse(
 
 /** Offline only. Measure the same attack and release windows at each sample rate. */
 export async function guitarFidelity(rate = 24000) {
+  const stress = new OfflineAudioContext(2, rate / 10, rate);
+  const pulse = stress.createBuffer(2, rate / 10, rate);
+  for (const ch of [0, 1]) pulse.getChannelData(ch).set([0.5, 2, -2, 0]);
+  const input = stress.createBufferSource();
+  input.buffer = pulse;
+  input.connect(guitarLimiter(stress)).connect(stress.destination);
+  input.start();
+  const limited = await stress.startRendering();
+  for (const ch of [0, 1]) {
+    const data = limited.getChannelData(ch);
+    if (
+      data[0] !== 0.5 ||
+      (data[1] ?? 0) < 0.85 ||
+      (data[2] ?? 0) > -0.85 ||
+      data.some((x) => !(Math.abs(x) < 0.96)) ||
+      data.subarray(3).some((x) => x !== 0)
+    )
+      throw Error("Invalid stereo limiter");
+  }
   const nylon = await modelResponse(rate, "nylon");
   const steel = await modelResponse(rate, "steel");
   const amp = await modelResponse(rate, "electric");
@@ -345,10 +365,13 @@ export async function comparePerformance() {
   const expected = score.notes.filter((n) => n.beat >= start).length;
   for (const id of ["nylon", "steel", "electric"] as const) {
     const { bank } = await library.load(decode, id);
+    let reference = 0;
     for (const mode of modes) {
       const notes = guitarPerformance(score, mode);
       const before = performance.now();
       const render = new OfflineAudioContext(2, end + rate / 10, rate);
+      const mix = guitarLimiter(render);
+      mix.connect(render.destination);
       let attacks = 0;
       for (const note of notes) {
         if (note.beat < start) continue;
@@ -363,24 +386,46 @@ export async function comparePerformance() {
           },
           (note.beat - start) * seconds,
           id,
+          mix,
         );
         attacks++;
       }
       if (attacks !== expected) throw Error("Attack count changed");
+      const scheduled = performance.now();
       const audio = await render.startRendering();
+      const rendered = performance.now();
+      let energy = 0;
       let peak = 0;
       for (let channel = 0; channel < 2; channel++) {
         const data = audio.getChannelData(channel);
-        for (const v of data) peak = Math.max(peak, Math.abs(v));
+        for (const v of data) {
+          peak = Math.max(peak, Math.abs(v));
+          energy += v * v;
+        }
         if (data.subarray(end + 1).some((v) => v !== 0))
           throw Error(`Tail after stop: ${id}`);
       }
       if (!(peak > 0 && peak < 1)) throw Error(`Invalid peak: ${id} ${peak}`);
+      const db = 10 * Math.log10(energy / (2 * audio.length));
+      if (mode === "natural") reference = db;
+      if (
+        mode === "performance" &&
+        (Math.abs(db - reference) > 2 || peak > 0.72)
+      )
+        throw Error(`Unbalanced ${id} mix: ${db} dB vs ${reference} dB`);
+      if (bankFootprint(bank).bytes > 32 * 1024 * 1024)
+        throw Error(`PCM budget exceeded: ${id}`);
       results.push({
         id,
         mode,
         decodedBytes: bankFootprint(bank).bytes,
-        renderMs: Math.round(performance.now() - before),
+        renderMs: Math.round(rendered - before),
+        schedulingMs: Math.round(scheduled - before),
+        rmsDb: db.toFixed(2),
+        realtimeFactor: (
+          (audio.duration * 1000) /
+          (rendered - scheduled)
+        ).toFixed(1),
         attacks,
         peak: peak.toFixed(3),
       });

@@ -14,5 +14,5 @@
 - UST P3 falta guitarra. P4 aprobado visualmente. P5 en Warm-ups. [LS.8](phase-0/listener-stabilization.md) antes de cerrar P7 con guitarra nueva. [P6–7](phase-0/ust-p6-p7.md) verificados por software.
 - V0–V7 OK. [M1.6](m16-classic-tab.md) TAB integrado. Falta dispositivo.
 - M1: falta guitarra y revisar graves.
-- [M2](m2-rhythm.md) .2–.9 integrado. Falta prueba física. [M6](m6.md) M6.11–16 integrados, bloqueo 390×844. Falta M5.
+- [M2](m2-rhythm.md) .2–.9 integrado. Falta prueba física. [M6](m6.md) M6.11–17 integrados, bloqueo 390×844. Falta M5.
 - [M1.7](m17.md) · Canciones 1.3 integradas.
