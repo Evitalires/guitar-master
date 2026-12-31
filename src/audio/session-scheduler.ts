@@ -13,15 +13,18 @@
  * - Zero implicit count-in between segments, zero `AudioContext` restarts.
  */
 
-import { STANDARD_TUNING } from "../engine/technique";
 import type { DeadStrum } from "../renderer/highway-songs";
 import type {
   SessionSegment,
   SessionTimeline,
-  SessionTimelineEvent,
 } from "../renderer/session-timeline";
 import type { SessionTransport } from "../renderer/session-transport";
 import { deadRake } from "./clean-guitar";
+import {
+  type PlaybackMode,
+  guitarPerformance,
+  performNotes,
+} from "./guitar-performance";
 import type { GuitarInstrument } from "./instrument-library";
 import {
   DEFAULT_LATE_GRACE_MS,
@@ -29,6 +32,7 @@ import {
   DEFAULT_PUMP_INTERVAL_MS,
   type GuitarAttack,
   playGuitarAttack,
+  stringAttacks,
 } from "./lab-backing";
 
 export interface ScheduledSourceHandle {
@@ -68,23 +72,10 @@ interface TrackedQueuedSource {
   readonly source: ScheduledSourceHandle;
 }
 
-function attacksForEvent(
-  event: SessionTimelineEvent,
-): readonly { readonly attack: GuitarAttack; readonly stringIndex: number }[] {
-  const { event: data, beat, duration } = event;
-  return STANDARD_TUNING.flatMap((open, stringIndex) => {
-    const fret =
-      data.kind === "chord"
-        ? data.frets[stringIndex]
-        : stringIndex === 5 - data.row
-          ? data.fret
-          : null;
-    if (fret == null) return [];
-    return [{ stringIndex, attack: { beat, duration, midi: open + fret } }];
-  });
-}
-
-function collectTimelineAttacks(segments: readonly SessionSegment[]): {
+function collectTimelineAttacks(
+  segments: readonly SessionSegment[],
+  mode: PlaybackMode,
+): {
   readonly entryId: string;
   readonly segmentId: string;
   readonly eventId: string;
@@ -102,7 +93,7 @@ function collectTimelineAttacks(segments: readonly SessionSegment[]): {
     if (segment.status !== "ready") continue;
     if (segment.score) {
       const { entryId, segmentId, startBeat, score } = segment;
-      for (const note of score.notes) {
+      for (const note of guitarPerformance(score, mode)) {
         out.push({
           entryId,
           segmentId,
@@ -122,19 +113,20 @@ function collectTimelineAttacks(segments: readonly SessionSegment[]): {
       }
       continue;
     }
-    for (const event of segment.events) {
-      for (const item of attacksForEvent(event)) {
-        out.push({
-          entryId: segment.entryId,
-          segmentId: segment.segmentId,
-          eventId: event.id,
-          stringIndex: item.stringIndex,
-          attack: item.attack,
-        });
-      }
+    const notes = segment.events.flatMap(({ event, id, beat, duration }) =>
+      stringAttacks(event, { id, beat, duration }),
+    );
+    for (const attack of performNotes(notes, segment.endBeat, mode)) {
+      out.push({
+        entryId: segment.entryId,
+        segmentId: segment.segmentId,
+        eventId: attack.id,
+        stringIndex: attack.string,
+        attack,
+      });
     }
   }
-  return out;
+  return out.sort((a, b) => a.attack.beat - b.attack.beat);
 }
 
 export type ActiveAudioSchedulerMode = "session" | "legacy" | "none";
@@ -162,7 +154,8 @@ export class SessionAudioScheduler {
   private resumeSustain = true;
   private currentEpoch: number;
   private readonly queued = new Set<TrackedQueuedSource>();
-  private readonly emittedKeys = new Set<string>();
+  private readonly emittedKeys = new Map<string, number>();
+  private retainedLap = 0;
   private cachedTimeline?: SessionTimeline;
   private cachedDetached?: SessionSegment | null;
   private attacks: ReturnType<typeof collectTimelineAttacks> = [];
@@ -173,6 +166,7 @@ export class SessionAudioScheduler {
   constructor(
     private readonly transport: SessionTransport,
     options: SessionSchedulerOptions = {},
+    private readonly mode: PlaybackMode = "natural",
   ) {
     this.pumpIntervalMs = options.pumpIntervalMs ?? DEFAULT_PUMP_INTERVAL_MS;
     const minLookahead = this.pumpIntervalMs * 3;
@@ -188,6 +182,7 @@ export class SessionAudioScheduler {
     return {
       epoch: this.currentEpoch,
       activeQueued: this.queued.size,
+      retainedAttacks: this.emittedKeys.size,
       scheduledCount: this.scheduledCount,
       canceledCount: this.canceledCount,
       sustainedPreservedCount: this.sustainedPreservedCount,
@@ -231,9 +226,8 @@ export class SessionAudioScheduler {
         this.sustainedPreservedCount += 1;
       }
     }
-    for (const key of this.emittedKeys) {
-      const beatToken = Number(key.split("|")[4]);
-      if (Number.isFinite(beatToken) && beatToken >= fromBeat) {
+    for (const [key, attackBeat] of this.emittedKeys) {
+      if (attackBeat >= fromBeat) {
         this.emittedKeys.delete(key);
       }
     }
@@ -300,17 +294,42 @@ export class SessionAudioScheduler {
       this.cachedDetached = state.detachedSegment;
       this.attacks = collectTimelineAttacks(
         state.detachedSegment ? [state.detachedSegment] : timeline.segments,
+        this.mode,
       );
     }
     const activeEpoch = this.currentEpoch;
 
     const firstLap = Math.max(0, Math.floor((from - loopStart) / loopLength));
+    if (firstLap !== this.retainedLap) {
+      const boundary = loopStart + firstLap * loopLength;
+      for (const [key, attackBeat] of this.emittedKeys) {
+        if (attackBeat < boundary) this.emittedKeys.delete(key);
+      }
+      this.retainedLap = firstLap;
+    }
     for (let lap = firstLap; loopStart + lap * loopLength < until; lap++) {
       const lapBase = loopStart + lap * loopLength;
-      for (const item of this.attacks) {
+      // Only a resume needs to scan earlier sustained voices.
+      let low = 0;
+      let high = this.attacks.length;
+      while (!this.resumeSustain && low < high) {
+        const mid = Math.floor((low + high) / 2);
+        const candidate = this.attacks[mid];
+        if (candidate && lapBase + (candidate.attack.beat - loopStart) < from)
+          low = mid + 1;
+        else high = mid;
+      }
+      for (let index = low; index < this.attacks.length; index++) {
+        const item = this.attacks[index];
+        if (!item) break;
         const sessionBeat = item.attack.beat;
         // Include only attacks belonging to [loopStart, loopEnd).
-        if (sessionBeat < loopStart || sessionBeat >= loopEnd) continue;
+        if (sessionBeat < loopStart) continue;
+        if (
+          sessionBeat >= loopEnd ||
+          lapBase + (sessionBeat - loopStart) >= until
+        )
+          break;
         const absBeat = lapBase + (sessionBeat - loopStart);
         const carry =
           this.resumeSustain &&
@@ -321,7 +340,7 @@ export class SessionAudioScheduler {
 
         const key = `${sample.traversal}|${lap}|${item.eventId}|${item.stringIndex}|${absBeat}`;
         if (this.emittedKeys.has(key)) continue;
-        this.emittedKeys.add(key);
+        this.emittedKeys.set(key, absBeat);
 
         const payload: ScheduledSessionAttack = {
           epoch: activeEpoch,
@@ -334,7 +353,10 @@ export class SessionAudioScheduler {
           absoluteBeat: absBeat,
           delayMs: Math.max(0, (absBeat - beat) * msPerQuarter),
           elapsedMs: Math.max(0, (beat - absBeat) * msPerQuarter),
-          attack: item.attack,
+          attack:
+            item.attack.duration > loopEnd - sessionBeat
+              ? { ...item.attack, duration: loopEnd - sessionBeat }
+              : item.attack,
           carry,
         };
         const source = play(payload);
@@ -342,7 +364,7 @@ export class SessionAudioScheduler {
         const tracked: TrackedQueuedSource = {
           epoch: activeEpoch,
           absoluteBeat: absBeat,
-          endBeat: absBeat + item.attack.duration,
+          endBeat: absBeat + payload.attack.duration,
           source,
         };
         this.queued.add(tracked);
@@ -363,6 +385,7 @@ export function runSessionAudio(
   transport: SessionTransport,
   context: AudioContext,
   options: {
+    readonly mode?: PlaybackMode;
     readonly guitar: () => boolean;
     readonly gap: () => boolean;
     readonly instrument: () => GuitarInstrument | undefined;
@@ -370,7 +393,7 @@ export function runSessionAudio(
     readonly onGuitarCue: (untilMs: number) => void;
   },
 ): () => void {
-  const scheduler = new SessionAudioScheduler(transport);
+  const scheduler = new SessionAudioScheduler(transport, {}, options.mode);
   let interrupted = context.state !== "running";
   let stopped = false;
   const pump = () => {
@@ -399,6 +422,7 @@ export function runSessionAudio(
           endMs / 1000,
           options.output,
           attack.strum.percussion,
+          options.instrument()?.bank,
         );
       }
       const durationMs =
@@ -410,6 +434,7 @@ export function runSessionAudio(
         context,
         {
           ...attack,
+          beatMs: transport.clock.millisecondsPerQuarter(),
           carry: item.carry,
           elapsedMs: item.elapsedMs,
           durationMs,

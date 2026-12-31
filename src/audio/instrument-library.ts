@@ -1,4 +1,9 @@
-import { type BridgeBank, loadBridge, loadSampleBank } from "./clean-guitar";
+import {
+  type BridgeBank,
+  loadArticulations,
+  loadBridge,
+  loadSampleBank,
+} from "./clean-guitar";
 
 export const INSTRUMENTS = [
   { id: "electric", label: "Electric · Clean" },
@@ -29,7 +34,11 @@ async function loadInstrument(
   context: BaseAudioContext,
   id: InstrumentId,
 ): Promise<GuitarInstrument> {
-  if (id === "electric") return { id, bank: await loadBridge(context) };
+  if (id === "electric") {
+    const bank = await loadBridge(context);
+    await loadArticulations(context, bank, id);
+    return { id, bank };
+  }
   const roots = id === "steel" ? STEEL_ROOTS : NYLON_ROOTS;
   const bank = await loadSampleBank(
     context,
@@ -43,6 +52,7 @@ async function loadInstrument(
   // Never present a silent or oscillator-only bank as a recorded acoustic.
   if (bank.size !== roots.length)
     throw new Error("Incomplete guitar sample bank");
+  await loadArticulations(context, bank, id);
   return { id, bank };
 }
 

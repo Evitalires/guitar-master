@@ -2,6 +2,10 @@
 import { onDestroy, untrack } from "svelte";
 import { deadRake } from "../../audio/clean-guitar";
 import {
+  type PlaybackMode,
+  guitarPerformance,
+} from "../../audio/guitar-performance";
+import {
   type InstrumentId,
   InstrumentLibrary,
 } from "../../audio/instrument-library";
@@ -21,6 +25,7 @@ import Select from "./Select.svelte";
 let {
   mode = "progression",
   instrument = "nylon",
+  playback = "natural",
   tempo = 80,
   onadd,
   playing = false,
@@ -29,6 +34,7 @@ let {
 }: {
   mode?: "progression" | "chord";
   instrument?: InstrumentId;
+  playback?: PlaybackMode;
   tempo?: number;
   playing?: boolean;
   query?: string;
@@ -128,6 +134,7 @@ $effect(() => {
   void style;
   void bpm;
   void instrument;
+  void playback;
   void playing;
   stop();
   message = "";
@@ -176,10 +183,11 @@ async function hear() {
             r.duration * sec,
             audio.destination,
             r.strum.percussion,
+            bank.bank,
           ),
         );
     }
-    for (const n of score.notes) {
+    for (const n of guitarPerformance(score, playback)) {
       if (n.beat < from || n.beat >= from + score.beatsPerBar) continue;
       sources.push(
         playGuitarAttack(

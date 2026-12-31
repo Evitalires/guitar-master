@@ -140,6 +140,9 @@ export function songAttacks(song: HighwaySong) {
 }
 
 export interface HighwaySong {
+  /** Empty grid cells indicate no new attack. Authored rests remain explicit. */
+  readonly generatedGrid?: boolean;
+  readonly gridShapes?: readonly (readonly (number | null)[])[];
   /** Source barlines and pickups for independently written playlist entries. */
   readonly sections?: readonly {
     readonly score: HighwaySong;

@@ -94,7 +94,7 @@ Iniciativa transversal de cola y biblioteca unificadas para Practice Lab y `/` (
 | `PL-P8` | Revisión arquitectónica final | Inspección independiente completa, verificación de continuidad/persistencia/migración/criterios visuales y funcionales, simplificación, actualización final del roadmap e informe de aceptación | [M3](../m3.md) · Revisión independiente aprobada |
 
 - **Verificación requerida:** `bun run verify` al cerrar cada fase de código y `bun run verify --build` al cerrar `PL-P2` (toca reproducción/renderer), `PL-P7` y `PL-P8`; pruebas focalizadas de dominio/regresión en `tests/`; revisión visual en navegador para `PL-P3`–`PL-P7` (especialmente Styleguide, escritorio y móvil horizontal/vertical, tema oscuro/claro) con aprobación humana explícita antes de dar por cerrada la integración visual.
-- **Trabajo restante:** [M4](../m4.md) solo rendimiento de renderizado. Dispositivos y accesibilidad aplazados. Guitarra en M5.
+- **Trabajo restante:** [M4](../m4.md) solo rendimiento de renderizado. Dispositivos y accesibilidad aplazados. Guitarra en M5. Se adelanta la interpretación natural de [M6](../m6.md) por petición del usuario.
 
 ## Iniciativa · Practice Lab — Unified Session Timeline
 

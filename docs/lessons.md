@@ -13,6 +13,24 @@ Registro estructurado de errores reales encontrados durante el desarrollo para e
 - **Regla preventiva:** Regla concreta o check automático para que no vuelva a ocurrir.
 ```
 
+### [2026-12-31] L-062 [Stage] Línea compartida
+
+- **Síntoma:** La matriz de transiciones no encuentra la línea de TAB y después informa de divergencia con Staff.
+- **Causa raíz:** La prueba consulta el canvas y la línea oculta de Staff en la composición que dibuja una sola línea DOM.
+- **Regla preventiva:** Verificar posición y cobertura de la línea visible en cada composición y conservar los controles de las vistas independientes.
+
+### [2026-12-31] L-061 [audio] Fuente de prueba del planificador
+
+- **Síntoma:** La primera vuelta devolvió un lote vacío incluso tras ajustar el margen temporal.
+- **Causa raíz:** El callback devolvía undefined. El planificador incluye en el lote solo los ataques que reciben una fuente.
+- **Regla preventiva:** Usar fakeSource() al comprobar los lotes de reproducción y conservar la aserción completa en el diagnóstico.
+
+### [2026-12-31] L-060 [verificación] Longitud del estado
+
+- **Síntoma:** El verificador se detuvo dos veces antes del build.
+- **Causa raíz:** Tras abreviar la entrada de M6, current.md aún medía 1405 caracteres.
+- **Regla preventiva:** Medir el documento completo antes de repetir la verificación.
+
 ### [2026-12-30] L-059 [Stage] Saltos en pausa con reloj compartido
 
 - **Síntoma:** La revisión detectó que Highway y mástil podían conservar el ataque anterior tras cambiar la posición en pausa.

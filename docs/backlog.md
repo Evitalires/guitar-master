@@ -46,4 +46,4 @@ El [plan de fases](phase-0/roadmap.md) sitúa Song Builder después de la fase 8
 
 Al aplazar una iniciativa, asignar un ID nuevo y enlazar el acuerdo de origen. Al retomarla, mover su fila al historial de este documento con el mismo ID, fecha y enlace al hito activo. Actualizar el plan y el estado actual si cambia la secuencia. Conservar las decisiones anteriores.
 
-La validación con guitarra nueva de [LS.8](phase-0/listener-stabilization.md) sigue en M5 y la [interpretación natural](m6.md) en M6. Ambas mantienen su lugar en el plan.
+La validación con guitarra nueva de [LS.8](phase-0/listener-stabilization.md) sigue en M5 y la [interpretación natural](m6.md) en M6. M6 se adelanta a M5 por petición del usuario.

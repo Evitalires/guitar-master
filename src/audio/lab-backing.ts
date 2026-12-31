@@ -16,6 +16,7 @@ import {
   deadRake,
   loadBridge,
 } from "./clean-guitar";
+import { type PlaybackMode, performNotes } from "./guitar-performance";
 import type { GuitarInstrument } from "./instrument-library";
 
 /** Initial configurable scheduler parameters (ADR-015 · P3). */
@@ -97,6 +98,7 @@ export class LabBacking {
             (rake.duration * clock.millisecondsPerQuarter()) / 1000,
             practice?.guitarOutput,
             rake.strum.percussion,
+            practice?.instrument?.()?.bank ?? practice?.bridge ?? this.samples,
           );
         }
         if (pluck) {
@@ -216,6 +218,7 @@ export class LabQueue {
         if (durationMs <= 0) continue;
         const source = play("guitar", Math.max(0, (q - beat) * ms), {
           ...note,
+          beatMs: ms,
           carry,
           elapsedMs: Math.max(0, (beat - q) * ms),
           durationMs,
@@ -239,7 +242,11 @@ export class LabQueue {
   }
 }
 
-function playCue(context: AudioContext, voice: LabVoice, at: number) {
+export function playCue(
+  context: BaseAudioContext,
+  voice: LabVoice,
+  at: number,
+) {
   const source = context.createOscillator();
   const envelope = context.createGain();
   const drum = voice === "kick" || voice === "snare";
@@ -267,6 +274,15 @@ export interface GuitarAttack extends Expression {
   duration: number;
   palmMute?: boolean;
   strumMs?: number;
+  string?: number;
+  playbackMode?: PlaybackMode;
+  directBeats?: number;
+  responses?: readonly import("./guitar-performance").StringResponse[];
+  dampingMs?: number;
+  beatMs?: number;
+  alternatePick?: boolean;
+  performanceGain?: number;
+  pickColor?: number;
   fret?: number;
   gesture?: GuitarGesture;
   strum?: Strum;
@@ -303,27 +319,45 @@ export function playGuitarAttack(
     : playString(context, note, at, output);
 }
 
+export function stringAttacks<T extends { beat: number; duration: number }>(
+  event: TimelineEvent,
+  time: T,
+) {
+  return STANDARD_TUNING.flatMap((open, string) => {
+    const fret =
+      event.kind === "chord"
+        ? event.frets[string]
+        : string === 5 - event.row
+          ? event.fret
+          : null;
+    if (fret == null) return [];
+    return [
+      {
+        ...time,
+        string,
+        fret,
+        midi: open + fret,
+        sweep: event.kind === "chord",
+      },
+    ];
+  });
+}
+
 export function practiceGuitar(
   events: readonly TimelineEvent[],
   start: number,
   end: number,
+  mode: PlaybackMode = "natural",
 ): GuitarAttack[] {
-  return events.flatMap((event): GuitarAttack[] => {
+  const notes = events.flatMap((event) => {
     if (event.beat < start || event.beat >= end) return [];
     const time = {
       beat: event.beat - start,
       duration: Math.min(event.duration, end - event.beat),
     };
-    return STANDARD_TUNING.flatMap((open, string) => {
-      const fret =
-        event.kind === "chord"
-          ? event.frets[string]
-          : string === 5 - event.row
-            ? event.fret
-            : null;
-      return fret == null ? [] : [{ ...time, midi: open + fret }];
-    });
+    return stringAttacks(event, time);
   });
+  return performNotes(notes, end - start, mode);
 }
 
 // A bright pluck loses its upper partials faster than its fundamental.
@@ -353,9 +387,13 @@ function playString(
   const envelope = context.createGain();
   const attack = at + Math.min(0.004, (end - at) / 4);
   envelope.gain.setValueAtTime(0, at);
-  envelope.gain.linearRampToValueAtTime(note.carry ? 0.035 : 0.105, attack);
+  const gain = note.performanceGain ?? 1;
+  envelope.gain.linearRampToValueAtTime(
+    (note.carry ? 0.035 : 0.105) * gain,
+    attack,
+  );
   envelope.gain.exponentialRampToValueAtTime(
-    0.035,
+    0.035 * gain,
     attack + (end - attack) * 0.72,
   );
   envelope.gain.exponentialRampToValueAtTime(0.0001, end);

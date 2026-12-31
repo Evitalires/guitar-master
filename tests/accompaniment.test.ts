@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { guitarPerformance } from "../src/audio/guitar-performance";
+
 import {
   arrangementExercise,
   harmony,
@@ -136,4 +138,58 @@ test("Practice Lab and the preview serialize the same rhythm and plain chord sel
     songId: "rhythm-pop--test",
     title: "Pop",
   });
+});
+
+test("Ballad holds empty grid cells to the next sweep without changing TAB", () => {
+  const score = arrangement("rhythm-pop", "ballad-1");
+  if (!score) throw Error("Missing Ballad");
+  const played = guitarPerformance(score);
+  expect(played[0]?.duration).toBe(1);
+  expect(score.notes[0]?.duration).toBe(0.25);
+  expect(played.find((n) => n.beat === 1)?.duration).toBe(0.5);
+  expect(played.at(-1)?.duration).toBe(0.5);
+  expect(
+    guitarPerformance({ ...score, generatedGrid: false })[0]?.duration,
+  ).toBe(0.25);
+});
+
+test("all generated grids respect string cutoffs across styles and meters", () => {
+  for (const style of styles) {
+    const score = arrangement("rhythm-pop", style.id);
+    if (!score) throw Error(style.id);
+    const played = guitarPerformance(score);
+    expect(played).toHaveLength(score.notes.length);
+    const ends = new Map<number, number>();
+    for (const n of played) {
+      expect(n.duration).toBeGreaterThan(0);
+      expect(ends.get(n.string) ?? 0).toBeLessThanOrEqual(n.beat + 1e-7);
+      ends.set(n.string, n.beat + n.duration);
+      expect(n.beat + n.duration).toBeLessThanOrEqual(score.loopBeats + 1e-7);
+    }
+  }
+  const drive = arrangement("rhythm-pop", "drive-1");
+  const fingerstyle = arrangement("rhythm-pop", "bossa-1");
+  if (!drive || !fingerstyle) throw Error("Missing fixtures");
+  expect(guitarPerformance(drive)[0]?.duration).toBe(0.5);
+  expect(guitarPerformance(fingerstyle)[0]?.duration).toBeGreaterThan(0.5);
+});
+
+test("playback modes preserve attacks and give precise practice written lengths", () => {
+  const score = arrangement("rhythm-pop", "drive-1");
+  if (!score) throw Error("Missing score");
+  const precise = guitarPerformance(score, "precise");
+  const natural = guitarPerformance(score);
+  const performance = guitarPerformance(score, "performance");
+  expect(precise.every((n) => n.strumMs === 0 && !n.alternatePick)).toBe(true);
+  expect(precise[0]?.duration).toBe(0.25);
+  expect(natural[0]?.duration).toBe(0.5);
+  expect(performance[0]?.performanceGain).toBeGreaterThan(
+    natural[0]?.performanceGain ?? 0,
+  );
+  expect(performance).toEqual(guitarPerformance(score, "performance"));
+  for (const notes of [precise, natural, performance]) {
+    expect(notes.map((n) => [n.id, n.beat, n.midi]).sort()).toEqual(
+      score.notes.map((n) => [n.id, n.beat, n.midi]).sort(),
+    );
+  }
 });

@@ -20,7 +20,7 @@ export function arrangement(id: string, pattern?: string) {
   const title = Object.hasOwn(progressions, key)
     ? progressions[key as keyof typeof progressions][0]
     : createChordEvent(...first, 0).name;
-  return compileSong({
+  const score = compileSong({
     version: "1.3",
     id: id.replace(/_M$/, "_major"),
     title,
@@ -39,6 +39,11 @@ export function arrangement(id: string, pattern?: string) {
       };
     }),
   });
+  return {
+    ...score,
+    generatedGrid: true,
+    gridShapes: shapes.map((shape) => createChordEvent(...shape, 0).frets),
+  };
 }
 
 export function arrangeSong(
@@ -68,6 +73,8 @@ export function arrangeSong(
   });
   return {
     ...generated,
+    generatedGrid: true,
+    gridShapes: bed,
     id: source.id,
     bpm: source.bpm,
     subtitle: source.subtitle,

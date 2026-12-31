@@ -9,6 +9,13 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
 
 ## Hitos y bloqueos recientes
 
+- **2026-12-31 · [M6.10–19 · Modos de reproducción](m6.md)**
+  - M6.11–12 · Performance incorpora resonadores independientes y continuidad de mano y voces. Chrome verificó colas y cortes en tres bancos y tres frecuencias. Pruebas de cejilla, pulgar, cruces y desplazamiento. Falta escucha física.
+  - Cambios · M6.13 incorpora 100 grabaciones acústicas CC0 a las 48 tomas adicionales previas. M6.14 modela contactos, ligados, armónicos y apagados. M6.15 añade fraseo por voz y tensión local. M6.16 modela caja, pastilla, amplificador y pantalla. Cortafuegos en vertical, pendiente autorización para diagnosticar.
+  - Verificación · `bun run verify --build` pasó 771 pruebas y compilación antes del registro del bloqueo.
+  - Visual · Escritorio y horizontal correctos. En 390×844 Chrome indicó `Highway or string geometry changed at seg_matrix-4` (367→401 px). Tras cambiar el ajuste de filas, `Highway or string geometry changed at seg_matrix-3` (433→467 px). Causa pendiente.
+  - Incidente · L-061, L-062
+
 - **2026-12-30 · [M4.1 · Composiciones compartidas](m41.md)**
   - Cambios · PracticeStage en Mock Loop, acciones, velocidades, afinación, ajustes de pulso y creación de entradas comunes. Revisión independiente favorable tras corregir el salto en pausa.
   - Verificación · bun test focalizado pasó 52 pruebas y 76891 aserciones en cinco archivos. Chrome comprobó siete vistas, dos saltos en pausa y la cola simulada.
@@ -33,7 +40,13 @@ Consulta el [estado actual](current.md) y el [historial de Styleguide y sesión]
   - Visual · Styleguide aprobado. Chrome verificó Song, Am7, Bossa, vals, restauración, recarga y reproducción. Falta validación física.
   - Incidente · ninguno
 
-- **2026-12-29 · [M1.8 · Fidelidad de guitarra](m18.md)**
+- **Archivo · 2026-12-31 · [M6 · Motor común](m6.md)**
+  - Cambios · Motor común de cuerdas y rasgueos para práctica y Playlist. Cortafuegos resuelto tras abreviar el estado.
+  - Verificación · `bun test tests/let-ring-sustain.test.ts` pasó 7 pruebas. Bun recibió EPERM en .agents. Dos intentos de `node .agents/verify.ts --split --build`, antes y después de abreviar M6, devolvieron `docs/current.md must fit 1,400 characters`. Reanudado con autorización del usuario.
+  - Visual · Chrome recuperado. Mock Loop 105,8 rAF/s, p95 8,4 ms. Escucha pendiente.
+  - Incidente · L-060
+
+- **Archivo · 2026-12-29 · [M1.8 · Fidelidad de guitarra](m18.md)**
   - Cambios · Ataque, nivel, articulación y cola de muestras en los tres bancos sin cambiar el reloj ni los archivos originales.
   - Verificación · bun test focalizado pasó 23 pruebas y 338 aserciones. Chrome offline pasó 81 casos a tres frecuencias.
   - Visual · Tras dos fallos y reanudación autorizada, Chrome desktop pasó Heard · E2 → Perfect! · E2, Playlist, captura continua, exportación, seek, reset, Mock Loop y práctica individual. Pendientes escucha y aprobación acústica.

@@ -81,7 +81,97 @@ function playBassFixture(
   bass.start(bassStart);
 }
 
+async function checkMockLoop(host: HTMLIFrameElement) {
+  host.src = "/uistyleguide#sg-mock-loop";
+  await until(
+    () => host.contentDocument?.querySelector('[aria-label="Play mock loop"]'),
+    "Mock Loop",
+  );
+  const guide = host.contentDocument;
+  if (!guide) throw Error("Styleguide unavailable");
+  click(guide, '[aria-label="Play mock loop"]');
+  await until(
+    () => guide.querySelector('[aria-label="Pause mock loop"]'),
+    "Mock Loop start",
+  );
+  await sleep(300);
+  const samples: number[] = [];
+  const guideWindow = guide.defaultView;
+  if (!guideWindow) throw Error("No Mock Loop window");
+  for (let i = 0; i <= 120; i++) {
+    samples.push(
+      await new Promise<number>((resolve) =>
+        guideWindow.requestAnimationFrame(resolve),
+      ),
+    );
+  }
+  const intervals = samples
+    .slice(1)
+    .map((v, i) => v - (samples[i] ?? v))
+    .sort((a, b) => a - b);
+  const fps = 120000 / intervals.reduce((a, b) => a + b, 0);
+  await report(
+    `Mock Loop · ${fps.toFixed(1)} rAF/s · p95 ${intervals[113]?.toFixed(1)} ms`,
+  );
+  click(guide, '[aria-label="Pause mock loop"]');
+}
+
+async function checkPlaybackModes(host: HTMLIFrameElement) {
+  for (const route of ["/practice-lab", "/classic"]) {
+    host.src = route;
+    const settings = 'button[data-part="Settings"]';
+    await until(() => host.contentDocument?.querySelector(settings), route);
+    const app = host.contentDocument;
+    if (!app) throw Error(route);
+    click(app, settings);
+    await until(
+      () => app.querySelector("#settings-tab-playback"),
+      "Playback tab",
+    );
+    click(app, "#settings-tab-playback");
+    await until(
+      () => app.querySelector("#settings-guitar-mode"),
+      "Guitar mode",
+    );
+    const select = app.querySelector<HTMLSelectElement>(
+      "#settings-guitar-mode",
+    );
+    if (
+      !select ||
+      select.disabled ||
+      select.value !== (route === "/classic" ? "performance" : "natural")
+    )
+      throw Error("Playback mode persistence");
+    for (const value of ["precise", "natural", "performance"]) {
+      select.value = value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await until(
+        () => localStorage.getItem("guitar-master.playback-mode") === value,
+        "Save mode",
+      );
+    }
+  }
+  await report("Playback modes saved and restored");
+}
+
 async function run() {
+  if (new URLSearchParams(location.search).get("viewport") === "fidelity") {
+    const { guitarFidelity } = await import("./guitar-fidelity");
+    for (const rate of [24000, 44100, 48000]) {
+      const rows = await guitarFidelity(rate);
+      await report(
+        `${rate} Hz - ${rows.length} cases + 3 Ballad and 3 muted sweeps`,
+      );
+    }
+    const { comparePerformance } = await import("./guitar-fidelity");
+    await report(JSON.stringify(await comparePerformance()));
+    const host = document.querySelector("iframe");
+    if (!host) throw Error("Missing iframe");
+    await checkPlaybackModes(host);
+    await checkMockLoop(host);
+    await report("PASS - Offline guitar fidelity and Mock Loop");
+    return;
+  }
   if (!location.hash || !(await report("Checking disposable test origin")).ok)
     throw Error("Only run via listener-browser.mjs in an isolated profile");
   const { recordedRoots } = await import("./recorded-roots");
@@ -885,38 +975,7 @@ async function run() {
   await until(() => !rowText()?.includes("accents"), "Restore original rhythm");
   await report("Song rhythm · Let Ring · search, apply and restore");
   await source.close();
-  host.src = "/uistyleguide#sg-mock-loop";
-  await until(
-    () => host.contentDocument?.querySelector('[aria-label="Play mock loop"]'),
-    "Mock Loop",
-  );
-  const guide = host.contentDocument;
-  if (!guide) throw Error("Styleguide unavailable");
-  click(guide, '[aria-label="Play mock loop"]');
-  await until(
-    () => guide.querySelector('[aria-label="Pause mock loop"]'),
-    "Mock Loop start",
-  );
-  await sleep(300);
-  const samples: number[] = [];
-  const guideWindow = guide.defaultView;
-  if (!guideWindow) throw Error("No Mock Loop window");
-  for (let i = 0; i <= 120; i++) {
-    samples.push(
-      await new Promise<number>((resolve) =>
-        guideWindow.requestAnimationFrame(resolve),
-      ),
-    );
-  }
-  const intervals = samples
-    .slice(1)
-    .map((v, i) => v - (samples[i] ?? v))
-    .sort((a, b) => a - b);
-  const fps = 120000 / intervals.reduce((a, b) => a + b, 0);
-  await report(
-    `Mock Loop · ${fps.toFixed(1)} rAF/s · p95 ${intervals[113]?.toFixed(1)} ms`,
-  );
-  click(guide, '[aria-label="Pause mock loop"]');
+  await checkMockLoop(host);
   host.src = "/";
   await until(
     () =>

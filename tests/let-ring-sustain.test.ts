@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { guitarPerformance } from "../src/audio/guitar-performance";
 import source from "../src/content/songs/let-ring-68.json";
 import { measureBeat, tabArticulations } from "../src/renderer/classic-tab";
 import { unifiedTabBeatWidth } from "../src/renderer/highway-primitives";
@@ -140,4 +141,65 @@ test("the combined score deduplicates triplet labels without changing voices or 
       .slice(0, 4)
       .map(({ beat }) => beat),
   ).toEqual([0, 1.5, 3, 4.5]);
+});
+
+test("acoustic tails preserve written attacks and stop at a re-pick or silence", () => {
+  const score = compileSong(source);
+  const base = score.notes.find((note) => note.beat === 147);
+  if (!base) throw Error("Missing bar 50");
+  const notes = [0, 5, 5, 0].map((string, i) => ({
+    ...base,
+    string,
+    beat: i / 8,
+    duration: 1 / 8,
+    id: String(i),
+  }));
+  const phrase = { ...score, notes, rests: [], rakes: [] };
+  const played = guitarPerformance(phrase);
+  // The second treble attack rings over the returning bass until phrase end.
+  expect(played.map((n) => n.duration)).toEqual([3 / 8, 1 / 8, 2 / 8, 1 / 8]);
+  expect(notes[0]?.duration).toBe(1 / 8);
+  expect(
+    guitarPerformance({
+      ...phrase,
+      rests: [{ id: "rest", beat: 1 / 8, duration: 1 / 8 }],
+    })[0]?.duration,
+  ).toBe(1 / 8);
+  const full = guitarPerformance(score);
+  const repeated = full.filter(
+    (note) => note.beat >= 147 && note.beat < 147.5 && note.string === 5,
+  );
+  expect(new Set(repeated.map((note) => note.pickColor)).size).toBe(3);
+  expect(new Set(repeated.map((note) => note.performanceGain)).size).toBe(3);
+  expect(full.map((n) => [n.id, n.beat]).sort()).toEqual(
+    score.notes.map((n) => [n.id, n.beat]).sort(),
+  );
+  expect(full.find((n) => n.beat === 147)?.duration).toBeGreaterThan(1 / 8);
+});
+
+test("direction determines the first string and sweep intensity", () => {
+  const score = compileSong(source);
+  const base = score.notes[0];
+  if (!base) throw Error("Empty score");
+  for (const direction of ["up", "down"] as const) {
+    const notes = [0, 1, 2].map((string) => ({
+      ...base,
+      string,
+      implicitStrum: false,
+      strum: {
+        kind: "full" as const,
+        direction,
+        frets: [0, 0, 0, null, null, null],
+      },
+    }));
+    const played = guitarPerformance({ ...score, notes });
+    if (direction === "up") played.reverse();
+    expect(played[0]?.strumMs).toBe(0);
+    expect(played[2]?.strumMs).toBeGreaterThan(
+      played[1]?.strumMs ?? Number.POSITIVE_INFINITY,
+    );
+    expect(played[2]?.performanceGain).toBeLessThan(
+      played[0]?.performanceGain ?? 0,
+    );
+  }
 });

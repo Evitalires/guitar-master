@@ -180,6 +180,27 @@ it("cancels old sources when pause and resume land between scheduler pumps", () 
   ).toBe(true);
 });
 
+it("retires deduplication keys on long loops without dropping the first attack", () => {
+  const playlist = createPlaylistState([createPlaylistEntry(scaleArtifact)]);
+  const transport = new SessionTransport({
+    playlist,
+    bpm: 120,
+    loopEnabled: true,
+  });
+  const scheduler = new SessionAudioScheduler(transport);
+  transport.play(0);
+  const length = transport.clock.getLoopBeats();
+  for (let lap = 0; lap < 64; lap++) {
+    const batch = scheduler.fill(lap * length * 500, () => fakeSource());
+    expect(batch.some((item) => item.absoluteBeat === lap * length)).toBe(true);
+    // The first pump still includes the previous lap's late-grace window.
+    const next = scheduler.fill(lap * length * 500 + 25, () => fakeSource());
+    expect(scheduler.getStats().retainedAttacks).toBe(
+      batch.length + next.length,
+    );
+  }
+});
+
 it("projects session playback with the transport clock while standalone owns its clock", () => {
   const playlist = appendPlaylistEntries(createPlaylistState(), [
     createPlaylistEntry(scaleArtifact),

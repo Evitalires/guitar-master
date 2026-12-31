@@ -1,3 +1,4 @@
+import { guitarPerformance } from "../../src/audio/guitar-performance";
 import { practiceStartX } from "../../src/renderer/highway-projection";
 import {
   EM_STUDY,
@@ -71,6 +72,21 @@ function geometry(stage: HTMLElement, canvas: HTMLCanvasElement) {
 }
 
 function checkHitLine(stage: HTMLElement, canvas: HTMLCanvasElement) {
+  const playhead = stage.querySelector<HTMLElement>(".unified-playhead");
+  if (playhead) {
+    const bounds = stage.getBoundingClientRect();
+    const line = playhead.getBoundingClientRect();
+    const center = line.left + line.width / 2 - bounds.left;
+    check(
+      Math.abs(center - practiceStartX(stage.clientWidth)) < 1 &&
+        line.width > 0 &&
+        line.top <= bounds.top + 1 &&
+        line.bottom >= bounds.bottom - 1 &&
+        getComputedStyle(playhead).visibility === "visible",
+      "Unified playhead misaligned",
+    );
+    return;
+  }
   const overlay = one<HTMLCanvasElement>(stage, "canvas.highway-foreground");
   const context = overlay.getContext("2d");
   check(context, "Missing Highway foreground context");
@@ -319,9 +335,9 @@ async function run() {
             const staffId = staff.dataset.eventId?.split(":")[0];
             if (staffId && staffObserved.at(-1) !== staffId) {
               staffObserved.push(staffId);
-              const line = one<HTMLElement>(
-                stage,
-                ".b2-playhead",
+              const line = (
+                stage.querySelector<HTMLElement>(".unified-playhead") ??
+                one<HTMLElement>(stage, ".b2-playhead")
               ).getBoundingClientRect();
               const expected =
                 stage.getBoundingClientRect().x +
@@ -360,7 +376,7 @@ async function run() {
       .flatMap(({ score, startBeat }) => {
         check(score, "Expected a score for every fixture entry");
         return [
-          ...score.notes.map(
+          ...guitarPerformance(score).map(
             (note) =>
               startBeat * secondsPerBeat +
               note.beat * secondsPerBeat +

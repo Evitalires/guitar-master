@@ -18,7 +18,7 @@ const suite =
     : process.argv[3] === "tuner"
       ? "tuner-browser"
       : "listener-browser";
-const viewport = ["portrait", "landscape"].includes(process.argv[3])
+const viewport = ["portrait", "landscape", "fidelity"].includes(process.argv[3])
   ? process.argv[3]
   : "desktop";
 const server = await createServer({
