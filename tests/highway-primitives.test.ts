@@ -1,8 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import {
   CHORD_CHEVRON_CYCLE_MS,
+  PRACTICE_PILL_APPEARANCE,
   chordChevronDirection,
   chordChevronPhase,
+  drawChordSlab,
+  drawNotePill,
   drawPerformanceLabel,
   feedbackCenter,
   highwayBadge,
@@ -13,7 +16,121 @@ import {
   recordHighwayMark,
   recordVerdict,
 } from "../src/renderer/highway-primitives";
-import { HIGHWAY_HIT_LATERAL } from "../src/renderer/highway-projection";
+import {
+  HIGHWAY_HIT_LATERAL,
+  STAFF_TAB_SIZE_SCALE,
+  resolveHighwayProjection,
+} from "../src/renderer/highway-projection";
+
+it("keeps Staff + TAB pill and chord bounds and type the same at either depth", () => {
+  const labels: string[] = [];
+  const fonts: number[] = [];
+  const heights: number[] = [];
+  let fills = 0;
+  let gradients = 0;
+  let shadows = 0;
+  const noop = () => {};
+  const canvas = {
+    save: noop,
+    restore: noop,
+    beginPath: noop,
+    moveTo: noop,
+    lineTo: noop,
+    roundRect: (_x: number, _y: number, _width: number, height: number) =>
+      heights.push(height),
+    arc: noop,
+    ellipse: () => shadows++,
+    createLinearGradient: () => {
+      gradients++;
+      return { addColorStop: noop };
+    },
+    closePath: noop,
+    clip: noop,
+    fillRect: noop,
+    stroke: noop,
+    fill: () => fills++,
+    font: "",
+    fillText(this: { font: string }, label: string) {
+      labels.push(label);
+      fonts.push(Number.parseFloat(this.font.split(" ")[1] ?? ""));
+    },
+  } as unknown as CanvasRenderingContext2D;
+  const projection = resolveHighwayProjection({ songLoopBeats: 4 });
+  const note = {
+    projection,
+    extrusion: 0,
+    durationWidth: 80,
+    screenX: 100,
+    travel: 0,
+    z: 0.5,
+    label: "3",
+    above: "H",
+    interval: "root",
+  } as const;
+  drawNotePill(canvas, note);
+  const scaled = { ...note, sizeScale: STAFF_TAB_SIZE_SCALE, insetDepth: true };
+  drawNotePill(canvas, scaled);
+  expect(fills).toBe(2);
+  expect(shadows).toBe(0);
+  expect(heights[1]).toBeCloseTo((heights[0] ?? 0) * 1.1, 8);
+  expect(fonts[2]).toBeCloseTo((fonts[0] ?? 0) * 1.1, 8);
+  expect(fonts[3]).toBeCloseTo((fonts[1] ?? 0) * 1.1, 8);
+  drawNotePill(canvas, { ...scaled, extrusion: 7 });
+  expect(shadows).toBe(0);
+  expect(heights[2]).toBe(heights[1]);
+  expect(fonts.slice(4, 6)).toEqual(fonts.slice(2, 4));
+  const chord = {
+    projection,
+    thickness: 0,
+    screenX: 100,
+    onsetX: 110,
+    durationWidth: 80,
+    label: "Em",
+    showLabel: false,
+    slab: {
+      state: "upcoming",
+      strum: {
+        kind: "full",
+        direction: "down",
+        frets: [0, 2, 2, 0, 0, 0],
+      },
+    },
+  } as const;
+  drawChordSlab(canvas, chord);
+  expect(gradients).toBe(0);
+  const flatFace = heights[4];
+  heights.length = 0;
+  drawChordSlab(canvas, { ...chord, thickness: 7 });
+  expect(gradients).toBeGreaterThan(0);
+  expect(Math.max(...heights)).toBe(flatFace ?? 0);
+  expect(fonts.slice(12)).toEqual(fonts.slice(6, 12));
+  expect(labels.slice(12)).toEqual(labels.slice(6, 12));
+
+  heights.length = 0;
+  fonts.length = 0;
+  const appearance = PRACTICE_PILL_APPEARANCE;
+  drawNotePill(canvas, { ...scaled, above: undefined });
+  drawNotePill(canvas, {
+    ...scaled,
+    above: undefined,
+    appearance,
+    extrusion: appearance.extrusion,
+  });
+  expect(heights[1]).toBeCloseTo((heights[0] ?? 0) * 1.7);
+  expect(fonts[1]).toBeCloseTo(12 * STAFF_TAB_SIZE_SCALE * 1.3);
+  expect(shadows).toBe(0);
+  const noteFont = fonts[1];
+  fonts.length = 0;
+  drawChordSlab(canvas, {
+    ...chord,
+    appearance,
+    projection: resolveHighwayProjection({ height: 320, songLoopBeats: 4 }),
+    strumAtOnset: true,
+    durationWidth: 120,
+  });
+  expect(fonts).toHaveLength(6);
+  for (const font of fonts) expect(font).toBeCloseTo(noteFont ?? 0, 8);
+});
 
 describe("detected pitch feedback", () => {
   it("clears trailing labels at the hit line and reserves the text width", () => {
@@ -233,14 +350,14 @@ describe("chord slab chevrons", () => {
     // ghosted slab and never apply a second opacity layer.
     const sceneStart = primitives.indexOf("if (length && options.scene) {");
     const sceneEnd = primitives.indexOf(
-      "for (const note of layers?.notes ?? sortFarToNear",
+      "for (const note of tab?.notes",
       sceneStart,
     );
     expect(sceneEnd).toBeGreaterThan(sceneStart);
     const scene = primitives.slice(sceneStart, sceneEnd);
     expect(scene).toContain('result?.state === "ghost" ? "ghosted"');
-    expect(scene).toContain("screenX,");
-    expect(scene).toContain("durationWidth,");
+    expect(scene).toContain("screenX: left");
+    expect(scene).toContain("durationWidth: right - left");
     expect(scene).toContain("slab: { strum: chord.strum, state }");
     expect(scene).not.toContain("ghostOpacity");
   });

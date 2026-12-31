@@ -74,6 +74,7 @@ export interface HighwayProjectionConfig {
   readonly songLoopBeats?: number;
   /** Shared playhead in stage pixels, including the string-name gutter. */
   readonly songStartX?: number;
+  readonly songBeatWidth?: number;
 }
 
 export interface ProjectedPoint extends ScreenPoint {
@@ -103,9 +104,184 @@ export interface ProjectedTravelSpan {
 
 /** Clocked chart geometry in CSS pixels, including the string label gutter. */
 export const SONG_BEAT_WIDTH = 80;
+export const STAFF_TAB_SIZE_SCALE = 1.1;
 export const SONG_START_X = 84;
 export const SONG_GUTTER = 26;
 export const LEGACY_HIGHWAY_HIT_X = 230;
+
+export interface TabAttack {
+  readonly id: string;
+  readonly x: number;
+  readonly durationWidth: number;
+  /** Bit mask of the strings occupied by ink, including excluded-string Xs. */
+  readonly strings: number;
+  readonly kind: "note" | "chord" | "repeat" | "muted";
+}
+
+export interface TabAttackGeometry {
+  readonly onset: number;
+  readonly left: number;
+  readonly right: number;
+  readonly sustainEnd: number;
+  readonly compact: boolean;
+  readonly simultaneous: boolean;
+  readonly noteStack: number;
+  readonly noteCount: number;
+}
+
+export interface TabStrumFace {
+  readonly id: string;
+  readonly first: number;
+  readonly last: number;
+  readonly geometry: TabAttackGeometry;
+}
+
+/** Join only faces that actually touch at a written handoff and share strings. */
+export function joinedTabStrums(faces: readonly TabStrumFace[]) {
+  const runs: TabStrumFace[][] = [];
+  for (const face of faces) {
+    const run = runs.at(-1);
+    const previous = run?.at(-1);
+    if (
+      previous &&
+      previous.first <= face.last &&
+      face.first <= previous.last &&
+      Math.abs(previous.geometry.sustainEnd - face.geometry.onset) <
+        TAB_POSITION_EPSILON &&
+      Math.abs(previous.geometry.right - face.geometry.left) <
+        TAB_POSITION_EPSILON
+    ) {
+      run?.push(face);
+    } else runs.push([face]);
+  }
+  return runs.filter((run) => run.length > 1);
+}
+
+const TAB_GAP = 3;
+const TAB_POSITION_EPSILON = 1e-6;
+
+function tabHeadLeft(kind: TabAttack["kind"]) {
+  return kind === "repeat" || kind === "muted" ? 14 : 10;
+}
+
+/** Layout once in lap-local CSS pixels. Playback translates the whole result.
+ * Only different onsets on a shared string compete for horizontal space. */
+export function layoutTabAttacks(
+  attacks: readonly TabAttack[],
+  period: number,
+): ReadonlyMap<string, TabAttackGeometry> {
+  const ordered = [...attacks].sort((a, b) => a.x - b.x);
+  const strings = Array.from({ length: 6 }, (_, string) =>
+    ordered.filter((attack) => attack.strings & (1 << string)),
+  );
+  const neighbors = new Map<
+    TabAttack,
+    {
+      previous: number;
+      bodyLimit: number;
+      simultaneous: boolean;
+      noteStack: number;
+      noteCount: number;
+    }
+  >();
+  for (const lane of strings) {
+    for (let i = 0; i < lane.length; ) {
+      const first = lane[i];
+      if (!first) break;
+      let end = i + 1;
+      while (
+        Math.abs((lane[end]?.x ?? Number.POSITIVE_INFINITY) - first.x) <
+        TAB_POSITION_EPSILON
+      )
+        end++;
+      const previousX = lane[i - 1]?.x ?? (lane.at(-1)?.x ?? first.x) - period;
+      const nextIndex = end === lane.length ? 0 : end;
+      const nextStart = lane[nextIndex];
+      if (!nextStart) break;
+      const nextX = nextStart.x + (nextIndex === 0 ? period : 0);
+      let nextHeadLeft = tabHeadLeft(nextStart.kind);
+      for (let k = nextIndex + 1; k < lane.length; k++) {
+        const candidate = lane[k];
+        if (
+          !candidate ||
+          Math.abs(candidate.x - nextStart.x) >= TAB_POSITION_EPSILON
+        )
+          break;
+        nextHeadLeft = Math.max(nextHeadLeft, tabHeadLeft(candidate.kind));
+      }
+      const simultaneous = end - i > 1;
+      const noteCount = lane
+        .slice(i, end)
+        .filter((attack) => attack.kind === "note").length;
+      let noteStack = 0;
+      for (let j = i; j < end; j++) {
+        const attack = lane[j];
+        if (!attack) continue;
+        const prior = neighbors.get(attack);
+        const next = nextX - attack.x;
+        const gap =
+          Math.abs(next - attack.durationWidth) < TAB_POSITION_EPSILON
+            ? 0
+            : TAB_GAP;
+        neighbors.set(attack, {
+          previous: Math.min(
+            prior?.previous ?? Number.POSITIVE_INFINITY,
+            attack.x - previousX,
+          ),
+          bodyLimit: Math.min(
+            prior?.bodyLimit ?? Number.POSITIVE_INFINITY,
+            next - Math.min(nextHeadLeft, next / 2) - gap,
+          ),
+          simultaneous: simultaneous || Boolean(prior?.simultaneous),
+          noteStack: attack.kind === "note" ? noteStack++ : 0,
+          noteCount,
+        });
+      }
+      i = end;
+    }
+  }
+
+  return new Map(
+    ordered.map((attack) => {
+      const limits = neighbors.get(attack);
+      const previous = limits?.previous ?? Number.POSITIVE_INFINITY;
+      const centeredArrow = attack.kind === "repeat" || attack.kind === "muted";
+      const wantedLeft = tabHeadLeft(attack.kind);
+      const wantedRight = centeredArrow
+        ? 14
+        : attack.kind === "chord"
+          ? 29
+          : 10;
+      // The preceding face can occupy at most the space before this head's
+      // left half. On very tight intervals both faces yield around the midpoint.
+      const left = Math.max(0, Math.min(wantedLeft, previous / 2));
+      const right = Math.max(
+        0,
+        Math.min(
+          Math.max(wantedRight, attack.durationWidth),
+          limits?.bodyLimit ?? Number.POSITIVE_INFINITY,
+        ),
+      );
+      const compact =
+        left + TAB_POSITION_EPSILON < wantedLeft ||
+        right + TAB_POSITION_EPSILON < wantedRight ||
+        Boolean(limits?.simultaneous);
+      return [
+        attack.id,
+        {
+          onset: attack.x,
+          left: attack.x - left,
+          right: attack.x + right,
+          sustainEnd: attack.x + attack.durationWidth,
+          compact,
+          simultaneous: Boolean(limits?.simultaneous),
+          noteStack: limits?.noteStack ?? 0,
+          noteCount: limits?.noteCount ?? 1,
+        },
+      ];
+    }),
+  );
+}
 export function practiceStartX(stageWidth: number) {
   return stageWidth > 0 ? Math.max(SONG_GUTTER, stageWidth / 4) : SONG_START_X;
 }
@@ -281,6 +457,7 @@ export function resolveHighwayProjection(
     pitch: clamp01(overrides.pitch ?? HIGHWAY_PROJECTION_DEFAULTS.pitch),
     songLoopBeats: overrides.songLoopBeats,
     songStartX: overrides.songStartX,
+    songBeatWidth: overrides.songBeatWidth,
     travelSpan: Math.max(
       0.5,
       overrides.travelSpan ?? HIGHWAY_PROJECTION_DEFAULTS.travelSpan,
@@ -470,7 +647,8 @@ export function projectTravelPoint(
   const point = projectUnclamped(lateral, z, config);
   if (!config.songLoopBeats) return point;
   // Wrap at the centre of the visible strip, so returns enter from the right.
-  const period = config.songLoopBeats * SONG_BEAT_WIDTH;
+  const period =
+    config.songLoopBeats * (config.songBeatWidth ?? SONG_BEAT_WIDTH);
   const anchor = (config.songStartX ?? SONG_START_X) - SONG_GUTTER;
   const x =
     anchor + ((lateral - HIGHWAY_HIT_LATERAL) * period) / config.travelSpan;
@@ -481,9 +659,12 @@ export function projectTravelPoint(
 
 /** The staff and TAB both preview the current lap and enough future copies
  * for the 840px stage. Never wrap a past note into the lead-in. */
-export function previewLaps(length: number): number[] {
+export function previewLaps(
+  length: number,
+  beatWidth = SONG_BEAT_WIDTH,
+): number[] {
   return Array.from(
-    { length: 1 + Math.ceil(840 / (length * SONG_BEAT_WIDTH)) },
+    { length: 1 + Math.ceil(840 / (length * beatWidth)) },
     (_, index) => index,
   );
 }
@@ -494,12 +675,11 @@ export function songPillX(
   length: number,
   lapOffset: number,
   startX = SONG_START_X,
+  beatWidth = SONG_BEAT_WIDTH,
 ): number {
   const progress =
     (travel - scroll - HIGHWAY_HIT_LATERAL) / HIGHWAY_TRAVEL_SPAN;
-  return (
-    startX - SONG_GUTTER + (progress + lapOffset) * length * SONG_BEAT_WIDTH
-  );
+  return startX - SONG_GUTTER + (progress + lapOffset) * length * beatWidth;
 }
 
 /**

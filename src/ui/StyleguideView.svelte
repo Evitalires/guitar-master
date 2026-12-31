@@ -27,6 +27,7 @@ import type { ChordFret } from "../renderer/chord-slab";
 import {
   type NotePillInterval,
   type NotePillState,
+  PRACTICE_PILL_APPEARANCE,
   type SlabSpecimen,
   type SlabState,
   type TimingFeedbackTone,
@@ -155,6 +156,7 @@ import {
   playbackSpeedRange,
   views as practiceViews,
   speedPresets,
+  usesUnifiedTab,
 } from "./practice";
 import {
   SETTINGS_CATEGORIES,
@@ -351,6 +353,18 @@ const tabReview = new URLSearchParams(location.search).has("tab-review")
   : null;
 let showMirror = $state(false);
 let productionView = $state<PracticeView>("classic");
+let continuousPreview = $state(true);
+let previewDepth = $state(true);
+let previewPillHeight = $state(PRACTICE_PILL_APPEARANCE.heightScale * 100);
+let previewPillFont = $state(PRACTICE_PILL_APPEARANCE.fontScale * 100);
+let previewPillPadding = $state(PRACTICE_PILL_APPEARANCE.padding);
+let previewPillExtrusion = $state(PRACTICE_PILL_APPEARANCE.extrusion);
+const previewPillAppearance = $derived({
+  heightScale: previewPillHeight / 100,
+  fontScale: previewPillFont / 100,
+  padding: previewPillPadding,
+  extrusion: previewPillExtrusion,
+});
 const labSongs = [
   ...compileSongLibrary(
     import.meta.glob<string>("../content/songs/*.json", {
@@ -1146,6 +1160,11 @@ function selectHighwaySong(id: string): void {
   loopA = 0;
   loopB = song.loopBeats;
   restartMockLoop();
+}
+
+function showChordFixture(id: string, measure: number) {
+  selectHighwaySong(id);
+  seekMockLoop((measure - 1) * fullSong.beatsPerBar + fullSong.pickup);
 }
 
 let theoryLabelMode = $state<LabelMode>("int");
@@ -3807,7 +3826,7 @@ function report(action: string, title: string): void {
               </div>
               <label class="sg-grid-toggle"><input type="checkbox" bind:checked={showMirror} data-part="Mirror.Toggle"/> Practice Lab · production preview</label>
               {#if showMirror}
-                <section data-part="Mirror" aria-label="Practice Lab preview">
+                <section class="sg-practice-preview" data-part="Mirror" aria-label="Practice Lab preview">
                   <div class="sg-row">
                     <select aria-label="Preview musical view" bind:value={productionView}>
                       {#each Object.entries(practiceViews) as [id,label]}<option value={id}>{label}</option>{/each}
@@ -3818,9 +3837,33 @@ function report(action: string, title: string): void {
                       {/snippet}
                     </PlaybackActions>
                   </div>
-                  <div style:height="390px">
-                    <PracticeStage revision={restartCount} song={highwaySong} clock={mockClock} chart={highwayRhythmChart} preview tap={()=>{}}
-                      view={productionView} playing={highwayPlaying} tempo={highwayTempo} tempoUnit={tempoUnit===1?1:1.5}
+                  {#if usesUnifiedTab(productionView)}
+                    <div class="sg-row" role="group" aria-label="Chord geometry comparison">
+                      <label><input type="checkbox" bind:checked={continuousPreview}/> Continuous strums</label>
+                      <label><input type="checkbox" bind:checked={previewDepth}/> 3D effect</label>
+                      <Button variant="outlined" onclick={()=>showChordFixture("autumn-leaves-paul-davids",2)}>Autumn Leaves · bar 2</Button>
+                      <Button variant="outlined" onclick={()=>showChordFixture("autumn-leaves-paul-davids",16)}>Autumn Leaves · bar 16</Button>
+                      <Button variant="outlined" onclick={()=>showChordFixture("let-ring-68",1)}>Let Ring · bar 1</Button>
+                      <Button variant="outlined" onclick={()=>showChordFixture("let-ring-68",17)}>Let Ring · bar 17</Button>
+                      <Button variant="outlined" onclick={()=>showChordFixture("let-ring-68",50)}>Let Ring · bar 50</Button>
+                    </div>
+                    <div class="sg-row" aria-label="Unified Staff and TAB regression examples" role="group">
+                      <Button variant="outlined" onclick={()=>selectHighwaySong(EM_STUDY.id)}>Short notes and repeated strums</Button>
+                      <Button variant="outlined" onclick={()=>selectHighwaySong(GESTURE_STUDY.id)}>Chord changes and legato</Button>
+                      <Button variant="outlined" onclick={()=>selectHighwaySong(VOICE_STUDY.id)}>Simultaneous notes and sustain</Button>
+                    </div>
+                  {/if}
+                  {#if usesUnifiedTab(productionView)}
+                    <div class="sg-pill-controls" role="group" aria-label="Note pill appearance">
+                      <Slider label="Note pill height" min={75} max={400} unit="%" bind:value={previewPillHeight}/>
+                      <Slider label="Note pill font size" min={75} max={150} unit="%" bind:value={previewPillFont}/>
+                      <Slider label="Note pill text padding" min={0} max={8} unit="px" bind:value={previewPillPadding}/>
+                      <Slider label="Note pill extrusion" min={0} max={MAX_EXTRUSION} unit="px" bind:value={previewPillExtrusion} disabled={!previewDepth}/>
+                    </div>
+                  {/if}
+                  <div class="sg-practice-viewport">
+                    <PracticeStage notePillAppearance={usesUnifiedTab(productionView)?previewPillAppearance:undefined} revision={restartCount} song={highwaySong} clock={mockClock} chart={highwayRhythmChart} preview tap={()=>{}}
+                      view={productionView} separateStrums={!continuousPreview} extrusion={usesUnifiedTab(productionView)&&!previewDepth?0:undefined} playing={highwayPlaying} tempo={highwayTempo} tempoUnit={tempoUnit===1?1:1.5}
                       degreeRoot="chord" colors={previewColorMode} fretLabels={previewLabelMode==="finger"?"name":previewLabelMode} {follow} pitch={staffPitch}
                       visible={{...notationLayers,pulse:true,mirror,diagrams:showDiagrams,inlays:highwayShowInlays,hitLine:highwayShowHitLine}}/>
                   </div>
@@ -5959,6 +6002,21 @@ function report(action: string, title: string): void {
   .sg-highway-sandbox .sg-highway-sample {
     gap: var(--mock-space);
     background: var(--bg-surface);
+  }
+
+  .sg-practice-preview {
+    min-width: 0;
+  }
+
+  .sg-pill-controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: var(--space-3);
+  }
+
+  .sg-practice-viewport {
+    height: 390px;
+    contain: inline-size;
   }
 
   .sg-deep-dark-links,

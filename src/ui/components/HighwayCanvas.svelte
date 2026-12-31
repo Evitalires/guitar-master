@@ -7,6 +7,7 @@ import {
   type HighwayBadge,
   type HighwayMarks,
   type HighwaySceneMode,
+  type HighwaySceneOptions,
   type MusicalGridStyle,
   type NotePillInterval,
   type NotePillState,
@@ -21,6 +22,7 @@ import {
   HIGHWAY_HIT_LATERAL,
   HIGHWAY_TRAVEL_SPAN,
   SONG_GUTTER,
+  STAFF_TAB_SIZE_SCALE,
   cameraAt,
   projectFretboardRow,
   resolveHighwayProjection,
@@ -68,6 +70,9 @@ interface Props {
   showFretWires?: boolean;
   /** Align the leading edge of each TAB pill to the staff attack. */
   anchorTabAtStart?: boolean;
+  layout?: HighwaySceneOptions["layout"];
+  notePillAppearance?: HighwaySceneOptions["notePillAppearance"];
+  chordAppearance?: HighwaySceneOptions["chordAppearance"];
   /** Render string letters in a DOM gutter beside the canvas. */
   showStringNames?: boolean;
   /** Top-to-bottom labels: high e first, low E last. */
@@ -113,6 +118,9 @@ let {
   showFretWires = true,
   targets,
   anchorTabAtStart = false,
+  layout,
+  notePillAppearance,
+  chordAppearance,
   showStringNames = true,
   stringNames = ["e", "B", "G", "D", "A", "E"],
   clock,
@@ -336,6 +344,9 @@ function draw(timestamp = performance.now(), animated = false): void {
           }
         : undefined,
     anchorTabAtStart,
+    layout,
+    notePillAppearance,
+    chordAppearance,
   });
 }
 
@@ -419,6 +430,9 @@ $effect(() => {
   void targets;
   void techniqueFeedback;
   void anchorTabAtStart;
+  void layout;
+  void notePillAppearance;
+  void chordAppearance;
   void songStartX;
   void playing;
   void reducedMotion;
@@ -473,11 +487,11 @@ onMount(() => {
   {#if showStringNames}
     <div class="string-gutter" bind:this={gutter} aria-hidden="true">
       {#each laneLabels as label (label.name)}
-        <span class="string-letter" style={`top:${label.top}%`}>{label.name}</span>
+        <span class="string-letter" style:top={`${label.top}%`} style:font-size={`${10 * (layout ? STAFF_TAB_SIZE_SCALE : 1)}px`}>{label.name}</span>
       {/each}
     </div>
   {/if}
-  {#if scene && clock && (scene.chords.length || scene.techniques?.length)}
+  {#if !layout && scene && clock && (scene.chords.length || scene.techniques?.length)}
     <HighwayCues bind:this={cues} {scene} {diagrams} {extrusion} length={scene.loopBeats ?? clock.getLoopBeats()}/>
   {/if}
   <canvas
@@ -515,7 +529,6 @@ onMount(() => {
     transform: translateY(-50%);
     color: var(--text-muted);
     font-family: var(--font-mono);
-    font-size: 10px;
     font-weight: 600;
     line-height: 1;
   }

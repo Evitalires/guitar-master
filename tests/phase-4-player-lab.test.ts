@@ -29,6 +29,14 @@ import { markProjection } from "../src/ui/components/projection-marker";
 const ode = { ...getHighwaySong("ode-to-joy"), bpm: 80 };
 const mix = { click: true, drums: true, gap: false };
 
+it("opens a song and can loop its opening silence from beat zero", () => {
+  const song = { ...ode, notes: ode.notes.filter((note) => note.beat > 0) };
+  expect(loopSection(song, 0, song.loopBeats)).toBe(song);
+  const section = loopSection(song, 0, 6);
+  expect(section.loopBeats).toBe(6);
+  expect(section.notes[0]?.beat).toBe(song.notes[0]?.beat);
+});
+
 it("keeps session backing inside an absolute stop boundary after a wrap", () => {
   const clock = new PlaybackClock({
     bpm: 120,

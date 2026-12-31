@@ -4,7 +4,7 @@
 
 - F6-02: validar Ode to Joy con guitarra. [Song Builder](phase-0/roadmap.md) tras fase 8.
 - [M1.8](m18.md) integrado. Falta escucha.
-- [Practice Lab](practice-lab.md) principal. `/` provisional. Falta guitarra. L-053 resuelto.
+- [Practice Lab](practice-lab.md) · Staff+TAB unificado. `/` provisional. Falta guitarra. L-053 resuelto.
 - [Grabado](engraving-investigation.md): B2 aprobado (2026-12-22), compacto en Practice Lab y Mock Loop; faltan composición/dispositivo.
 - [F2-01](phase-2.md) abierto. Chrome conserva foco a 667/844. [Pendientes](phase-2-6-validation.md): visual, móvil, glifos, técnicas y escucha.
 - Staff pitch: guitarra/concierto (ADR-012). [Progreso](progress.md), [modelos](model-routing.md).

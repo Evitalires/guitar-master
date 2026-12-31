@@ -200,6 +200,7 @@ import type { CatalogItem } from "./ui/playlist-meta";
 import {
   speedPresets as playbackPresets,
   playbackSpeedRange,
+  usesUnifiedTab,
 } from "./ui/practice";
 import {
   type PracticeReport,
@@ -328,6 +329,7 @@ const song = $derived(
   catalogSong ?? (previewItem ? exerciseSong(previewItem, stage) : undefined),
 );
 let sessionSegment = $state.raw<SessionSegment>();
+let sessionDensitySong = $state.raw<HighwaySong>();
 let sessionTimeline = $state.raw<ReturnType<SessionTransport["getTimeline"]>>();
 const sessionActive = $derived(lab && activePlayback.source === "playlist");
 const sessionScore = $derived(
@@ -366,6 +368,7 @@ const practiceTitle = $derived(
   sessionActive ? sessionSegment?.title : stageScore?.title,
 );
 let preferredView = $state<View>("tab");
+let staffTabDepth = $state(true);
 const view = $derived(lab ? selectedView(lesson, preferredView) : "lane");
 const mixedStudy = $derived(!!song && needsStudyListener(song));
 let listener: StudyListener | undefined;
@@ -1889,6 +1892,7 @@ function activateManualSegment(
   // A worker result captured before a manual discontinuity belongs to the old traversal.
   segmentStart = now;
   activateSessionSegment(segment, entry);
+  sessionDensitySong = segment.score;
   playheadBeat = currentBeatUi = beat;
   lap = sessionTransport?.clock.loopAt(now).lap ?? 0;
   if (captured && isPlaying && practiceTitle && enabled("diagnostics")) {
@@ -3823,6 +3827,7 @@ function resetPass(): void {
       playlistState = selectPlaylistEntry(playlistState, entry.id);
       sessionTimeline = sessionTransport.getTimeline();
       activateSessionSegment(segment, entry);
+      sessionDensitySong = segment.score;
       playheadBeat = currentBeatUi = sessionTransport.clock.beatAt(at);
       persist();
     }
@@ -5525,6 +5530,9 @@ onkeydown={e=>{if(e.key==="Escape"){measureDraft=undefined;e.currentTarget.blur(
 {/key}
 {/if}
 {#if view!=="lane" && visible("layers")}
+{#if usesUnifiedTab(view)}
+<button type="button" class:option-active={staffTabDepth} aria-pressed={staffTabDepth} disabled={!enabled("layers")} onclick={()=>{staffTabDepth=!staffTabDepth}}>3D effect</button>
+{/if}
 <button type="button" data-part="Stage.Layers" disabled={!enabled("layers")} onclick={openSettings}>Layers</button>
 {/if}
 </div>
@@ -5560,7 +5568,7 @@ onkeydown={e=>{if(e.key==="Escape"){measureDraft=undefined;e.currentTarget.blur(
 <div class="highway-wrap" data-part="Stage" inert={!enabled("stage")}>
 {#if visible("stage")}
 {#if lab&&projected&&stageScore&&view!=="lane"}
-<PracticeStage revision={isPlaying?0:currentBeatUi} badge={visible("feedback")&&studyView.timing?badge:undefined} marks={visible("feedback")&&studyView.marks?highwayMarks:undefined} {tempo} {tempoUnit} {degreeRoot} {colors} {fretLabels} {follow} song={stageScore} player={projected} {view} {pitch} visible={shown} playing={isPlaying} now={stageNow} tap={tapAttack} preview={simulating||mixedStudy||!enabled("attack")}/>
+<PracticeStage revision={isPlaying?0:currentBeatUi} badge={visible("feedback")&&studyView.timing?badge:undefined} marks={visible("feedback")&&studyView.marks?highwayMarks:undefined} {tempo} {tempoUnit} {degreeRoot} {colors} {fretLabels} {follow} song={stageScore} densitySong={sessionActive?sessionDensitySong:undefined} player={projected} {view} {pitch} extrusion={usesUnifiedTab(view)&&!staffTabDepth?0:undefined} visible={shown} playing={isPlaying} now={stageNow} tap={tapAttack} preview={simulating||mixedStudy||!enabled("attack")}/>
 {:else if lab}
 <div class="empty-stage" data-part="Stage.Empty">Choose an exercise to begin</div>
 {:else}

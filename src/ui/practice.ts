@@ -17,6 +17,11 @@ export const views = {
   staff: "Staff",
 } as const;
 export type View = keyof typeof views;
+
+export function usesUnifiedTab(view: View | "lane"): boolean {
+  return view === "staff-tab" || view === "tab" || view === "notes";
+}
+
 export const layers = [
   "chords",
   "counts",

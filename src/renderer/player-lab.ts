@@ -8,7 +8,7 @@ import {
 
 /** A partial triplet is not a valid standalone score. Seeking is unrestricted. */
 export function loopBoundary(song: HighwaySong, q: number) {
-  if (q === song.loopBeats) return true;
+  if (q === 0 || q === song.loopBeats) return true;
   const notes = song.notes.filter((n) => n.beat === q);
   if (notes.some((n) => n.duration === 1 / 3)) {
     const voice = notes.find((n) => n.duration === 1 / 3)?.voice;
@@ -28,7 +28,7 @@ export function loopBoundary(song: HighwaySong, q: number) {
   return notes.length > 0 || !!song.rakes?.some((r) => r.beat === q);
 }
 
-/** Only cut at attacks. Rebase the projections together, retaining source IDs
+/** Cut at song endpoints or attacks. Rebase the projections, retaining IDs
  * and the distance to the next downbeat even in the middle of a bar. */
 export function loopSection(
   song: HighwaySong,

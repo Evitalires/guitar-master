@@ -454,6 +454,7 @@ export function compileSong(source: unknown): HighwaySong {
                   strumMs:
                     (direction === "down" ? part : strings - 1 - part) * 9,
                   pick: direction,
+                  strumDuration: ticks / 6,
                 }
               : {}),
             strum:
@@ -465,6 +466,9 @@ export function compileSong(source: unknown): HighwaySong {
                     ...(palmMute ? { palmMute } : {}),
                   }
                 : undefined,
+            ...(grouped && extended && !expressive && !direction
+              ? { implicitStrum: true }
+              : {}),
             ...(graceFret === undefined ? {} : { graceFret }),
             ...(parsedGesture ? { gesture: parsedGesture } : {}),
             technique:

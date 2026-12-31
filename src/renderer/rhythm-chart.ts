@@ -723,6 +723,71 @@ export function measurePulses(chart: RhythmChart) {
   return pulses;
 }
 
+/** Show one tuplet annotation for coincident voices in the combined preview. */
+export function unifiedStaffChart(score: RhythmChart): RhythmChart {
+  const groups = new Map<string, RhythmChartEvent[]>();
+  for (const event of score.events) {
+    if (!event.tuplet) continue;
+    const members = groups.get(event.tuplet) ?? [];
+    members.push(event);
+    groups.set(event.tuplet, members);
+  }
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  const beats = new Set<number>();
+  for (const [id, events] of groups) {
+    const positions = events
+      .map(({ beat, duration }) => {
+        beats.add(beat);
+        return `${Math.round(beat * 1e6)}:${Math.round(duration * 1e6)}`;
+      })
+      .sort();
+    const key = positions.join("/");
+    if (seen.has(key)) duplicates.add(id);
+    else seen.add(key);
+  }
+  const pulses = new Set(measurePulses(score).map(({ beat }) => beat));
+  return {
+    ...score,
+    events: score.events.map((event) =>
+      event.tuplet && duplicates.has(event.tuplet)
+        ? {
+            ...event,
+            tuplet: undefined,
+            tupletSize: undefined,
+            tupletIndex: undefined,
+          }
+        : event,
+    ),
+    counts: score.counts.filter(
+      ({ beat }) => !beats.has(beat) || pulses.has(beat),
+    ),
+  };
+}
+
+/** Keep main pulses visible and fit subdivisions between the nearest labels. */
+export function fitStaffCounts(score: RhythmChart, beatWidth: number) {
+  const minGap = 20 / beatWidth;
+  const pulses = measurePulses(score).map(({ beat }) => beat);
+  const firstPulse = pulses[0] ?? 0;
+  const lastPulse = pulses.at(-1) ?? firstPulse;
+  let previousLabel = lastPulse - score.loopBeats;
+  let nextPulseIndex = 0;
+  return score.counts.filter(({ beat }) => {
+    while (
+      (pulses[nextPulseIndex] ?? Number.POSITIVE_INFINITY) <
+      beat - EPSILON
+    )
+      nextPulseIndex++;
+    const nextPulse = pulses[nextPulseIndex] ?? firstPulse + score.loopBeats;
+    const main = Math.abs(beat - nextPulse) < EPSILON;
+    if (!main && (beat - previousLabel < minGap || nextPulse - beat < minGap))
+      return false;
+    previousLabel = beat;
+    return true;
+  });
+}
+
 /** Only explicit, validated ties extend the original attack, even across voices. */
 export function noteSpans(events: readonly RhythmChartEvent[]) {
   type Span = { id: string; beat: number; duration: number };

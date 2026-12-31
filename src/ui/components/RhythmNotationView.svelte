@@ -30,6 +30,7 @@ interface Props {
   staffPitch?: StaffPitch;
   stageOnly?: boolean;
   tabStartX?: number;
+  beatWidthOverride?: number;
   targets?: readonly Landing[];
   ariaLabel?: string;
   compact?: boolean;
@@ -63,6 +64,7 @@ let {
   staffPitch = "guitar",
   stageOnly = false,
   tabStartX,
+  beatWidthOverride,
   targets,
   instrument,
   showFingeringControl = false,
@@ -204,7 +206,9 @@ const VIEW_HEIGHT = 248;
 const CHART_BEAT_WIDTH = SONG_BEAT_WIDTH;
 const CHART_START_X = SONG_START_X;
 // Keep horizontal time independent of the annotation rows.
-const beatWidth = $derived(clock ? CHART_BEAT_WIDTH : 144);
+const beatWidth = $derived(
+  clock ? (beatWidthOverride ?? CHART_BEAT_WIDTH) : 144,
+);
 const placements = $derived(
   engrave(
     chart?.events ?? [],
@@ -228,7 +232,7 @@ const ink = $derived.by(() => {
     top = Math.min(top, y - (p.step === undefined ? 15 : 8), tip - 2);
     bottom = Math.max(bottom, y + (p.step === undefined ? 15 : 8), tip + 2);
   }
-  for (const beam of chartBeams) {
+  for (const beam of chartBeamGroups) {
     top = Math.min(top, beam.y - 2);
     bottom = Math.max(bottom, beam.y + 2);
   }
@@ -451,6 +455,10 @@ const heightAllocation = $derived(
 const chartScale = $derived(
   chartHeight > 0 ? Math.min(1, heightAllocation / chartHeight) : 1,
 );
+const pixelsPerBeatForViewport = $derived(
+  beatWidthOverride ?? beatWidth * chartScale,
+);
+const designBeatWidth = $derived(pixelsPerBeatForViewport / chartScale);
 const renderedHeight = $derived(chartHeight * chartScale);
 const playheadX = $derived(tabStartX ?? CHART_START_X * chartScale);
 const trackOffset = $derived(playheadX - CHART_START_X * chartScale);
@@ -882,7 +890,7 @@ const activeLayers = $derived(
 );
 
 function chartX(beat: number): number {
-  return CHART_START_X + (clock ? 0 : 16) + beat * beatWidth;
+  return CHART_START_X + (clock ? 0 : 16) + beat * designBeatWidth;
 }
 
 const chartBarlines = $derived.by(() => {
@@ -933,9 +941,9 @@ const chartChordMarks = $derived.by(() => {
   }));
 });
 
-const chartBeams = $derived.by(() => {
+const chartBeamGroups = $derived.by(() => {
   if (!chart) {
-    return [] as ChartBeam[];
+    return [];
   }
   const groups = new Map<string, RhythmChartEvent[]>();
   for (const event of chart.events) {
@@ -944,7 +952,7 @@ const chartBeams = $derived.by(() => {
     list.push(event);
     groups.set(event.beam, list);
   }
-  const spans: ChartBeam[] = [];
+  const spans = [];
   for (const [id, list] of groups) {
     const sorted = [...list].sort((a, b) => a.beat - b.beat);
     const first = sorted[0];
@@ -959,23 +967,25 @@ const chartBeams = $derived.by(() => {
     const y = down
       ? Math.max(...headYs) + STEM_LENGTH
       : Math.min(...headYs) - STEM_LENGTH;
-    spans.push({
-      id,
-      x1: stemXFor(chartX(first.beat), down),
-      x2: stemXFor(chartX(last.beat), down),
-      y,
-      down,
-      secondary: ([16, 32] as const).flatMap((level) =>
-        secondaryBeams(
-          sorted,
-          (beat) => stemXFor(chartX(beat), down),
-          level,
-        ).map((segment) => ({ ...segment, level })),
-      ),
-    });
+    spans.push({ id, sorted, first, last, y, down });
   }
   return spans;
 });
+
+const chartBeams: ChartBeam[] = $derived(
+  chartBeamGroups.map(({ id, sorted, first, last, y, down }) => ({
+    id,
+    x1: stemXFor(chartX(first.beat), down),
+    x2: stemXFor(chartX(last.beat), down),
+    y,
+    down,
+    secondary: ([16, 32] as const).flatMap((level) =>
+      secondaryBeams(sorted, (beat) => stemXFor(chartX(beat), down), level).map(
+        (segment) => ({ ...segment, level }),
+      ),
+    ),
+  })),
+);
 
 const chartTies = $derived.by(() => {
   const events = chart?.events ?? [];
@@ -1026,6 +1036,7 @@ $effect(() => {
   const cue = staffCue;
   const stops = targets;
   const scale = chartScale;
+  const pixelsPerBeat = pixelsPerBeatForViewport;
   const originY = chartTop;
   const pitch = staffPitch;
   const element = trackEl;
@@ -1064,7 +1075,7 @@ $effect(() => {
     }
     if (beat === previous) return;
     previous = beat;
-    element.style.transform = `translate3d(${-beat * CHART_BEAT_WIDTH * scale}px, 0, 0)`;
+    element.style.transform = `translate3d(${-beat * pixelsPerBeat}px, 0, 0)`;
   };
 
   const paint = () => apply(performance.now());
@@ -1371,8 +1382,8 @@ $effect(() => {
         </text>
 
         {/if}
-        {#each clock ? previewLaps(chart.loopBeats) : [0] as lapOffset (lapOffset)}
-        <g data-lap-offset={lapOffset} transform={`translate(${lapOffset * chart.loopBeats * beatWidth}, 0)`}>
+        {#each clock ? previewLaps(chart.loopBeats, pixelsPerBeatForViewport) : [0] as lapOffset (lapOffset)}
+        <g data-lap-offset={lapOffset} transform={`translate(${lapOffset * chart.loopBeats * designBeatWidth}, 0)`}>
         {#if grid?.section}
           <line class="loop-boundary" x1={grid.seamX} x2={grid.seamX} y1="136" y2="190"/>
           {#if showChartMeasure}<text class="loop-label" x={grid.seamX} y={headingY} text-anchor="end">{lapOffset ? "B│A" : "A"}</text>{/if}

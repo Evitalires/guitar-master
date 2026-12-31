@@ -18,6 +18,7 @@ type Props = Parameters<typeof RhythmNotationView>[1] & {
   chart: RhythmChart;
   clock: Pick<PlaybackClock, "loopAt">;
   staffPitch?: StaffPitch;
+  beatWidth?: number;
 };
 
 let { visible = $bindable(), ...rest }: Props = $props();
@@ -53,7 +54,7 @@ $effect(() => {
       ? MOCK_LOOP_PROJECTION
       : createTemporalProjection({
           startX,
-          beatWidth: MOCK_LOOP_PROJECTION.beatWidth,
+          beatWidth: input.beatWidth ?? MOCK_LOOP_PROJECTION.beatWidth,
           endPadding: 30,
         });
   try {
@@ -95,7 +96,7 @@ $effect(() => {
     host.innerHTML = `<div class="b2-sheet" style="height:${layout.viewBox.height}px">${lines}<div class="b2-track">${renderEngravingSvg(
       layout,
       {
-        laps: previewLaps(chart.loopBeats),
+        laps: previewLaps(chart.loopBeats, projection.beatWidth),
         fixedSize: true,
         scrolling: true,
       },
@@ -152,7 +153,7 @@ $effect(() => {
 </script>
 
 {#if legacy}
- <RhythmNotationView {...rest} bind:visible />
+ <RhythmNotationView {...rest} beatWidthOverride={input.beatWidth} bind:visible />
 {/if}
 <div class="engraved" class:companion={input.tabStartX !== undefined} hidden={legacy} bind:this={root} role="img" aria-label={input.ariaLabel}></div>
 

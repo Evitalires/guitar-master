@@ -102,6 +102,9 @@ export interface HighwaySongNote extends Expression {
   readonly gesture?: GuitarGesture;
   readonly degreeRoot?: number;
   readonly strumMs?: number;
+  /** Legacy notation can infer an arrow for a simultaneous attack. */
+  readonly implicitStrum?: boolean;
+  readonly strumDuration?: number;
   readonly palmMute?: boolean;
   readonly id: string;
   /** Position in quarter-note beats from the start of the song. */
@@ -608,9 +611,16 @@ export function songHighwayScene(
   labelMode: HighwayLabelMode = "fret",
   colorMode: "degree" | "layers" = "degree",
   chart: RhythmChart = songRhythmChart(song),
+  { authoredStrums = false }: { authoredStrums?: boolean } = {},
 ): MockHighwayScene {
   const positions = new Map(song.notes.map((note) => [note.id, note]));
   const rakes = new Map(song.rakes?.map((rake) => [rake.id, rake.strum]));
+  const strumFor = (id: string) => {
+    const note = positions.get(id);
+    return authoredStrums && note?.implicitStrum
+      ? undefined
+      : (note?.strum ?? rakes.get(id));
+  };
   const spans = noteSpans(chart.events);
   const attacks = song.rakes?.length
     ? [...spans, ...song.rakes].sort((a, b) => a.beat - b.beat)
@@ -623,14 +633,21 @@ export function songHighwayScene(
     { strum: Strum; duration: number; ids: string[] }
   >();
   for (const { id, beat, duration } of attacks) {
-    const strum = positions.get(id)?.strum ?? rakes.get(id);
+    const strum = strumFor(id);
     if (!strum) continue;
     const group = groups.get(beat);
     if (group) group.ids.push(id);
-    else groups.set(beat, { strum, duration, ids: [id] });
+    else
+      groups.set(beat, {
+        strum,
+        duration: authoredStrums
+          ? Math.min(duration, positions.get(id)?.strumDuration ?? duration)
+          : duration,
+        ids: [id],
+      });
   }
   const interruptions = attacks
-    .filter((e) => !positions.get(e.id)?.strum && !rakes.has(e.id))
+    .filter((e) => !strumFor(e.id))
     .map((e) => e.beat);
   for (const [beat, { strum, duration, ids }] of groups) {
     // latestAttack, the staff and the neck report the final written member
