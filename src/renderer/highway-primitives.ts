@@ -866,6 +866,43 @@ function drawPillText(
   ctx.fillText(label, x, y, maxWidth);
 }
 
+function drawCombinedPillText(
+  ctx: CanvasRenderingContext2D,
+  label: string,
+  anchorX: number,
+  y: number,
+  left: number,
+  right: number,
+  padding: number,
+  fontScale: number,
+  top: number,
+): number {
+  const [fret = "", pitch = ""] = label.split("·");
+  const inline = `${fret} · ${pitch}`;
+  const fretWidth = ctx.measureText(fret).width;
+  const inlineWidth = ctx.measureText(inline).width;
+  const textLeft = Math.max(left + padding + 1, anchorX - fretWidth / 2);
+  if (textLeft + inlineWidth + padding <= right) {
+    drawPillText(ctx, inline, textLeft + inlineWidth / 2, y);
+    return 0;
+  }
+  const available = Math.max(
+    1,
+    2 * (Math.min(anchorX - left, right - anchorX) - padding),
+  );
+  drawPillText(ctx, fret, anchorX, y, available);
+  const pitchSize = 10 * fontScale;
+  ctx.font = `700 ${pitchSize}px "Space Grotesk", system-ui, sans-serif`;
+  ctx.fillStyle = PALETTE.textPrimary;
+  ctx.fillText(
+    pitch,
+    anchorX,
+    top - pitchSize / 2 - 2,
+    Math.max(1, right - left),
+  );
+  return pitchSize + 2;
+}
+
 interface ChordSlabFaceContext {
   readonly flat?: boolean;
   readonly appearance?: NotePillAppearance;
@@ -2199,14 +2236,36 @@ export function drawNotePill(
     ctx.font = `700 ${(options.appearance ? PRACTICE_FRET_FONT_SIZE : 11) * fontScale}px "Space Grotesk", system-ui, sans-serif`;
     ctx.fillStyle = tone.text;
     const labelWidth = compactNoteLabelWidth(attack);
+    let pitchOffset = 0;
     if (
       labelWidth >= MIN_COMPACT_NOTE_LABEL_WIDTH &&
       labelWidth > 2 * padding - 4
-    )
-      ctx.fillText(options.label, anchorX, y, labelWidth - 2 * padding + 4);
+    ) {
+      if (options.label.includes("·")) {
+        pitchOffset = drawCombinedPillText(
+          ctx,
+          options.label,
+          anchorX,
+          y,
+          left,
+          left + width,
+          padding,
+          fontScale,
+          y - compactHeight / 2,
+        );
+      } else {
+        ctx.fillText(options.label, anchorX, y, labelWidth - 2 * padding + 4);
+      }
+    }
     if (options.above && width >= 10) {
+      ctx.font = `700 ${10 * fontScale}px "Space Grotesk", system-ui, sans-serif`;
       ctx.fillStyle = PALETTE.textPrimary;
-      ctx.fillText(options.above, anchorX, y - height / 2 - 5, width);
+      ctx.fillText(
+        options.above,
+        anchorX,
+        y - compactHeight / 2 - 5 - pitchOffset,
+        width,
+      );
     }
     ctx.restore();
     return;
@@ -2284,6 +2343,27 @@ export function drawNotePill(
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const labelY = topY + height / 2 + 1;
+  const combined =
+    options.durationWidth !== undefined &&
+    (attack || width < 32) &&
+    options.label.includes("·");
+  const labelWidth = attack
+    ? 20
+    : Math.min(width, options.label.length > 1 ? 40 : 28);
+  const labelX = attack ? anchorX : topX + labelWidth / 2;
+  const pitchOffset = combined
+    ? drawCombinedPillText(
+        ctx,
+        options.label,
+        labelX,
+        labelY,
+        topX,
+        topX + width,
+        padding,
+        fontScale,
+        topY,
+      )
+    : 0;
   if (options.above) {
     ctx.save();
     ctx.font = `700 ${10 * fontScale}px "Space Grotesk", system-ui, sans-serif`;
@@ -2291,44 +2371,21 @@ export function drawNotePill(
       ctx,
       options.above,
       topX + Math.min(width / 2, 14),
-      topY - 6 * sizeScale,
+      topY - 6 * sizeScale - pitchOffset,
       width - 2,
     );
     ctx.restore();
   }
   if (options.durationWidth === undefined) {
     drawPillText(ctx, options.label, centerX, labelY);
-  } else {
-    const labelWidth = attack
-      ? 20
-      : Math.min(width, options.label.length > 1 ? 40 : 28);
-    const labelX = attack ? anchorX : topX + labelWidth / 2;
-    if ((attack || width < 32) && options.label.includes("·")) {
-      ctx.font = `700 ${10 * fontScale}px "Space Grotesk", system-ui, sans-serif`;
-      const [fret, pitch] = options.label.split("·");
-      drawPillText(
-        ctx,
-        fret ?? "",
-        labelX,
-        labelY - 5 * sizeScale,
-        Math.max(1, (attack ? labelWidth : width) - 2 * padding + 2),
-      );
-      drawPillText(
-        ctx,
-        pitch ?? "",
-        labelX,
-        labelY + 5 * sizeScale,
-        Math.max(1, (attack ? labelWidth : width) - 2 * padding + 2),
-      );
-    } else {
-      drawPillText(
-        ctx,
-        options.label,
-        labelX,
-        labelY,
-        Math.max(1, labelWidth - 2 * padding),
-      );
-    }
+  } else if (!combined) {
+    drawPillText(
+      ctx,
+      options.label,
+      labelX,
+      labelY,
+      Math.max(1, labelWidth - 2 * padding),
+    );
   }
 
   ctx.restore();

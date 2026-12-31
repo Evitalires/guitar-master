@@ -26,6 +26,8 @@ it("keeps Staff + TAB pill and chord bounds and type the same at either depth", 
   const labels: string[] = [];
   const fonts: number[] = [];
   const heights: number[] = [];
+  const labelRows: number[] = [];
+  const pillTops: number[] = [];
   let fills = 0;
   let gradients = 0;
   let shadows = 0;
@@ -36,8 +38,10 @@ it("keeps Staff + TAB pill and chord bounds and type the same at either depth", 
     beginPath: noop,
     moveTo: noop,
     lineTo: noop,
-    roundRect: (_x: number, _y: number, _width: number, height: number) =>
-      heights.push(height),
+    roundRect: (_x: number, y: number, _width: number, height: number) => {
+      pillTops.push(y);
+      heights.push(height);
+    },
     arc: noop,
     ellipse: () => shadows++,
     createLinearGradient: () => {
@@ -49,10 +53,12 @@ it("keeps Staff + TAB pill and chord bounds and type the same at either depth", 
     fillRect: noop,
     stroke: noop,
     fill: () => fills++,
+    measureText: (label: string) => ({ width: label.length * 8 }),
     font: "",
-    fillText(this: { font: string }, label: string) {
+    fillText(this: { font: string }, label: string, _x: number, y: number) {
       labels.push(label);
       fonts.push(Number.parseFloat(this.font.split(" ")[1] ?? ""));
+      labelRows.push(y);
     },
   } as unknown as CanvasRenderingContext2D;
   const projection = resolveHighwayProjection({ songLoopBeats: 4 });
@@ -130,6 +136,35 @@ it("keeps Staff + TAB pill and chord bounds and type the same at either depth", 
   });
   expect(fonts).toHaveLength(6);
   for (const font of fonts) expect(font).toBeCloseTo(noteFont ?? 0, 8);
+
+  const combined = {
+    ...scaled,
+    above: undefined,
+    appearance,
+    label: "6·C♯",
+    attack: {
+      onset: 100,
+      left: 90,
+      right: 175,
+      sustainEnd: 175,
+      compact: false,
+      simultaneous: false,
+      noteStack: 0,
+      noteCount: 1,
+    },
+  };
+  drawNotePill(canvas, combined);
+  expect(labels.at(-1)).toBe("6 · C♯");
+  expect(fonts.at(-1)).toBeCloseTo(noteFont ?? 0, 8);
+  drawNotePill(canvas, {
+    ...combined,
+    attack: { ...combined.attack, right: 120, sustainEnd: 120 },
+  });
+  expect(labels.slice(-2)).toEqual(["6", "C♯"]);
+  expect(fonts.at(-2)).toBeCloseTo(noteFont ?? 0, 8);
+  expect(fonts.at(-1) ?? 0).toBeLessThan(noteFont ?? 0);
+  expect(labelRows.at(-2) ?? 0).toBeGreaterThan(pillTops.at(-1) ?? 0);
+  expect(labelRows.at(-1) ?? 0).toBeLessThan(pillTops.at(-1) ?? 0);
 });
 
 describe("detected pitch feedback", () => {

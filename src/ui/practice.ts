@@ -19,7 +19,12 @@ export const views = {
 export type View = keyof typeof views;
 
 export function usesUnifiedTab(view: View | "lane"): boolean {
-  return view === "staff-tab" || view === "tab" || view === "notes";
+  return (
+    view === "staff-tab" ||
+    view === "tab" ||
+    view === "notes" ||
+    view === "both"
+  );
 }
 
 export const layers = [
